@@ -165,3 +165,11 @@ it("блокує редагування списків під час збере�
   expect(input).toBeDisabled();
   expect(screen.getByRole("button", { name: `Прибрати ${teacher.full_name}` })).toBeDisabled();
 });
+
+it("озвучує видалення вибраного викладача під час пошуку іншого", async () => {
+  server.use(http.get("*/api/v1/instructors", () => page([{ id: 8, full_name: "Гончар В. Т." }])));
+  await userEvent.type(mount([7]), "Гон");
+  await screen.findByRole("button", { name: "Додати Гончар В. Т." });
+  await userEvent.click(screen.getByRole("button", { name: `Прибрати ${teacher.full_name}` }));
+  expect(screen.getByRole("status")).toHaveTextContent(/Прибрано:.*Петренко/);
+});

@@ -44,7 +44,7 @@ export function InstructorPicker({
     (item) => !selectedIds.includes(item.id) && !otherIds.includes(item.id),
   );
   let status = announcement;
-  if (active) {
+  if (active && !announcement) {
     status = loading ? "Шукаємо викладачів…" : "";
     if (ready) {
       status =
