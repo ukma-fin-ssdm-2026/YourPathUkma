@@ -46,6 +46,7 @@ def write_audit(
     old_value: Optional[Dict[str, Any]] = None,
     new_value: Optional[Dict[str, Any]] = None,
     ip: Optional[str] = None,
+    request_id: Optional[str] = None,
 ) -> None:
     """Додає запис до сесії, але не робить commit: він має потрапити в ту саму транзакцію, що й сама зміна."""
     db.add(
@@ -58,6 +59,7 @@ def write_audit(
             old_value=old_value,
             new_value=new_value,
             ip=ip,
+            request_id=request_id,
         )
     )
 

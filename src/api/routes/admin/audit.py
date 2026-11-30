@@ -43,6 +43,7 @@ class AuditLogEntry(BaseModel):
     object_id: Optional[int] = None
     outcome: db_enums.AuditOutcome
     ip: Optional[str] = None
+    request_id: Optional[str] = Field(None, description="X-Request-ID запиту, що створив запис")
     created_at: datetime
 
 
@@ -65,6 +66,7 @@ def _entry_fields(entry: AuditLog, actor_name: Optional[str]) -> dict:
         object_id=entry.object_id,
         outcome=entry.outcome,
         ip=str(entry.ip) if entry.ip else None,
+        request_id=entry.request_id,
         created_at=entry.created_at,
     )
 

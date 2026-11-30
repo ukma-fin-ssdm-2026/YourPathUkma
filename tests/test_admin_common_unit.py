@@ -125,6 +125,7 @@ def _entry(**overrides):
         "object_id": 5,
         "outcome": db_enums.AuditOutcome.ALLOWED,
         "ip": "203.0.113.7",
+        "request_id": "req_abc",
         "created_at": datetime(2026, 10, 1, 12, 0),
     }
     data.update(overrides)

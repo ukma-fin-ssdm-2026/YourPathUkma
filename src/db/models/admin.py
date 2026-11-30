@@ -98,4 +98,5 @@ class AuditLog(Base):
     old_value: Mapped[Optional[dict[str, Any]]] = mapped_column(JsonDoc)
     new_value: Mapped[Optional[dict[str, Any]]] = mapped_column(JsonDoc)
     ip: Mapped[Optional[str]] = mapped_column(IpAddress)
+    request_id: Mapped[Optional[str]] = mapped_column(String(64))  # X-Request-ID для зв'язку із серверними логами
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
