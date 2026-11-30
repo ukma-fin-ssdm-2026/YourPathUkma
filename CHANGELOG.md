@@ -4,6 +4,25 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.10.0] - 2026-11-30
+
+### Bug Fixes
+
+- Enforce annual credits and weekly workload consistently
+  ([`3c78d6c`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/3c78d6c64ad9206b2a0111bd3862462aaf13b1bc))
+
+- Show semester contact hours in moderation proposals
+  ([`98b6d1b`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/98b6d1ba0f06ddb9d37a31d65a1eacc798ff8cf0))
+
+### Features
+
+- Retain SAZ semester contact hours after moderation
+  ([`b179630`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/b179630a5425464bed78fe9b325a1cb9d0361d93))
+
+- Show server workload and incomplete data in planner
+  ([`a977c4c`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/a977c4c59f396e4e77cdca02210ae6b8f192226b))
+
+
 ## [0.9.2] - 2026-11-27
 
 ### Bug Fixes
