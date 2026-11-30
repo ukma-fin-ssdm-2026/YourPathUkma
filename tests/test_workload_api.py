@@ -1,4 +1,6 @@
-"""Використання ШІ: Codex додав API-регресії #291; перевірка: PostgreSQL pytest."""
+"""Використання ШІ: Codex додав API-регресії #291.
+Codex виправив ізоляцію SQLite savepoint (#320); перевірка: pytest на SQLite і PostgreSQL.
+"""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,12 +18,21 @@ def api():
     engine = session_factory()().get_bind()
     with engine.connect() as connection:
         tx = connection.begin()
-        with Session(connection, join_transaction_mode="create_savepoint") as db:
-            db.get(StudentProfile, 42).course_year = 3
-            app.dependency_overrides[get_db] = lambda: db
-            yield TestClient(app), db
-            app.dependency_overrides.pop(get_db, None)
-        tx.rollback()
+        # sqlite3 legacy transaction control does not emit BEGIN for a
+        # SAVEPOINT. Start the outer DB transaction explicitly so route
+        # commits release only the savepoint and fixture rollback removes data.
+        if connection.dialect.name == "sqlite":
+            connection.exec_driver_sql("BEGIN")
+        try:
+            with Session(connection, join_transaction_mode="create_savepoint") as db:
+                db.get(StudentProfile, 42).course_year = 3
+                app.dependency_overrides[get_db] = lambda: db
+                try:
+                    yield TestClient(app), db
+                finally:
+                    app.dependency_overrides.pop(get_db, None)
+        finally:
+            tx.rollback()
 
 
 def payload(c):
