@@ -1,4 +1,5 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: form.test.tsx, instructors.test.tsx.
+// Використання ШІ: Codex заблокував списки викладачів під час збереження (#324); перевірка: Vitest.
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -128,6 +129,7 @@ export function PreferencesForm({ year }: { year: number }) {
         )}
         <div className="grid gap-4 sm:grid-cols-2">
           <InstructorPicker
+            disabled={save.isPending}
             title="Бажані викладачі"
             searchLabel="Знайти викладача (бажані)"
             selectedIds={value.preferred_instructor_ids}
@@ -137,6 +139,7 @@ export function PreferencesForm({ year }: { year: number }) {
             onRemove={(id) => edit((c) => ({ ...c, ...moveInstructor(c, id, null) }))}
           />
           <InstructorPicker
+            disabled={save.isPending}
             title="Небажані викладачі"
             searchLabel="Знайти викладача (небажані)"
             selectedIds={value.unwanted_instructor_ids}
