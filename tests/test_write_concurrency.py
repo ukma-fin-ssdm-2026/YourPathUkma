@@ -2,8 +2,10 @@
 
 Використання ШІ: Codex додав регресійні тести. Перевірка: pytest на PostgreSQL до й після виправлення.
 Codex узгодив курс тестового плану з профілем. Перевірка: pytest на PostgreSQL.
-Доповнено тестами конкурентного створення планів (test_concurrent_plan_creations_cannot_exceed_credit_limits)
+Доповнено тестами конкурентного створення та подання планів
 за допомогою Antigravity (Gemini 2.5 Pro) для issue #288. Перевірка: pytest.
+Використання ШІ: Codex узгодив чернетки без резервування та перевірив гонку подання
+для обох лімітів (#320). Перевірка: відтворення падінь і pytest на PostgreSQL.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -17,6 +19,7 @@ from sqlalchemy import delete, event, select, text
 
 from src.api.common import get_current_student_id
 from src.api.main import app
+from src.api.plan_checks import get_student_credit_summary
 from src.db import enums as db_enums
 from src.db.config import database_url
 from src.db.enums import PlanStatus
@@ -213,7 +216,7 @@ def test_concurrent_history_writes_cannot_exceed_credit_limit(history_student, c
         ),
     ],
 )
-def test_concurrent_plan_creations_cannot_exceed_credit_limits(
+def test_concurrent_drafts_reserve_credits_only_on_submission(
     history_student, plan_items, prior_history, expected_error
 ):
     with session_factory()() as db:
@@ -244,11 +247,32 @@ def test_concurrent_plan_creations_cannot_exceed_credit_limits(
         lambda db: any(isinstance(row, IndividualPlan) for row in db.new),
     )
 
-    statuses = {first.status_code, second.status_code}
-    assert statuses == {
-        201,
-        422,
-    }, f"Очікувався один 201 і один 422, отримано: {first.status_code}, {second.status_code}"
-    error_res = second if second.status_code == 422 else first
-    details = error_res.json().get("details", [])
-    assert any(expected_error in d["message"] for d in details)
+    # Alternative drafts must not reserve credits against each other.
+    assert first.status_code == 201, first.text
+    assert second.status_code == 201, second.text
+    plan_ids = [first.json()["id"], second.json()["id"]]
+    with session_factory()() as db:
+        summary = get_student_credit_summary(db, history_student)
+        assert summary.committed_plans_total == 0
+        assert summary.committed_plans_free == 0
+
+    def is_submission(db):
+        return any(
+            isinstance(row, IndividualPlan) and row.id in plan_ids and row.status == PlanStatus.SUBMITTED
+            for row in db.dirty
+        )
+
+    submitted, rejected = _concurrent_requests(
+        lambda: TestClient(app).post(f"{PLAN_URL}/{plan_ids[0]}/submit"),
+        lambda: TestClient(app).post(f"{PLAN_URL}/{plan_ids[1]}/submit"),
+        is_submission,
+    )
+    assert submitted.status_code == 200, submitted.text
+    assert rejected.status_code == 422, rejected.text
+    assert any(expected_error in detail["message"] for detail in rejected.json()["details"])
+    with session_factory()() as db:
+        statuses = [db.get(IndividualPlan, plan_id).status for plan_id in plan_ids]
+        assert statuses == [PlanStatus.SUBMITTED, PlanStatus.DRAFT]
+        summary = get_student_credit_summary(db, history_student)
+        assert summary.committed_plans_total == 8
+        assert summary.committed_plans_free == 3
