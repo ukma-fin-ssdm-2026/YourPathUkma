@@ -92,8 +92,8 @@ Cookie: refresh-токен живе в cookie `HttpOnly; Secure; SameSite=Strict
 | `DOCUMENT_NOT_FOUND` | 404 | Документа деканату немає | 🟡 |
 | `FILE_TOO_LARGE` | 413 | Файл > 10 МБ | 🟡 |
 | `UNSUPPORTED_FILE_TYPE` | 415 | Не PDF і не DOCX (перевірка за вмістом, не за розширенням) | 🟡 |
-| `GENERATION_IN_PROGRESS` | 429 | Студент уже має активну AI-генерацію (R10) | 🔵 |
-| `RATE_LIMITED` | 429 | Перевищено ліміт запитів (§1.6) | 🟡 |
+| `GENERATION_IN_PROGRESS` | 409 | Студент уже має активну AI-генерацію (R10) | ✅ |
+| `RATE_LIMITED` | 429 | Перевищено ліміт запитів (§1.6) | ✅ |
 | `SYNC_JOB_ALREADY_RUNNING` | 409 | Для цього джерела вже йде `SyncJob` (R4) | 🟡 |
 | `MODERATION_ITEM_ALREADY_REVIEWED` | 409 | Елемент модерації вже схвалено або відхилено | 🟡 |
 | `AI_UNAVAILABLE` | 503 | LLM недоступна після всіх повторних спроб (REL-001) | 🔵 |
@@ -153,17 +153,25 @@ Query-параметри:
 
 Невеликі довідники (`/directions`, `/certificate-programs`) повертаються без пагінації, простим масивом у полі за назвою ресурсу.
 
-### 1.6. Обмеження частоти запитів 🟡
+### 1.6. Обмеження частоти запитів ✅
 
 Із `quality-attributes.md` і threat model (R4, R10, R14):
 
 | Що | Ліміт | Відповідь |
 |---|---|---|
-| Усі запити | 100 / хв на користувача | 429 `RATE_LIMITED` + `Retry-After` |
-| Завантаження документа деканату | 5 / 10 хв | 429 `RATE_LIMITED` |
-| AI-генерація | 1 активна на студента, 20 / добу | 429 `GENERATION_IN_PROGRESS` / `RATE_LIMITED` |
+| Усі запити до `/api/v1/*` | 100 / хв на користувача (або IP для неавторизованих) | 429 `RATE_LIMITED` + `Retry-After` + `X-Request-ID` |
+| Завантаження документа деканату | 5 / 10 хв на користувача | 429 `RATE_LIMITED` + `Retry-After` (до читання/обробки файлу) |
+| AI-генерація | 1 активна на студента, 20 / добу | `409 GENERATION_IN_PROGRESS` / `429 RATE_LIMITED` + `Retry-After` |
 
-Фронтенд для пошуку в каталозі використовує debounce 300–500 мс (`quality-attributes.md`, рядок «Живий пошук»).
+- **Ключ лімітування:** для запитів із валідним Bearer JWT — `usr:<user_id>`; для неавторизованих (зокрема `/auth/*`) або з невалідним токеном — `ip:<client_ip>`. Заголовок `X-Forwarded-For` враховується лише якщо прямий peer належить до `TRUSTED_PROXIES`, інакше використовується прямий IP з'єднання.
+- **Винятки:** `OPTIONS` (CORS preflight) та службові маршрути (`/health*`, `/api-docs*`, `/redoc*`, `/openapi.*`) не обмежуються.
+- **Режим розгортання:** у межах модульного моноліту (ADR-001, один процес) використовується потокобезпечне ковзне вікно в пам'яті процесу (лічильники скидаються при перезапуску сервера; при масштабуванні на кілька воркерів/реплік потрібен спільний бекенд стану). Ліміти AI-генерацій зберігаються в БД та захищені блокуванням рядка профілю (`SELECT ... FOR UPDATE`).
+
+Фронтенд для пошуку в каталозі використовує debounce 300–500 мс (`quality-attributes.md`, рядок «Живий пошук»), не виконує автоматичних повторних запитів при `429`/`4xx` та показує користувачу час очікування із заголовка `Retry-After`.
+
+У відповіді про вичерпання добового AI-ліміту `details` містить `{"field":"rate_limit","message":"ai_daily"}`. Загальний ліміт запитів повертає `RATE_LIMITED` без цієї ознаки. Фронтенд розрізняє ці причини. Під час віддаленого входу до САЗ відповідь `429` призупиняє кадри та введення на час `Retry-After` (за відсутності заголовка — на 60 секунд). Після паузи отримання кадрів поновлюється; відхилені натискання повторно не надсилаються.
+
+OpenAPI описує `429`, `Retry-After` і `X-Request-ID` для всіх операцій `/api/v1/*`, які охоплює загальний limiter.
 
 ### 1.7. Версіонування і зміни контракту
 
@@ -238,18 +246,20 @@ Query-параметри:
 | Нормативна дисципліна (`discipline_type = normative`) у плані | 422 ✅ (`NORMATIVE_NOT_ALLOWED` у `details[].message`) | 422 |
 | Конфлікт з документом деканату на цей рік | 422 `NORMATIVE_CONFLICT` 🟡 | 422 |
 | `course_id` існує в каталозі, `credits`/`trimester` збігаються з каталогом | 422 ✅ (`COURSE_NOT_FOUND` / `COURSE_DATA_MISMATCH` у `details[].message`, `field = items.N.course_id`) | 422 |
-| Сума за рік (вибіркові + нормативні) < 57 | **попередження** 🟡 | 422 `PLAN_VALIDATION_FAILED` |
+| Сума за рік (вибіркові + нормативні + історія без повторів) < 57 | **попередження** `YEAR_CREDITS_BELOW_MIN` | попередження |
+| Відомий підсумок >25 год/тиждень у триместрі | чернетка дозволена | 422 `WEEKLY_LOAD_EXCEEDED` |
+| Невідомі години або немає розпізнаного документа | чернетка дозволена | попередження `WORKLOAD_DATA_INCOMPLETE` |
 | Обрано `low` хоча б на один триместр, а рік ≥ 57 | **попередження** `LOW_LOAD_FUTURE_INCREASE` (FR-002) 🟡 | попередження |
 
-Чернетку можна зберегти неповною, щоб студент міг повернутися до неї пізніше. Подання вимагає, щоб усі нормативи виконувались.
+Чернетку можна зберегти неповною, щоб студент міг повернутися до неї пізніше. Подання блокує підтверджені порушення; річний мінімум і неповні години залишаються попередженнями. 60 ECTS — орієнтир, не верхня межа.
 
-Попередження повертаються в полі `warnings` плану (§3.4) і з `POST /plans/validate` (§3.4.7):
+Спільні попередження повертаються з `POST /plans/validate` (§3.4.7), а після ШІ-генерації — у `notices`. Чинний `PlanResponse` не містить окремого поля `warnings`:
 
 ```json
 { "code": "LOW_LOAD_FUTURE_INCREASE", "message": "Обрано низьке навантаження: навантаження наступних років зросте" }
 ```
 
-Коди попереджень 🟡: `LOW_LOAD_FUTURE_INCREASE`, `YEAR_CREDITS_BELOW_MIN`, `CERTIFICATE_COURSE_HINT` (🔵, дисципліна входить у сертифікатну програму; `message`: «Ця дисципліна входить у сертифікат X»).
+Коди попереджень: `LOW_LOAD_FUTURE_INCREASE`, `YEAR_CREDITS_BELOW_MIN`, `WORKLOAD_DATA_INCOMPLETE`, `CERTIFICATE_COURSE_HINT` (🔵, дисципліна входить у сертифікатну програму; `message`: «Ця дисципліна входить у сертифікат X»).
 
 ---
 
@@ -824,6 +834,17 @@ Query-параметри: `limit`, `offset` (§1.5), `status` (`PlanStatus`), `a
 
 #### `POST /plans/validate` ✅
 
+Перевірка використовує [спільний облік кредитів і контактних годин](../architecture/workload-validation.md).
+`valid: true` означає відсутність помилок **і** повноту даних про години.
+`summary.year_total_credits` та `credits_by_trimester` враховують каталог, останній
+успішно розпізнаний документ деканату й історію поточного року без повторів.
+`summary.workload_complete` показує повноту; `workload_by_trimester["1"|"2"|"3"]`
+містить `known_weekly_hours`, `complete`, `missing_courses` (`course_id`, `title`,
+`source`) та `level` (`low`/`medium`/`high` або `null`). Кредити не перетворюються
+на години. Каталог додатково повертає `semesters[].weekly_hours` (`number|null`).
+
+
+
 Перевіряє план **без збереження**: для живих попереджень у конструкторі (індикатор кредитів, попередження про низьке навантаження) без створення чернетки на кожну дію. Тіло: `CreatePlanRequest`.
 
 `free_elective_used_all_years` включає кредити вільного вибору з академічної історії авторизованого студента та з поточного плану. `free_elective_remaining` дорівнює різниці між лімітом і цією сумою, щонайменше 0.
@@ -845,7 +866,13 @@ Query-параметри: `limit`, `offset` (§1.5), `status` (`PlanStatus`), `a
     "free_elective_used_all_years": 9.0,
     "free_elective_remaining": 16.0,
     "year_total_credits": 58.0,
-    "credits_by_trimester": { "1": 20.0, "2": 22.0, "3": 16.0 }
+    "credits_by_trimester": { "1": 20.0, "2": 22.0, "3": 16.0 },
+    "workload_complete": true,
+    "workload_by_trimester": {
+      "1": {"known_weekly_hours": 20, "complete": true, "missing_courses": [], "level": "medium"},
+      "2": {"known_weekly_hours": 23, "complete": true, "missing_courses": [], "level": "high"},
+      "3": {"known_weekly_hours": 10, "complete": true, "missing_courses": [], "level": "low"}
+    }
   }
 }
 ```
@@ -1014,7 +1041,7 @@ Query: `academic_year` (необов'язковий). Відповідь `200`: 
 { "id": 77, "status": "pending", "plan_id": null, "notices": [], "error": null, "created_at": "2026-10-08T10:00:00Z", "finished_at": null }
 ```
 
-Помилки: `401`, `409 COURSE_NOT_ELIGIBLE`, `422`, `429 GENERATION_IN_PROGRESS` / `RATE_LIMITED`.
+Помилки: `401`, `409 COURSE_NOT_ELIGIBLE / GENERATION_IN_PROGRESS`, `422`, `429 RATE_LIMITED`.
 
 #### `GET /plan-generations/{generation_id}`
 
@@ -1393,6 +1420,13 @@ export interface PlanValidationResult {                   // ✅
     free_elective_remaining: number;
     year_total_credits: number;
     credits_by_trimester: Record<"1" | "2" | "3", number>;
+    workload_complete: boolean;
+    workload_by_trimester: Record<string, {
+      known_weekly_hours: number;
+      complete: boolean;
+      missing_courses: { course_id: number | null; title: string; source: string }[];
+      level: LoadLevel | null;
+    }>;
   };
 }
 
@@ -1624,6 +1658,8 @@ User stories US-001…US-010 відповідають тим самим FR і п
 
 ## Використання ШІ
 
+- Codex доповнив обробку лімітів для #298 та їх API-контракт. Перевірено конкурентними HTTP-тестами на PostgreSQL, Vitest і генерацією OpenAPI.
+
 - Codex задокументував обмеження довжини та кодування назв документів деканату для #216. Перевірено регресіями на PostgreSQL і генерацією OpenAPI.
 
 - Codex уточнив підсумок вільного вибору в контракті. Перевірка — тести API та згенерована OpenAPI.
@@ -1642,3 +1678,5 @@ User stories US-001…US-010 відповідають тим самим FR і п
 
 **Використання ШІ.** Antigravity (Gemini 2.5 Pro) оновив опис GET /plans/{id}/export і features.plan_export для #296. Перевірка: pytest, ruff, згенерована специфікація OpenAPI.
 **Використання ШІ.** Antigravity (Gemini 2.5 Pro) оновив контракт автоматичного навантаження 4 курсу в §2.3 та §3.2.3 для #292. Перевірка: pytest, ruff, згенерована специфікація OpenAPI.
+
+**Використання ШІ.** Codex узгодив #291: річний облік, години, повноту й попередження. Перевірка: API-тести на PostgreSQL і регенерація OpenAPI.
