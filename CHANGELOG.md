@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.10.1] - 2026-11-30
+
+### Bug Fixes
+
+- Announce instructor removal during active searches
+  ([`20276da`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/20276da70b54e9ff9dfc8183c37e03687420e5fc))
+
+- Clarify instructor selection and search states
+  ([`7a0fb59`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/7a0fb59ec77641a6454b1ca98eb6d6a6c2210247))
+
+
 ## [0.10.0] - 2026-11-30
 
 ### Bug Fixes
