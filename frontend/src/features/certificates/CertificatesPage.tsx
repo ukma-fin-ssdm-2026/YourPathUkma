@@ -72,7 +72,9 @@ export function CertificatesPage() {
           return (
             <li key={program.id}>
               <Card className="flex h-full flex-col gap-2">
-                <AvailabilityBadge availability={program.availability} />
+                <div>
+                  <AvailabilityBadge availability={program.availability} />
+                </div>
                 <h2 className="break-words font-display text-[15px] leading-snug">
                   {program.title}
                 </h2>

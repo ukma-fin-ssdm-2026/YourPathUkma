@@ -2,11 +2,12 @@
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
 import { StrictMode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { RouterProvider, createMemoryRouter, type RouteObject } from "react-router";
 import { ConnectedLayout } from "../app/ConnectedLayout";
-import { authResponse, mockUser } from "../mocks/fixtures";
+import { authResponse, configFixture, mockUser } from "../mocks/fixtures";
 import { server } from "../mocks/server";
 import { CallbackPage } from "./CallbackPage";
 import { LoginPage } from "./LoginPage";
@@ -19,7 +20,14 @@ function renderRoutes(
   strict = false,
 ) {
   const router = createMemoryRouter(routes, { initialEntries: [entry] });
-  const ui = <RouterProvider router={router} />;
+  // ConnectedLayout читає прапорці з кешу конфігурації (#321), тому потрібен QueryClientProvider.
+  const client = new QueryClient();
+  client.setQueryData(["config"], configFixture());
+  const ui = (
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  );
   render(strict ? <StrictMode>{ui}</StrictMode> : ui);
   return router;
 }

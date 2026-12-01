@@ -8,13 +8,18 @@ export function AppLayout({
   role,
   userName,
   onSignOut,
+  certificatesEnabled = false,
 }: {
   role: Role;
   userName: string;
   onSignOut?: () => void;
+  certificatesEnabled?: boolean;
 }) {
   const { pathname } = useLocation();
-  const items = NAV_ITEMS.filter((item) => !item.adminOnly || role === "admin");
+  const items = NAV_ITEMS.filter(
+    (item) =>
+      (!item.adminOnly || role === "admin") && (!item.certificatesOnly || certificatesEnabled),
+  );
   return (
     <div className="min-h-screen bg-paper text-ink">
       <a

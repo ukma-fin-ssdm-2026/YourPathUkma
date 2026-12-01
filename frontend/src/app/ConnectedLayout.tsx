@@ -2,6 +2,7 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: auth-ui.test.tsx.
 import { toast } from "sonner";
 import { useNavigate } from "react-router";
+import { useConfig } from "../api/config";
 import { signOut, useSession } from "../auth/session";
 import { AppLayout } from "./AppLayout";
 
@@ -9,6 +10,7 @@ import { AppLayout } from "./AppLayout";
 export function ConnectedLayout() {
   const user = useSession((s) => s.user);
   const navigate = useNavigate();
+  const certificatesEnabled = useConfig().data?.features.certificate_programs === true;
   if (!user) return null;
   async function logout() {
     const confirmed = await signOut();
@@ -32,6 +34,7 @@ export function ConnectedLayout() {
     <AppLayout
       role={user.role}
       userName={user.full_name}
+      certificatesEnabled={certificatesEnabled}
       onSignOut={() => {
         void logout();
       }}
