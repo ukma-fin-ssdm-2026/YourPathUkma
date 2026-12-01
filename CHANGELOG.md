@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.11.0] - 2026-12-01
+
+### Features
+
+- Add admin certificate programs reconciliation UI
+  ([#321](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/321),
+  [`79caa45`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/79caa458581e0d376561487d50f80416a6844fcd))
+
+- Add student certificate programs UI
+  ([#321](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/321),
+  [`f755b38`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/f755b38fcc191367a665a2118223d066ba1b852f))
+
+- Audit denied access to foreign plans (SEC-001)
+  ([`2ce61f0`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/2ce61f0ca8f8ef4c6d26163cb439b19834f80c95))
+
+
 ## [0.10.1] - 2026-11-30
 
 ### Bug Fixes
