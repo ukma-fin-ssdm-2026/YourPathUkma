@@ -294,3 +294,25 @@ export function adminUserFixture(overrides: Partial<AdminUser> = {}): AdminUser 
     ...overrides,
   };
 }
+
+import type { CertificateProgram, CertificateProgramDetail } from "../api/types";
+
+export function certificateProgramFixture(
+  overrides: Partial<CertificateProgram> = {},
+): CertificateProgram {
+  return {
+    id: 1,
+    title: "Data Engineering",
+    source_url: "https://example.org/programs/1",
+    availability: "AVAILABLE",
+    direction_ids: [1],
+    course_count: 2,
+    ...overrides,
+  };
+}
+
+export const certificateProgramsHandler = (programs: CertificateProgram[]) =>
+  http.get("*/api/v1/certificate-programs", () => HttpResponse.json(programs));
+
+export const certificateProgramHandler = (detail: CertificateProgramDetail) =>
+  http.get("*/api/v1/certificate-programs/:id", () => HttpResponse.json(detail));

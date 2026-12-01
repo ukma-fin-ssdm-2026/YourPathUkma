@@ -5,6 +5,8 @@ import { LoginPage } from "../auth/LoginPage";
 import { RequireAdmin, RequireAuth } from "../auth/RequireAuth";
 import { PreferencesPage } from "../features/preferences/PreferencesPage";
 import { CatalogPage } from "../features/catalog/CatalogPage";
+import { CertificateDetailPage } from "../features/certificates/CertificateDetailPage";
+import { CertificatesPage } from "../features/certificates/CertificatesPage";
 import { BuilderPage } from "../features/builder/BuilderPage";
 import { DeaneryPage } from "../features/deanery/DeaneryPage";
 import { PlanViewPage } from "../features/plan-view/PlanViewPage";
@@ -62,6 +64,8 @@ export const appRoutes: RouteObject[] = [
                     ],
                   },
                   { path: "/catalog", element: <CatalogPage /> },
+                  { path: "/certificates", element: <CertificatesPage /> },
+                  { path: "/certificates/:id", element: <CertificateDetailPage /> },
                   {
                     element: <RequireAdmin />,
                     children: [

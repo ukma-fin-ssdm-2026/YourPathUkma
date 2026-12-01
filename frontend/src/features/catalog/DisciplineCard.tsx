@@ -1,6 +1,7 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: catalog-ui.test.tsx.
 // Codex уточнив конфігурацію відгуків. Перевірка — фронтенд-тести.
 import type { CSSProperties } from "react";
+import { Link } from "react-router";
 import type { Discipline } from "../../api/types";
 import { creditsWord, formatCredits } from "../../lib/credits";
 import { trimesterLabel, type Trimester } from "../../lib/trimester";
@@ -39,6 +40,19 @@ export function DisciplineCard({
       <p className="break-words text-[13px] text-ink-2">
         {discipline.instructor} · {discipline.recommended_year} курс · {trimester}
       </p>
+      {(discipline.certificate_programs ?? []).length > 0 && (
+        <p className="break-words text-[13px] text-ink-2">
+          Входить у сертифікат:{" "}
+          {discipline.certificate_programs!.map((title, position) => (
+            <span key={title}>
+              {position > 0 && ", "}
+              <Link to="/certificates" className="text-cobalt underline">
+                {title}
+              </Link>
+            </span>
+          ))}
+        </p>
+      )}
       {discipline.description && (
         <p className="line-clamp-2 break-words text-sm text-ink-2">{discipline.description}</p>
       )}

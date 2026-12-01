@@ -12,7 +12,9 @@ import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { Switch } from "../../ui/Switch";
 import { useDirections } from "../catalog/useDisciplines";
+import { useCertificatePrograms } from "../certificates/useCertificates";
 import { useMe } from "../profile/useMe";
+import { CertificateProgramField } from "./CertificateProgramField";
 import { DirectionsField } from "./DirectionsField";
 import { InstructorPicker } from "./InstructorPicker";
 import { LoadField } from "./LoadField";
@@ -29,6 +31,8 @@ export function PreferencesForm({ year }: { year: number }) {
   const directions = useDirections();
   const me = useMe();
   const config = useConfig();
+  const certificatesEnabled = config.data?.features.certificate_programs === true;
+  const certificatePrograms = useCertificatePrograms(certificatesEnabled);
   const save = useSavePreferences(year);
 
   // Чернетка з'являється після першої правки; до того показуємо збережене з сервера.
@@ -167,8 +171,30 @@ export function PreferencesForm({ year }: { year: number }) {
           badge={certificatesOn ? undefined : "незабаром"}
           checked={value.wants_certificate}
           disabled={!certificatesOn}
-          onChange={(checked) => edit((c) => ({ ...c, wants_certificate: checked }))}
+          onChange={(checked) =>
+            edit((c) => ({
+              ...c,
+              wants_certificate: checked,
+              certificate_program_id: checked ? c.certificate_program_id : null,
+            }))
+          }
         />
+        {certificatesOn && value.wants_certificate && (
+          <>
+            {certificatePrograms.isError && (
+              <p role="alert" className="py-3 text-bad">
+                Не вдалося завантажити сертифікатні програми.
+              </p>
+            )}
+            <CertificateProgramField
+              programs={certificatePrograms.data ?? []}
+              value={value.certificate_program_id}
+              error={fields.certificate_program_id}
+              disabled={save.isPending}
+              onChange={(id) => edit((c) => ({ ...c, certificate_program_id: id }))}
+            />
+          </>
+        )}
       </Card>
       {formErrors.map((message) => (
         <p key={message} role="alert" className="rounded-[10px] bg-bad-bg px-4 py-3 text-bad">
