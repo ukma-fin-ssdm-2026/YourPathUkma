@@ -4777,6 +4777,62 @@ paths:
               description: Ідентифікатор запиту
               schema:
                 type: string
+  /api/v1/admin/certificate-programs:
+    get:
+      tags:
+      - Admin
+      summary: Сертифікатні програми для адміна
+      description: Усі програми, зокрема приховані, зі складом, `entry_id` і статусом
+        звірки кожного запису (`matched` / `ambiguous` / `not_found`) та кандидатами
+        для ручної звірки.
+      operationId: list_certificate_programs_admin_api_v1_admin_certificate_programs_get
+      responses:
+        '200':
+          description: Список отримано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminCertificateProgramList'
+        '401':
+          description: 'Неавторизований доступ: відсутній або некоректний JWT-токен'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: UNAUTHORIZED
+                message: Відсутній або некоректний токен авторизації
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+        '403':
+          description: 'Доступ заборонено: ресурс належить іншому студенту'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: FORBIDDEN_ROLE
+                message: Потрібна роль адміністратора
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+        '429':
+          description: Забагато запитів
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          headers:
+            Retry-After:
+              description: Секунди до повторної спроби
+              schema:
+                type: integer
+                minimum: 1
+            X-Request-ID:
+              description: Ідентифікатор запиту
+              schema:
+                type: string
+      security:
+      - HTTPBearer: []
   /api/v1/admin/certificate-programs/{program_id}:
     patch:
       tags:
@@ -5202,6 +5258,101 @@ components:
       required:
       - records
       title: AddRecordsResponse
+    AdminCertificateEntry:
+      properties:
+        id:
+          type: integer
+          title: Id
+          description: entry_id для PUT /admin/certificate-programs/{id}/courses/{entry_id}
+        raw_title:
+          type: string
+          title: Raw Title
+        course_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Course Id
+        course_title:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Course Title
+        match_status:
+          type: string
+          enum:
+          - matched
+          - ambiguous
+          - not_found
+          title: Match Status
+          description: matched — звірено; ambiguous — є схожі дисципліни, потрібне
+            рішення адміна; not_found — немає
+        candidates:
+          items:
+            $ref: '#/components/schemas/CourseCandidate'
+          type: array
+          title: Candidates
+          description: До 5 кандидатів для ручної звірки
+      type: object
+      required:
+      - id
+      - raw_title
+      - match_status
+      title: AdminCertificateEntry
+    AdminCertificateProgram:
+      properties:
+        id:
+          type: integer
+          title: Id
+        title:
+          type: string
+          title: Title
+        source_url:
+          type: string
+          title: Source Url
+        availability:
+          $ref: '#/components/schemas/CertificateAvailability'
+        hidden:
+          type: boolean
+          title: Hidden
+        direction_ids:
+          items:
+            type: integer
+          type: array
+          title: Direction Ids
+        course_count:
+          type: integer
+          title: Course Count
+        unmatched_count:
+          type: integer
+          title: Unmatched Count
+        courses:
+          items:
+            $ref: '#/components/schemas/AdminCertificateEntry'
+          type: array
+          title: Courses
+      type: object
+      required:
+      - id
+      - title
+      - source_url
+      - availability
+      - hidden
+      - direction_ids
+      - course_count
+      - unmatched_count
+      - courses
+      title: AdminCertificateProgram
+    AdminCertificateProgramList:
+      properties:
+        certificate_programs:
+          items:
+            $ref: '#/components/schemas/AdminCertificateProgram'
+          type: array
+          title: Certificate Programs
+      type: object
+      required:
+      - certificate_programs
+      title: AdminCertificateProgramList
     AdminStudentInfo:
       properties:
         specialty:
@@ -5371,6 +5522,12 @@ components:
           - type: string
           - type: 'null'
           title: Ip
+        request_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Request Id
+          description: X-Request-ID запиту, що створив запис
         created_at:
           type: string
           format: date-time
@@ -5417,6 +5574,12 @@ components:
           - type: string
           - type: 'null'
           title: Ip
+        request_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Request Id
+          description: X-Request-ID запиту, що створив запис
         created_at:
           type: string
           format: date-time
@@ -5728,6 +5891,19 @@ components:
       - load_levels
       - features
       title: ConfigResponse
+    CourseCandidate:
+      properties:
+        id:
+          type: integer
+          title: Id
+        title:
+          type: string
+          title: Title
+      type: object
+      required:
+      - id
+      - title
+      title: CourseCandidate
     CourseYearSource:
       type: string
       enum:

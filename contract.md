@@ -319,6 +319,7 @@ OpenAPI описує `429`, `Retry-After` і `X-Request-ID` для всіх оп
 | PATCH | `/admin/directions/{direction_id}` | Змінити напрямок | ✅ | Адмінка |
 | DELETE | `/admin/directions/{direction_id}` | Видалити напрямок | ✅ | Адмінка |
 | PUT | `/admin/disciplines/{discipline_id}/directions` | Прив'язати дисципліну до напрямків (профорієнтовність) | ✅ | Адмінка |
+| GET | `/admin/certificate-programs` | Усі програми зі складом, `entry_id`, статусом звірки й кандидатами | ✅ | Адмінка |
 | PATCH | `/admin/certificate-programs/{program_id}` | Прив'язати програму до напрямків, приховати | 🔵 | Адмінка |
 | PUT | `/admin/certificate-programs/{program_id}/courses/{entry_id}` | Вручну звірити дисципліну програми з каталогом | 🔵 | Адмінка |
 | GET | `/admin/audit-log` | Журнал доступу і змін | ✅ | Адмінка |
@@ -1277,6 +1278,8 @@ Query: `limit`, `offset`, `status` (за замовчуванням `pending`), 
 
 #### Сертифікатні програми 🔵
 
+**`GET /admin/certificate-programs`** повертає `{ "certificate_programs": [...] }`: усі програми, зокрема приховані (`hidden`), з `availability`, `course_count`, `unmatched_count` і переліком `courses`. Кожен запис складу має `id` (це `entry_id` для `PUT`), `raw_title`, `course_id`, `course_title`, `match_status` (`matched` — звірено; `ambiguous` — є схожі дисципліни каталогу, потрібне рішення адміна; `not_found` — схожих немає) і `candidates` (до 5 пар `{id, title}` для ручної звірки). `403 FORBIDDEN_ROLE` для студента.
+
 **`PATCH /admin/certificate-programs/{program_id}`** приймає тіло `{ "direction_ids": [1], "hidden": false }`. Якщо передано перелік, він має містити від 1 до 50 унікальних ID наявних напрямків. `hidden: true` приховує програму від студентів. Відповідь `200` містить `{"status":"ok"}`.
 
 **`PUT /admin/certificate-programs/{program_id}/courses/{entry_id}`** — ручна звірка, коли автоматичне порівняння назв не знайшло збіг:
@@ -1304,6 +1307,7 @@ Query: `limit`, `offset`, `status` (за замовчуванням `pending`), 
       "object_id": 3,
       "outcome": "denied",
       "ip": "10.0.0.15",
+      "request_id": "req_9f2c41d0a7b3e655",
       "created_at": "2026-10-08T10:00:00Z"
     }
   ],
@@ -1311,7 +1315,9 @@ Query: `limit`, `offset`, `status` (за замовчуванням `pending`), 
 }
 ```
 
-`old_value`/`new_value` у списку не повертаються (містять PII); їх показує `GET /admin/audit-log/{id}`. `actor` = `null` для анонімних спроб.
+`old_value`/`new_value` у списку не повертаються (містять PII); їх показує `GET /admin/audit-log/{id}`. `actor` = `null` для анонімних спроб. `request_id` — значення `X-Request-ID` запиту, що створив запис (для старих записів `null`).
+
+**Що журналюється для планів (SEC-001):** спроба студента звернутися до чужого плану (`GET`/`PUT`/`DELETE /plans/{id}`, `POST /plans/{id}/submit`, `GET /plans/{id}/export`) завершується `403 PLAN_FORBIDDEN` і записом `plan.read` / `plan.update` / `plan.delete` / `plan.submit` / `plan.export` з `outcome = denied`. Доступ власника до власного плану й запити неіснуючих планів (`404`) не журналюються; успішний експорт PDF (`plan.export`, `allowed`) журналюється окремо.
 
 ---
 
@@ -1552,7 +1558,7 @@ export interface CertificateProgramPatch { direction_ids?: number[]; hidden?: bo
 export interface AuditLogEntry {
   id: number; actor: { id: number; full_name: string } | null;
   action: string; object_type: string; object_id: number;
-  outcome: "allowed" | "denied"; ip: string; created_at: string;
+  outcome: "allowed" | "denied"; ip: string; request_id: string | null; created_at: string;
   old_value?: unknown; new_value?: unknown;               // лише в GET /admin/audit-log/{id}
 }
 export interface BulkReviewResult { approved: number[]; rejected: number[]; skipped: { id: number; code: string }[] }
@@ -1680,3 +1686,9 @@ User stories US-001…US-010 відповідають тим самим FR і п
 **Використання ШІ.** Antigravity (Gemini 2.5 Pro) оновив контракт автоматичного навантаження 4 курсу в §2.3 та §3.2.3 для #292. Перевірка: pytest, ruff, згенерована специфікація OpenAPI.
 
 **Використання ШІ.** Codex узгодив #291: річний облік, години, повноту й попередження. Перевірка: API-тести на PostgreSQL і регенерація OpenAPI.
+
+
+## Використання ШІ (#321)
+
+- **Що змінено:** у розділ адмінських сертифікатних програм додано `GET /admin/certificate-programs` (опис вище), за допомогою Claude Code (Anthropic).
+- **Як перевірено:** `tests/test_admin_certificates_list.py`, `pytest`, генерація OpenAPI (`docs/api/openapi-generated.*`) і звірка з кодом.
