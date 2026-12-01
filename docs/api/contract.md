@@ -1307,6 +1307,7 @@ Query: `limit`, `offset`, `status` (за замовчуванням `pending`), 
       "object_id": 3,
       "outcome": "denied",
       "ip": "10.0.0.15",
+      "request_id": "req_9f2c41d0a7b3e655",
       "created_at": "2026-10-08T10:00:00Z"
     }
   ],
@@ -1314,7 +1315,9 @@ Query: `limit`, `offset`, `status` (за замовчуванням `pending`), 
 }
 ```
 
-`old_value`/`new_value` у списку не повертаються (містять PII); їх показує `GET /admin/audit-log/{id}`. `actor` = `null` для анонімних спроб.
+`old_value`/`new_value` у списку не повертаються (містять PII); їх показує `GET /admin/audit-log/{id}`. `actor` = `null` для анонімних спроб. `request_id` — значення `X-Request-ID` запиту, що створив запис (для старих записів `null`).
+
+**Що журналюється для планів (SEC-001):** спроба студента звернутися до чужого плану (`GET`/`PUT`/`DELETE /plans/{id}`, `POST /plans/{id}/submit`, `GET /plans/{id}/export`) завершується `403 PLAN_FORBIDDEN` і записом `plan.read` / `plan.update` / `plan.delete` / `plan.submit` / `plan.export` з `outcome = denied`. Доступ власника до власного плану й запити неіснуючих планів (`404`) не журналюються; успішний експорт PDF (`plan.export`, `allowed`) журналюється окремо.
 
 ---
 
@@ -1555,7 +1558,7 @@ export interface CertificateProgramPatch { direction_ids?: number[]; hidden?: bo
 export interface AuditLogEntry {
   id: number; actor: { id: number; full_name: string } | null;
   action: string; object_type: string; object_id: number;
-  outcome: "allowed" | "denied"; ip: string; created_at: string;
+  outcome: "allowed" | "denied"; ip: string; request_id: string | null; created_at: string;
   old_value?: unknown; new_value?: unknown;               // лише в GET /admin/audit-log/{id}
 }
 export interface BulkReviewResult { approved: number[]; rejected: number[]; skipped: { id: number; code: string }[] }

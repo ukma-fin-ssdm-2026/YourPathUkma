@@ -5522,6 +5522,12 @@ components:
           - type: string
           - type: 'null'
           title: Ip
+        request_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Request Id
+          description: X-Request-ID запиту, що створив запис
         created_at:
           type: string
           format: date-time
@@ -5568,6 +5574,12 @@ components:
           - type: string
           - type: 'null'
           title: Ip
+        request_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Request Id
+          description: X-Request-ID запиту, що створив запис
         created_at:
           type: string
           format: date-time

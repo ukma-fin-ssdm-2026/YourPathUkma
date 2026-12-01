@@ -29,6 +29,8 @@ Codex поєднав блокування з перевірками курсу �
 Використання ШІ: узгодження обліку кредитів історії та планів, атомарне блокування lock_student_for_credits
 у create/update/submit, підсумки та перевірка лімітів у validate_plan (issue #288)
 реалізовано за допомогою Antigravity (Gemini 2.5 Pro). Перевірка: pytest, ruff.
+Використання ШІ: журналювання відмов у доступі до чужого плану (SEC-001, #322) додав Claude Code (Anthropic).
+Перевірка: tests/test_plan_access_audit.py, tests/test_nfr_sec001.py, pytest, ruff.
 """
 
 from datetime import datetime
@@ -50,7 +52,15 @@ from ...db.session import get_db
 from ...export.pdf_generator import generate_plan_pdf
 from ...services import plan_rules
 from ...services.plan_workload import evaluate_plan_workload
-from ..common import MAX_DATABASE_ID, ApiError, ErrorDetail, PaginationInfo, error_responses, get_current_student_id
+from ..common import (
+    MAX_DATABASE_ID,
+    ApiError,
+    ErrorDetail,
+    PaginationInfo,
+    error_responses,
+    get_current_student_id,
+    get_request_id,
+)
 from ..onboarding import get_onboarded_student
 from ..plan_checks import (
     enforce_plan_rules,
@@ -296,12 +306,43 @@ def _to_response(plan: IndividualPlan) -> PlanResponse:
     )
 
 
-def _find_plan(db: Session, plan_id: int, student_id: int, *, for_update: bool = False) -> IndividualPlan:
-    """Повертає план або кидає 404 / 403. Мутації блокують рядок до завершення транзакції."""
+_PLAN_ACTIONS = {
+    "GET": "plan.read",
+    "PUT": "plan.update",
+    "DELETE": "plan.delete",
+    "POST": "plan.submit",
+}
+
+
+def _audit_denied_plan_access(db: Session, request: Request, plan_id: int, student_id: int) -> None:
+    """SEC-001: відмову в доступі до чужого плану пишемо в журнал до того, як відповідь 403 скасує транзакцію."""
+    path = request.url.path
+    action = "plan.export" if path.endswith("/export") else _PLAN_ACTIONS.get(request.method, "plan.access")
+    write_audit(
+        db,
+        actor_id=student_id,
+        action=action,
+        object_type="IndividualPlan",
+        object_id=plan_id,
+        outcome=db_enums.AuditOutcome.DENIED,
+        ip=client_ip(request),
+        request_id=get_request_id(request),
+    )
+    db.commit()
+
+
+def _find_plan(
+    db: Session, plan_id: int, student_id: int, request: Request, *, for_update: bool = False
+) -> IndividualPlan:
+    """Повертає план або кидає 404 / 403. Мутації блокують рядок до завершення транзакції.
+
+    Лише відмова 403 (чужий план) журналюється; неіснуючий план (404) і доступ власника — ні.
+    """
     plan = db.get(IndividualPlan, plan_id, with_for_update=for_update)
     if plan is None:
         raise ApiError(404, "PLAN_NOT_FOUND", f"План з ID {plan_id} не знайдено")
     if plan.student_id != student_id:
+        _audit_denied_plan_access(db, request, plan_id, student_id)
         raise ApiError(403, "PLAN_FORBIDDEN", "Цей план належить іншому студенту")
     return plan
 
@@ -503,11 +544,12 @@ def list_plans(
     },
 )
 def get_plan(
+    request: Request,
     plan_id: int = Path(..., gt=0, le=MAX_DATABASE_ID, description="Унікальний ідентифікатор плану", examples=[1]),
     student_id: int = Depends(get_current_student_id),
     db: Session = Depends(get_db),
 ):
-    return _to_response(_find_plan(db, plan_id, student_id))
+    return _to_response(_find_plan(db, plan_id, student_id, request))
 
 
 @router.put(
@@ -528,6 +570,7 @@ def get_plan(
     },
 )
 def update_plan(
+    request: Request,
     payload: CreatePlanRequest,
     plan_id: int = Path(..., gt=0, le=MAX_DATABASE_ID, description="Унікальний ідентифікатор плану", examples=[1]),
     profile: StudentProfile = Depends(get_onboarded_student),
@@ -535,7 +578,7 @@ def update_plan(
 ):
     student_id = profile.user_id
     lock_student_for_credits(db, student_id)
-    plan = _find_plan(db, plan_id, student_id, for_update=True)
+    plan = _find_plan(db, plan_id, student_id, request, for_update=True)
     if plan.status != db_enums.PlanStatus.DRAFT:
         raise ApiError(409, "PLAN_NOT_EDITABLE", "Редагувати можна лише план у статусі draft")
     _check_course_year(payload.course, profile)
@@ -566,11 +609,12 @@ def update_plan(
     },
 )
 def delete_plan(
+    request: Request,
     plan_id: int = Path(..., gt=0, le=MAX_DATABASE_ID, description="Унікальний ідентифікатор плану", examples=[1]),
     student_id: int = Depends(get_current_student_id),
     db: Session = Depends(get_db),
 ):
-    plan = _find_plan(db, plan_id, student_id, for_update=True)
+    plan = _find_plan(db, plan_id, student_id, request, for_update=True)
     if plan.status != db_enums.PlanStatus.DRAFT:
         raise ApiError(409, "PLAN_NOT_DELETABLE", "Видаляти можна лише план у статусі draft")
     db.delete(plan)
@@ -649,13 +693,14 @@ def validate_plan(
     },
 )
 def submit_plan(
+    request: Request,
     plan_id: int = Path(..., gt=0, le=MAX_DATABASE_ID, examples=[1]),
     profile: StudentProfile = Depends(get_onboarded_student),
     db: Session = Depends(get_db),
 ):
     student_id = profile.user_id
     _lock_student(db, student_id)  # перед перевіркою ліміту: див. _lock_student
-    plan = _find_plan(db, plan_id, student_id, for_update=True)
+    plan = _find_plan(db, plan_id, student_id, request, for_update=True)
     if plan.status != db_enums.PlanStatus.DRAFT:
         raise ApiError(409, "PLAN_NOT_SUBMITTABLE", "Подати можна лише план у статусі draft")
 
@@ -699,7 +744,7 @@ def export_plan(
     student_id: int = Depends(get_current_student_id),
     db: Session = Depends(get_db),
 ):
-    plan = _find_plan(db, plan_id, student_id)
+    plan = _find_plan(db, plan_id, student_id, request)
     if plan.status != db_enums.PlanStatus.APPROVED:
         raise ApiError(409, "PLAN_NOT_EXPORTABLE", "Експортувати можна лише план у статусі approved")
 
@@ -740,6 +785,7 @@ def export_plan(
         outcome=db_enums.AuditOutcome.ALLOWED,
         new_value={"format": "pdf", "size_bytes": len(pdf_bytes)},
         ip=client_ip(request),
+        request_id=get_request_id(request),
     )
     db.commit()
 
