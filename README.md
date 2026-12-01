@@ -231,6 +231,7 @@ python scripts/saz_export.py --bundle
 пісочницю Chromium. В Azure налаштуйте HTTPS, одну репліку й один процес API, а також такі змінні:
 
 - `SAZ_AUTORUN=1` і `SAZ_REMOTE_LOGIN=1` вмикають серверний обхід та віддалений вхід.
+- `CERTIFICATE_PROGRAMS=1` вмикає в інтерфейсі сертифікатні програми (`features.certificate_programs` у `/config`); за замовчуванням вимкнено.
 - `SAZ_STATE_PATH` має вказувати на новий файл у приватному постійному томі, доступному на запис процесу API.
 - `SAZ_SESSION_KEY` має посилатися на секрет Azure Container Apps із ключем Fernet. Згенеруйте ключ через
   `cryptography.fernet.Fernet.generate_key()` і збережіть його в сховищі секретів. Після заміни ключа потрібен новий вхід.

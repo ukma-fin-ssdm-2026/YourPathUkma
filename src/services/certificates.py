@@ -10,6 +10,8 @@
 
 Використання ШІ: модуль створено за допомогою Antigravity (Gemini 2.5 Pro).
 Перевірка: tests/test_certificates_reconciliation.py, pytest, ruff.
+Додатково (Claude Code, Anthropic, #321): load_published_catalog і match_candidates для адмінського списку звірки.
+Перевірка: tests/test_admin_certificates_list.py.
 """
 
 from __future__ import annotations
@@ -91,6 +93,23 @@ def reconcile_certificate_course(db: Session, raw_title: str) -> Tuple[Optional[
 
     # 3. Не знайдено
     return None, "not_found"
+
+
+def load_published_catalog(db: Session) -> List[Tuple[int, str, str]]:
+    """Опубліковані дисципліни як (id, назва, нормалізована назва): один запит для всієї сторінки адмінки."""
+    courses = db.scalars(
+        select(Course).where(Course.publication_status == db_enums.PublicationStatus.PUBLISHED).order_by(Course.title)
+    ).all()
+    return [(c.id, c.title, normalize_discipline_title(c.title)) for c in courses]
+
+
+def match_candidates(raw_title: str, catalog: List[Tuple[int, str, str]], limit: int = 5) -> List[Tuple[int, str]]:
+    """Кандидати для ручної звірки: точні й схожі назви (ті самі правила, що й в автоматичній звірці)."""
+    query = normalize_discipline_title(raw_title)
+    if not query:
+        return []
+    found = [(cid, title) for cid, title, norm in catalog if norm == query or _is_ambiguous_match(query, norm)]
+    return found[:limit]
 
 
 def recalculate_certificate_programs_availability(db: Session) -> Dict[str, int]:

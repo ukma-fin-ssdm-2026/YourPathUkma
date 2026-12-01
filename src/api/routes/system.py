@@ -58,6 +58,11 @@ class LoadLevelHours(BaseModel):
     max_hours_per_week: int = Field(..., description="Верхня межа годин на тиждень")
 
 
+def certificate_programs_enabled() -> bool:
+    """Сертифікатні програми (#321) вмикаються змінною CERTIFICATE_PROGRAMS=1; за замовчуванням вимкнено."""
+    return os.getenv("CERTIFICATE_PROGRAMS", "0") == "1"
+
+
 class Features(BaseModel):
     ai_generation: bool = Field(False, description="AI-генерація плану (етап 2)")
     certificate_programs: bool = Field(False, description="Сертифікатні програми (етап 2)")
@@ -98,5 +103,9 @@ async def get_config(response: Response):
             "medium": LoadLevelHours(min_hours_per_week=20, max_hours_per_week=23),
             "high": LoadLevelHours(min_hours_per_week=23, max_hours_per_week=25),
         },
-        features=Features(saz_catalog_live=autorun_enabled(), saz_remote_login=remote_login_enabled()),
+        features=Features(
+            certificate_programs=certificate_programs_enabled(),
+            saz_catalog_live=autorun_enabled(),
+            saz_remote_login=remote_login_enabled(),
+        ),
     )

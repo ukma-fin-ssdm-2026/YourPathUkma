@@ -114,6 +114,19 @@ import type { components } from "./generated/schema";
 
 export type Discipline = components["schemas"]["Discipline"];
 export type Direction = components["schemas"]["Direction"];
+export type AdminCertificateProgram = components["schemas"]["AdminCertificateProgram"];
+export type AdminCertificateEntry = components["schemas"]["AdminCertificateEntry"];
+export type CertificateProgram = components["schemas"]["CertificateProgramResponse"];
+export type CertificateCourseStatus = "matched" | "not_found";
+export interface CertificateCourseEntry {
+  raw_title: string;
+  course_id: number | null;
+  match_status: CertificateCourseStatus;
+}
+export type CertificateProgramDetail = Omit<
+  components["schemas"]["CertificateProgramDetail"],
+  "courses"
+> & { courses: CertificateCourseEntry[] };
 export type PaginationInfo = components["schemas"]["PaginationInfo"];
 export type PaginatedDisciplinesResponse = components["schemas"]["PaginatedDisciplinesResponse"];
 export type PlanResponse = components["schemas"]["PlanResponse"];

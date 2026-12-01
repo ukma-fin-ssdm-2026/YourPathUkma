@@ -23,6 +23,13 @@ def test_config_is_public_and_has_limits():
     assert response.headers["cache-control"] == "max-age=300"
 
 
+def test_certificate_programs_feature_is_off_by_default_and_env_enables_it(monkeypatch):
+    monkeypatch.delenv("CERTIFICATE_PROGRAMS", raising=False)
+    assert client.get("/api/v1/config").json()["features"]["certificate_programs"] is False
+    monkeypatch.setenv("CERTIFICATE_PROGRAMS", "1")
+    assert client.get("/api/v1/config").json()["features"]["certificate_programs"] is True
+
+
 @pytest.mark.parametrize(
     "configured, expected",
     [
