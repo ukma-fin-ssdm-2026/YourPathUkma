@@ -5,6 +5,7 @@ export const ADMIN_SECTIONS: { to: string; label: string; end?: boolean }[] = [
   { to: "/admin", label: "Огляд", end: true },
   { to: "/admin/moderation", label: "Модерація" },
   { to: "/admin/sync", label: "Синхронізація" },
+  { to: "/admin/certificates", label: "Сертифікати" },
   { to: "/admin/users", label: "Користувачі" },
   { to: "/admin/directions", label: "Напрямки" },
   { to: "/admin/audit", label: "Журнал дій" },

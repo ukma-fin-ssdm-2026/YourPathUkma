@@ -17,6 +17,7 @@ import { ProfilePage } from "../features/profile/ProfilePage";
 import { RequireOnboarded } from "../features/profile/RequireOnboarded";
 import { AdminLayout } from "../features/admin/AdminLayout";
 import { OverviewPage } from "../features/admin/OverviewPage";
+import { CertificatesAdminPage } from "../features/admin/certificates/CertificatesAdminPage";
 import { AuditPage } from "../features/admin/audit/AuditPage";
 import { DirectionsPage } from "../features/admin/directions/DirectionsPage";
 import { ModerationPage } from "../features/admin/moderation/ModerationPage";
@@ -76,6 +77,7 @@ export const appRoutes: RouteObject[] = [
                           { index: true, element: <OverviewPage /> },
                           { path: "moderation", element: <ModerationPage /> },
                           { path: "sync", element: <SyncPage /> },
+                          { path: "certificates", element: <CertificatesAdminPage /> },
                           { path: "users", element: <UsersPage /> },
                           { path: "directions", element: <DirectionsPage /> },
                           { path: "audit", element: <AuditPage /> },

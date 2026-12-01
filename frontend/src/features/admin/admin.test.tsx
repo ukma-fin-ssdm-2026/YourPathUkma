@@ -28,7 +28,7 @@ function renderAdmin(entry = "/admin") {
 }
 
 describe("AdminLayout", () => {
-  it("рендерить бічне меню з шістьма пунктами та позначає поточний", () => {
+  it("рендерить бічне меню із сімома пунктами та позначає поточний", () => {
     renderAdmin("/admin/sync");
     const menu = screen.getByRole("navigation", { name: "Розділи адмінки" });
     const labels = within(menu)
@@ -38,6 +38,7 @@ describe("AdminLayout", () => {
       "Огляд",
       "Модерація",
       "Синхронізація",
+      "Сертифікати",
       "Користувачі",
       "Напрямки",
       "Журнал дій",

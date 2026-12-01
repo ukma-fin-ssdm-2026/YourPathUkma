@@ -114,6 +114,8 @@ import type { components } from "./generated/schema";
 
 export type Discipline = components["schemas"]["Discipline"];
 export type Direction = components["schemas"]["Direction"];
+export type AdminCertificateProgram = components["schemas"]["AdminCertificateProgram"];
+export type AdminCertificateEntry = components["schemas"]["AdminCertificateEntry"];
 export type CertificateProgram = components["schemas"]["CertificateProgramResponse"];
 export type CertificateCourseStatus = "matched" | "not_found";
 export interface CertificateCourseEntry {
