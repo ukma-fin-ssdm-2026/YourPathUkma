@@ -1,3 +1,4 @@
+# Використання ШІ: Codex зареєстрував EmbeddingCache; перевірка: Alembic і pytest.
 """
 Усі моделі БД. Імпорт цього пакета реєструє таблиці в Base.metadata (потрібно Alembic).
 
@@ -11,12 +12,14 @@ from .admin import AuditLog, ModerationItem, SyncJob
 from .alternatives import PlanAlternative
 from .catalog import Course, CourseDirection, CourseInstructor, Direction, Instructor
 from .deanery import DeaneryPlanDocument, NormativeCourseEntry
+from .embeddings import EmbeddingCache
 from .history import AcademicRecord
 from .plans import IndividualPlan, PlanItem
 from .preferences import InstructorPreference, PlanPreferences, PreferenceDirection, TrimesterLoad
 from .users import RefreshToken, StudentProfile, User
 
 __all__ = [
+    "EmbeddingCache",
     "AcademicRecord",
     "AuditLog",
     "Course",

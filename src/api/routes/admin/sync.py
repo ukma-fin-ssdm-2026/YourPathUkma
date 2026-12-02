@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав best-effort кешування embeddings після модерації; перевірка: pytest.
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
 """
 Адмінка: запуск парсингу (SyncJob) і черга модерації (contract.md §3.9, ADR-002).
@@ -30,6 +31,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from ....ai.semantic import schedule_refresh
 from ....db import enums as db_enums
 from ....db.base import normalize_text, utcnow
 from ....db.models.admin import ModerationItem, SyncJob
@@ -610,6 +612,7 @@ def list_moderation_items(
 )
 def bulk_review(
     payload: BulkReviewRequest,
+    background_tasks: BackgroundTasks,
     request: Request,
     admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
@@ -631,6 +634,9 @@ def bulk_review(
         else:
             (approved if payload.decision == "approve" else rejected).append(item_id)
     db.commit()
+    if approved:
+        course_ids = list(db.scalars(select(ModerationItem.course_id).where(ModerationItem.id.in_(approved))))
+        schedule_refresh(background_tasks, course_ids=[i for i in course_ids if i is not None])
     return BulkReviewResponse(approved=approved, rejected=rejected, skipped=skipped)
 
 
@@ -656,6 +662,7 @@ def bulk_review(
 )
 def approve_item(
     request: Request,
+    background_tasks: BackgroundTasks,
     item_id: int = Path(..., gt=0, examples=[501]),
     admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
@@ -665,6 +672,8 @@ def approve_item(
     except IntegrityError:
         db.rollback()
         raise ApiError(409, "CONFLICT", "Каталог змінив інший запит, повторіть спробу")
+    if item.course_id is not None:
+        schedule_refresh(background_tasks, course_ids=(item.course_id,))
     return _item_response(item, {admin.id: admin})
 
 
