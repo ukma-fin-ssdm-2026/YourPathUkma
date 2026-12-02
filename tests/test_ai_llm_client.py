@@ -159,3 +159,70 @@ def test_generate_network_error_retries(monkeypatch):
         content, attempts = generate("sys", "user")
         assert content == '{"plan": []}'
         assert attempts == 2
+
+
+# Використання ШІ: Codex додав перевірку обмеження спроб і безпечних помилок; перевірка: pytest.
+def test_retries_never_exceed_three_or_expose_provider_body(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "dummy-key")
+    monkeypatch.setenv("LLM_MAX_RETRIES", "10")
+    response = MagicMock(status_code=503, text="private-provider-response")
+    with patch("httpx.Client") as cls, patch("time.sleep"):
+        client = cls.return_value.__enter__.return_value
+        client.post.return_value = response
+        with pytest.raises(LLMError) as error:
+            generate("sys", "user")
+        assert client.post.call_count == 3
+        assert "private-provider-response" not in str(error.value)
+
+
+# Використання ШІ: Codex додав перевірку спливання бюджету; перевірка: pytest.
+def test_expired_deadline_prevents_llm_request(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "dummy-key")
+    with patch("httpx.Client") as cls, patch("time.time", return_value=100):
+        with pytest.raises(LLMError) as error:
+            generate("sys", "user", deadline=99)
+        assert error.value.attempts == 0
+        cls.assert_not_called()
+
+
+# Використання ШІ: Codex додав тести тайм-ауту запиту та безпечної помилки; перевірка: pytest.
+def test_response_after_deadline_is_rejected(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "dummy-key")
+    response = MagicMock(status_code=200)
+    response.json.return_value = {"choices": [{"message": {"content": "late"}}]}
+    with patch("httpx.Client") as cls, patch("time.time", side_effect=[100, 102]):
+        cls.return_value.__enter__.return_value.post.return_value = response
+        with pytest.raises(LLMError) as error:
+            generate("sys", "user", deadline=101)
+    assert error.value.code == "AI_TIMEOUT"
+    assert error.value.attempts == 1
+
+
+def test_permanent_error_does_not_expose_provider_body(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "dummy-key")
+    response = MagicMock(status_code=400, text="sensitive-response-content")
+    with patch("httpx.Client") as cls:
+        cls.return_value.__enter__.return_value.post.return_value = response
+        with pytest.raises(LLMError) as error:
+            generate("sys", "user")
+    assert error.value.attempts == 1
+    assert "sensitive-response-content" not in str(error.value)
+
+
+# Використання ШІ: Codex додав перевірку загального тайм-ауту повільного запиту; перевірка: pytest.
+def test_blocked_provider_cannot_hold_worker_past_deadline(monkeypatch):
+    import threading
+    import time
+
+    monkeypatch.setenv("LLM_API_KEY", "dummy-key")
+    release = threading.Event()
+    with patch("httpx.Client") as cls:
+        cls.return_value.__enter__.return_value.post.side_effect = lambda *a, **kw: release.wait(2)
+        started = time.monotonic()
+        try:
+            with pytest.raises(LLMError) as error:
+                generate("sys", "user", deadline=time.time() + 0.1)
+            assert time.monotonic() - started < 1
+            assert error.value.code == "AI_TIMEOUT"
+        finally:
+            release.set()

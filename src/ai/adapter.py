@@ -1,3 +1,4 @@
+# Використання ШІ: Codex захистив виконання токеном і дедлайном; перевірка: pytest.
 # Використання ШІ: Codex підключив незмінний знімок до worker; перевірка: pytest.
 # Використання ШІ: Codex підключив кешований семантичний рейтинг із fallback; перевірка: pytest.
 # Використання ШІ: Codex додав відбір і перевірку надісланих ID; перевірка: pytest.
@@ -20,6 +21,7 @@ AGENTS.md §5 та існуючими моделями БД. Перевірен�
 from __future__ import annotations
 
 import logging
+import time
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -33,6 +35,7 @@ from ..db.models.history import AcademicRecord
 from ..db.models.plans import IndividualPlan, PlanItem
 from ..db.session import session_factory
 from . import llm_client, response_parser
+from .jobs import claim_generation
 from .llm_client import LLMError
 from .prompt_builder import build_context, build_prompt, build_prompt_parts
 from .response_parser import LLMResponse, ParseError
@@ -282,6 +285,8 @@ def _validate_and_save(
     generation.finished_at = _utcnow()
     generation.notices = notices
 
+    if generation.deadline_at.timestamp() <= time.time():
+        raise LLMError("Час генерації вичерпано", attempts, "AI_TIMEOUT")
     db.commit()
     logger.info("AI plan saved: plan_id=%d generation_id=%d", plan.id, generation.id)
     return plan
@@ -295,6 +300,9 @@ def run(generation_id: int) -> None:
     """
     SessionLocal = session_factory()
     attempts = 0
+    worker_token = claim_generation(generation_id)
+    if worker_token is None:
+        return
 
     with SessionLocal() as db:
         generation = db.get(PlanGeneration, generation_id)
@@ -312,11 +320,13 @@ def run(generation_id: int) -> None:
                 "SNAPSHOT_MISSING",
                 "Побажання не збережено. Повторіть запуск генерації.",
                 attempts,
+                worker_token,
             )
             return
         snapshot = generation.preferences_snapshot["preferences"]
+        deadline = generation.deadline_at.timestamp()
 
-        logger.info("Starting AI generation: generation_id=%d student_id=%d", generation_id, generation.student_id)
+        logger.info("Starting AI generation: generation_id=%d", generation_id)
 
     try:
         # Збираємо контекст (read-only)
@@ -341,40 +351,57 @@ def run(generation_id: int) -> None:
 
         # Оновлюємо prompt_sha256
         with SessionLocal() as db:
-            gen = db.get(PlanGeneration, generation_id)
+            gen = db.get(PlanGeneration, generation_id, with_for_update=True)
+            if (
+                gen is None
+                or gen.status != db_enums.GenerationStatus.PENDING
+                or gen.worker_token != worker_token
+                or gen.deadline_at.timestamp() <= time.time()
+            ):
+                return
             gen.prompt_sha256 = sha256
             db.commit()
 
         # Виклик LLM з retry (REL-001)
-        raw_response, attempts = llm_client.generate(system_prompt, user_prompt_full)
+        raw_response, attempts = llm_client.generate(system_prompt, user_prompt_full, deadline=deadline)
 
         # Парсинг відповіді
         llm_response = response_parser.parse(raw_response)
 
         # Збереження
         with SessionLocal() as db:
-            gen = db.get(PlanGeneration, generation_id)
+            gen = db.get(PlanGeneration, generation_id, with_for_update=True)
+            if (
+                gen is None
+                or gen.status != db_enums.GenerationStatus.PENDING
+                or gen.worker_token != worker_token
+                or gen.deadline_at.timestamp() <= time.time()
+            ):
+                return
             _validate_and_save(db, gen, llm_response, ctx, attempts)
 
     except SelectionError as exc:
-        _mark_failed(SessionLocal, generation_id, exc.code, str(exc), attempts)
+        _mark_failed(SessionLocal, generation_id, exc.code, str(exc), attempts, worker_token)
 
     except LLMError as exc:
         attempts = exc.attempts
-        _mark_failed(SessionLocal, generation_id, "AI_UNAVAILABLE", str(exc), attempts)
-        logger.error("LLM unavailable for generation %d: %s", generation_id, exc)
+        message = "Час генерації вичерпано" if exc.code == "AI_TIMEOUT" else "AI-сервіс недоступний"
+        _mark_failed(SessionLocal, generation_id, exc.code, message, attempts, worker_token)
+        logger.error("LLM unavailable for generation %d", generation_id)
 
-    except ParseError as exc:
-        _mark_failed(SessionLocal, generation_id, "RESPONSE_PARSE_ERROR", str(exc), attempts)
-        logger.error("Parse error for generation %d: %s", generation_id, exc)
+    except ParseError:
+        _mark_failed(
+            SessionLocal, generation_id, "RESPONSE_PARSE_ERROR", "Некоректна відповідь AI", attempts, worker_token
+        )
+        logger.error("Parse error for generation %d", generation_id)
 
     except ValueError as exc:
-        _mark_failed(SessionLocal, generation_id, "VALIDATION_ERROR", str(exc), attempts)
+        _mark_failed(SessionLocal, generation_id, "VALIDATION_ERROR", str(exc), attempts, worker_token)
         logger.error("Validation error for generation %d: %s", generation_id, exc)
 
-    except Exception as exc:
-        _mark_failed(SessionLocal, generation_id, "INTERNAL_ERROR", str(exc), attempts)
-        logger.exception("Unexpected error for generation %d", generation_id)
+    except Exception:
+        _mark_failed(SessionLocal, generation_id, "INTERNAL_ERROR", "Помилка генерації плану", attempts, worker_token)
+        logger.error("Unexpected error for generation %d", generation_id)
 
 
 def _split_prompt(ctx) -> tuple[str, str, str]:
@@ -393,12 +420,17 @@ def _extract_parts(ctx) -> tuple[str, str]:
     return build_prompt_parts(ctx)
 
 
-def _mark_failed(SessionLocal, generation_id: int, error_code: str, error_message: str, attempts: int) -> None:
+def _mark_failed(
+    SessionLocal, generation_id: int, error_code: str, error_message: str, attempts: int, worker_token: str
+) -> None:
     """Позначає генерацію як failed у БД."""
     try:
         with SessionLocal() as db:
-            gen = db.get(PlanGeneration, generation_id)
-            if gen:
+            gen = db.get(PlanGeneration, generation_id, with_for_update=True)
+            if gen and gen.status == db_enums.GenerationStatus.PENDING and gen.worker_token == worker_token:
+                if gen.deadline_at.timestamp() <= time.time():
+                    error_code = "AI_TIMEOUT"
+                    error_message = "Час генерації вичерпано. Повторіть запуск."
                 gen.status = db_enums.GenerationStatus.FAILED
                 gen.error_code = error_code
                 gen.error_message = error_message[:1000]
@@ -406,4 +438,4 @@ def _mark_failed(SessionLocal, generation_id: int, error_code: str, error_messag
                 gen.finished_at = _utcnow()
                 db.commit()
     except Exception:
-        logger.exception("Failed to mark generation %d as failed", generation_id)
+        logger.error("Failed to mark generation %d as failed", generation_id)

@@ -1,3 +1,4 @@
+# Використання ШІ: Codex обмежив спроби та прибрав тіла відповідей; перевірка: pytest.
 """
 HTTP-клієнт до Gemini API у OpenAI-сумісному режимі (REL-001, PERF-001).
 
@@ -17,6 +18,8 @@ from __future__ import annotations
 
 import logging
 import os
+import queue
+import threading
 import time
 
 import httpx
@@ -32,9 +35,10 @@ _DEFAULT_MAX_RETRIES = 2
 class LLMError(Exception):
     """Помилка LLM після вичерпання всіх спроб."""
 
-    def __init__(self, message: str, attempts: int) -> None:
+    def __init__(self, message: str, attempts: int, code: str = "AI_UNAVAILABLE") -> None:
         super().__init__(message)
         self.attempts = attempts
+        self.code = code
 
 
 def _get_config() -> dict:
@@ -47,7 +51,28 @@ def _get_config() -> dict:
     }
 
 
-def generate(system_prompt: str, user_prompt: str) -> tuple[str, int]:
+def _post_with_deadline(url: str, headers: dict, payload: dict, timeout: float):
+    """Bound caller time even if a transport ignores its timeout."""
+    result = queue.Queue(maxsize=1)
+
+    def send():
+        try:
+            with httpx.Client(timeout=timeout) as client:
+                result.put((True, client.post(url, headers=headers, json=payload)))
+        except Exception as exc:
+            result.put((False, exc))
+
+    threading.Thread(target=send, daemon=True).start()
+    try:
+        ok, value = result.get(timeout=timeout)
+    except queue.Empty:
+        raise httpx.TimeoutException("request timed out") from None
+    if not ok:
+        raise value
+    return value
+
+
+def generate(system_prompt: str, user_prompt: str, *, deadline: float | None = None) -> tuple[str, int]:
     """
     Відправляє промпт до Gemini (OpenAI-режим) і повертає (response_text, attempts_used).
     При помилці мережі або HTTP 5xx — повторює до max_retries разів.
@@ -61,7 +86,7 @@ def generate(system_prompt: str, user_prompt: str) -> tuple[str, int]:
     base_url = cfg["base_url"]
     model = cfg["model"]
     timeout = cfg["timeout"]
-    max_retries = max(cfg["max_retries"], 2)  # REL-001: мінімум 2
+    max_retries = 2  # REL-001: мінімум 2
 
     if not api_key:
         raise LLMError("LLM_API_KEY не задано", 0)
@@ -83,14 +108,20 @@ def generate(system_prompt: str, user_prompt: str) -> tuple[str, int]:
 
     last_error: Exception | None = None
     attempts = 0
+    deadline = deadline if deadline is not None else time.time() + 300
 
     for attempt in range(1, max_retries + 2):  # +2: 1 initial + max_retries retries
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            raise LLMError("Час генерації вичерпано", attempts, "AI_TIMEOUT")
         attempts = attempt
+        retry_after = 0.0
         try:
             logger.info("LLM request attempt %d/%d model=%s", attempt, max_retries + 1, model)
-            with httpx.Client(timeout=timeout) as client:
-                resp = client.post(url, headers=headers, json=payload)
+            resp = _post_with_deadline(url, headers, payload, min(timeout, remaining))
 
+            if time.time() >= deadline:
+                raise LLMError("Час генерації вичерпано", attempts, "AI_TIMEOUT")
             if resp.status_code == 200:
                 data = resp.json()
                 content = data["choices"][0]["message"]["content"]
@@ -99,26 +130,32 @@ def generate(system_prompt: str, user_prompt: str) -> tuple[str, int]:
 
             # Retryable server errors
             if resp.status_code >= 500:
-                last_error = RuntimeError(f"HTTP {resp.status_code}: {resp.text[:200]}")
+                last_error = RuntimeError(f"HTTP {resp.status_code}")
                 logger.warning("LLM server error attempt=%d status=%d", attempt, resp.status_code)
             elif resp.status_code == 429:
-                last_error = RuntimeError(f"HTTP 429 Rate limited: {resp.text[:200]}")
+                last_error = RuntimeError("HTTP 429")
                 logger.warning("LLM rate limited attempt=%d", attempt)
-                time.sleep(5)
+                try:
+                    retry_after = max(0.0, float(resp.headers.get("Retry-After", 0)))
+                except (ValueError, TypeError):
+                    retry_after = 0.0
             else:
                 # Non-retryable client error
-                raise LLMError(f"HTTP {resp.status_code}: {resp.text[:300]}", attempts)
+                raise LLMError(f"HTTP {resp.status_code}", attempts)
 
-        except httpx.TimeoutException as exc:
-            last_error = exc
+        except httpx.TimeoutException:
+            last_error = RuntimeError("timeout")
             logger.warning("LLM timeout attempt=%d", attempt)
-        except httpx.RequestError as exc:
-            last_error = exc
-            logger.warning("LLM network error attempt=%d: %s", attempt, exc)
+        except httpx.RequestError:
+            last_error = RuntimeError("network error")
+            logger.warning("LLM network error attempt=%d", attempt)
 
         if attempt < max_retries + 1:
-            wait = 2**attempt
-            logger.info("Retrying in %ds...", wait)
+            remaining = deadline - time.time()
+            wait = min(max(2**attempt, retry_after), 10.0, max(0.0, remaining))
+            logger.info("Retrying in %.1fs", wait)
             time.sleep(wait)
 
+    if time.time() >= deadline:
+        raise LLMError("Час генерації вичерпано", attempts, "AI_TIMEOUT")
     raise LLMError(f"LLM недоступний після {attempts} спроб: {last_error}", attempts)

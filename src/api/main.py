@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав відновлення генерацій при запуску; перевірка: pytest.
 """
 Використання ШІ: Codex підключив health.router та спільну перевірку готовності для /health;
 Antigravity (Gemini 4 Hydrogen) додав RateLimitMiddleware та заголовок Retry-After до CORS (#298).
@@ -32,6 +33,7 @@ middleware), щоб CORS-заголовки були й на відповідя�
 з будь-яким непорожнім токеном. Перевірка: перегенерація docs/api/openapi-generated.* і pytest.
 """
 
+import asyncio
 import json
 import logging
 import os
@@ -44,6 +46,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 
+from ..ai.jobs import recover_expired, unclaimed_generation_ids
+from ..ai.worker import run_generation_task
 from ..db.migrate import init_database
 from ..parser.remote_login import remote_login
 from . import health
@@ -85,15 +89,44 @@ def save_openapi_spec(app: FastAPI) -> None:
     logger.info("OpenAPI-специфікацію згенеровано з коду: %s", DOCS_DIR / "openapi-generated.yaml")
 
 
+async def _generation_recovery_loop() -> None:
+    active: set[int] = set()
+
+    async def run_task(generation_id: int) -> None:
+        try:
+            await asyncio.to_thread(run_generation_task, generation_id)
+        finally:
+            active.discard(generation_id)
+
+    while True:
+        try:
+            await asyncio.to_thread(recover_expired)
+            if ai.autorun_enabled():
+                ids = await asyncio.to_thread(unclaimed_generation_ids)
+                for generation_id in ids:
+                    if generation_id not in active:
+                        active.add(generation_id)
+                        asyncio.create_task(run_task(generation_id))
+        except Exception:
+            logger.error("AI generation recovery failed")
+        await asyncio.sleep(15)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     assert_safe_environment()
     init_database()
     save_openapi_spec(app)
+    recovery = asyncio.create_task(_generation_recovery_loop())
     logger.info("Swagger UI: http://127.0.0.1:3000/api-docs, ReDoc: http://127.0.0.1:3000/redoc")
     try:
         yield
     finally:
+        recovery.cancel()
+        try:
+            await recovery
+        except asyncio.CancelledError:
+            pass
         await remote_login.shutdown()
 
 
