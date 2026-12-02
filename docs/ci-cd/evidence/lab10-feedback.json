@@ -1,0 +1,670 @@
+{
+  "repository": "ukma-fin-ssdm-2026/YourPathUkma",
+  "collected_at": "2026-12-01T09:05:33.226928+00:00",
+  "baseline_sha": "f1a0a86",
+  "implementation_pr": 277,
+  "implementation_sha": "bb5ed526be2a6744f6e852071ef4a4ea5eda745b",
+  "implementation_merged_at": "2026-11-18T22:25:34Z",
+  "selection": "Five nearest completed CI push/main runs for merged code/config PRs on each side; docs/Labs/Markdown-only and direct release commits excluded; implementation run excluded. Search window 2026-11-13..2026-11-21 UTC.",
+  "definitions": {
+    "queue_seconds": "created_at to first job started_at",
+    "execution_seconds": "first job started_at to last job completed_at; includes between-job gaps"
+  },
+  "samples": {
+    "before": [
+      {
+        "pr": 263,
+        "run_id": 43641757820,
+        "sha": "a3ced832f3f41d1722a31d1e5b477663796ba738",
+        "created_at": "2026-11-14T21:14:33Z",
+        "conclusion": "success",
+        "attempt": 1,
+        "files": [
+          "Labs/Lab10/video_Vladyslav.txt",
+          "docs/ci-cd/dora-summary.md",
+          "scripts/ci_metrics.py",
+          "tests/test_ci_metrics_script.py"
+        ],
+        "url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/43641757820",
+        "first_job_started_at": "2026-11-14T21:14:36Z",
+        "last_job_completed_at": "2026-11-14T21:16:55Z",
+        "queue_seconds": 3.0,
+        "execution_seconds": 139.0,
+        "jobs": [
+          {
+            "id": 132590649190,
+            "name": "build",
+            "started_at": "2026-11-14T21:14:36Z",
+            "completed_at": "2026-11-14T21:15:58Z",
+            "conclusion": "success"
+          },
+          {
+            "id": 132590649555,
+            "name": "frontend",
+            "started_at": "2026-11-14T21:14:36Z",
+            "completed_at": "2026-11-14T21:16:55Z",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "pr": 269,
+        "run_id": 43953529665,
+        "sha": "7dbacb80d219d229c824f59c345cb8bde99d10b9",
+        "created_at": "2026-11-16T20:48:13Z",
+        "conclusion": "success",
+        "attempt": 1,
+        "files": [
+          "docs/api/contract.md",
+          "docs/api/openapi-generated.json",
+          "docs/api/openapi-generated.yaml",
+          "migrations/versions/0005_preferences_certificate_fk.py",
+          "src/api/common.py",
+          "src/api/routes/admin/certificates.py",
+          "src/api/routes/ai.py",
+          "src/api/routes/certificates.py",
+          "src/api/routes/deanery.py",
+          "src/api/routes/plans.py",
+          "src/api/routes/preferences.py",
+          "src/db/models/preferences.py",
+          "tests/test_review_fixes.py"
+        ],
+        "url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/43953529665",
+        "first_job_started_at": "2026-11-16T20:49:46Z",
+        "last_job_completed_at": "2026-11-16T20:57:18Z",
+        "queue_seconds": 93.0,
+        "execution_seconds": 452.0,
+        "jobs": [
+          {
+            "id": 133601967844,
+            "name": "build",
+            "started_at": "2026-11-16T20:49:46Z",
+            "completed_at": "2026-11-16T20:52:27Z",
+            "conclusion": "success"
+          },
+          {
+            "id": 133601968269,
+            "name": "frontend",
+            "started_at": "2026-11-16T20:51:52Z",
+            "completed_at": "2026-11-16T20:57:18Z",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "pr": 239,
+        "run_id": 43953743168,
+        "sha": "77d08845043e3de7842a34b1d11cb13442362cfb",
+        "created_at": "2026-11-16T20:49:27Z",
+        "conclusion": "success",
+        "attempt": 1,
+        "files": [
+          "README.md",
+          "docs/api/contract.md",
+          "docs/api/openapi-generated.json",
+          "docs/api/openapi-generated.yaml",
+          "docs/deployment/deployed-system.md",
+          "frontend/src/api/client.ts",
+          "frontend/src/api/types.ts",
+          "frontend/src/features/admin/sync/RemoteSazLogin.tsx",
+          "frontend/src/features/admin/sync/SyncPage.tsx",
+          "frontend/src/features/admin/sync/sync.test.tsx",
+          "frontend/src/features/admin/sync/useSync.ts",
+          "frontend/src/mocks/fixtures.ts",
+          "scripts/saz_export.py",
+          "src/api/main.py",
+          "src/api/routes/admin/saz_session.py",
+          "src/api/routes/admin/sync.py",
+          "src/api/routes/system.py",
+          "src/parser/auth.py",
+          "src/parser/bundle.py",
+          "src/parser/catalog_scan.py",
+          "src/parser/config.py",
+          "src/parser/fetcher.py",
+          "src/parser/remote_login.py",
+          "src/parser/sync.py",
+          "tests/reliability/test_boundaries.py",
+          "tests/reliability/test_fault_injection.py",
+          "tests/test_saz_api_hook.py",
+          "tests/test_saz_fetcher.py",
+          "tests/test_saz_import.py",
+          "tests/test_saz_remote_login.py",
+          "tests/test_saz_scan.py",
+          "tests/test_saz_sync.py"
+        ],
+        "url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/43953743168",
+        "first_job_started_at": "2026-11-16T20:55:01Z",
+        "last_job_completed_at": "2026-11-16T21:01:43Z",
+        "queue_seconds": 334.0,
+        "execution_seconds": 402.0,
+        "jobs": [
+          {
+            "id": 133602707605,
+            "name": "build",
+            "started_at": "2026-11-16T20:55:01Z",
+            "completed_at": "2026-11-16T20:57:55Z",
+            "conclusion": "success"
+          },
+          {
+            "id": 133602708494,
+            "name": "frontend",
+            "started_at": "2026-11-16T20:56:10Z",
+            "completed_at": "2026-11-16T21:01:43Z",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "pr": 244,
+        "run_id": 43971742030,
+        "sha": "568e120a39cb5181bb2ad0e5c3ccbb052ab1a04f",
+        "created_at": "2026-11-16T22:36:51Z",
+        "conclusion": "success",
+        "attempt": 1,
+        "files": [
+          ".env.example",
+          "docs/api/contract.md",
+          "docs/api/openapi-generated.json",
+          "docs/api/openapi-generated.yaml",
+          "frontend/src/api/types.ts",
+          "frontend/src/features/builder/BuilderPage.tsx",
+          "frontend/src/features/builder/CatalogPanel.tsx",
+          "frontend/src/features/builder/SummaryStrip.tsx",
+          "frontend/src/features/builder/data.test.tsx",
+          "frontend/src/features/builder/summary.test.tsx",
+          "frontend/src/features/builder/useBuilderData.ts",
+          "frontend/src/features/catalog/DisciplineCard.tsx",
+          "frontend/src/features/catalog/catalog-ui.test.tsx",
+          "frontend/src/features/plan-view/PlanViewPage.tsx",
+          "frontend/src/features/plan-view/view.test.tsx",
+          "frontend/src/features/plans/PathLayout.tsx",
+          "frontend/src/features/plans/PlansPage.tsx",
+          "frontend/src/features/plans/plans.test.tsx",
+          "frontend/src/features/profile/RequireOnboarded.tsx",
+          "frontend/src/features/profile/onboarding.test.tsx",
+          "frontend/src/features/profile/useMe.ts",
+          "frontend/src/mocks/core.ts",
+          "frontend/src/mocks/fixtures.ts",
+          "src/api/routes/plans.py",
+          "src/api/routes/system.py",
+          "tests/test_plan_validation.py",
+          "tests/test_system.py"
+        ],
+        "url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/43971742030",
+        "first_job_started_at": "2026-11-16T22:40:26Z",
+        "last_job_completed_at": "2026-11-16T22:52:18Z",
+        "queue_seconds": 215.0,
+        "execution_seconds": 712.0,
+        "jobs": [
+          {
+            "id": 133665346541,
+            "name": "frontend",
+            "started_at": "2026-11-16T22:45:38Z",
+            "completed_at": "2026-11-16T22:52:18Z",
+            "conclusion": "success"
+          },
+          {
+            "id": 133665346818,
+            "name": "build",
+            "started_at": "2026-11-16T22:40:26Z",
+            "completed_at": "2026-11-16T22:43:19Z",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "pr": 271,
+        "run_id": 44357591982,
+        "sha": "7dd3fc8436d17ef781cb166dc63a4fd5564c0615",
+        "created_at": "2026-11-18T17:20:34Z",
+        "conclusion": "success",
+        "attempt": 1,
+        "files": [
+          ".dockerignore",
+          ".github/workflows/dora-metrics.yml",
+          ".github/workflows/publish-container.yml",
+          "Dockerfile",
+          "docs/ci-cd/container-release.md",
+          "docs/ci-cd/dora-metrics.json",
+          "docs/ci-cd/dora-metrics.md",
+          "docs/ci-cd/dora-summary.md",
+          "docs/ci-cd/evidence/main-ci-runs.json",
+          "docs/ci-cd/evidence/pr-history.json",
+          "docs/ci-cd/evidence/pr-timings.json",
+          "docs/ci-cd/lab10-automated-metrics.json",
+          "docs/ci-cd/lab10-automated-metrics.md",
+          "docs/ci-cd/metrics-raw.md",
+          "docs/ci-cd/pr-timing-analysis.md",
+          "scripts/ci_metrics.py",
+          "scripts/container_metrics.py",
+          "tests/test_ci_metrics_script.py",
+          "tests/test_container_metrics_script.py"
+        ],
+        "url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44357591982",
+        "first_job_started_at": "2026-11-18T17:20:37Z",
+        "last_job_completed_at": "2026-11-18T17:24:03Z",
+        "queue_seconds": 3.0,
+        "execution_seconds": 206.0,
+        "jobs": [
+          {
+            "id": 134989784634,
+            "name": "build",
+            "started_at": "2026-11-18T17:20:37Z",
+            "completed_at": "2026-11-18T17:23:30Z",
+            "conclusion": "success"
+          },
+          {
+            "id": 134989785561,
+            "name": "frontend",
+            "started_at": "2026-11-18T17:20:37Z",
+            "completed_at": "2026-11-18T17:24:03Z",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ],
+    "after": [
+      {
+        "pr": 279,
+        "run_id": 44419656294,
+        "sha": "b2525b067bd630294ade1420ed0266f509471979",
+        "created_at": "2026-11-18T23:18:55Z",
+        "conclusion": "success",
+        "attempt": 1,
+        "files": [
+          ".github/workflows/ci.yaml",
+          "pytest.ini",
+          "tests/integration/test_postgres_integration.py",
+          "tests/test_submit_concurrency.py",
+          "tests/test_write_concurrency.py"
+        ],
+        "url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44419656294",
+        "first_job_started_at": "2026-11-18T23:20:22Z",
+        "last_job_completed_at": "2026-11-18T23:23:11Z",
+        "queue_seconds": 87.0,
+        "execution_seconds": 169.0,
+        "jobs": [
+          {
+            "id": 135208961957,
+            "name": "build",
+            "started_at": "2026-11-18T23:20:22Z",
+            "completed_at": "2026-11-18T23:22:03Z",
+            "conclusion": "success"
+          },
+          {
+            "id": 135208962463,
+            "name": "frontend",
+            "started_at": "2026-11-18T23:20:27Z",
+            "completed_at": "2026-11-18T23:23:11Z",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "pr": 281,
+        "run_id": 44733640890,
+        "sha": "2feab7612e33941723455ae5f928e69802b2e097",
+        "created_at": "2026-11-20T12:10:59Z",
+        "conclusion": "success",
+        "attempt": 1,
+        "files": [
+          "mcp/requirements.txt"
+        ],
+        "url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44733640890",
+        "first_job_started_at": "2026-11-20T12:11:06Z",
+        "last_job_completed_at": "2026-11-20T12:14:27Z",
+        "queue_seconds": 7.0,
+        "execution_seconds": 201.0,
+        "jobs": [
+          {
+            "id": 136279428274,
+            "name": "build",
+            "started_at": "2026-11-20T12:11:06Z",
+            "completed_at": "2026-11-20T12:12:50Z",
+            "conclusion": "success"
+          },
+          {
+            "id": 136279428599,
+            "name": "frontend",
+            "started_at": "2026-11-20T12:11:46Z",
+            "completed_at": "2026-11-20T12:14:27Z",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "pr": 282,
+        "run_id": 44733652038,
+        "sha": "f1db3c932a402e3f59cdac2b3d4c4a67e9984723",
+        "created_at": "2026-11-20T12:11:04Z",
+        "conclusion": "success",
+        "attempt": 1,
+        "files": [
+          "requirements.txt"
+        ],
+        "url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44733652038",
+        "first_job_started_at": "2026-11-20T12:12:02Z",
+        "last_job_completed_at": "2026-11-20T12:14:42Z",
+        "queue_seconds": 58.0,
+        "execution_seconds": 160.0,
+        "jobs": [
+          {
+            "id": 136279467902,
+            "name": "frontend",
+            "started_at": "2026-11-20T12:12:02Z",
+            "completed_at": "2026-11-20T12:14:42Z",
+            "conclusion": "success"
+          },
+          {
+            "id": 136279468285,
+            "name": "build",
+            "started_at": "2026-11-20T12:12:39Z",
+            "completed_at": "2026-11-20T12:14:26Z",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "pr": 283,
+        "run_id": 44733664693,
+        "sha": "38173ba5206a272591beccfc432b2c808d55ccda",
+        "created_at": "2026-11-20T12:11:10Z",
+        "conclusion": "success",
+        "attempt": 1,
+        "files": [
+          "requirements.txt"
+        ],
+        "url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44733664693",
+        "first_job_started_at": "2026-11-20T12:16:19Z",
+        "last_job_completed_at": "2026-11-20T12:19:04Z",
+        "queue_seconds": 309.0,
+        "execution_seconds": 165.0,
+        "jobs": [
+          {
+            "id": 136279509887,
+            "name": "build",
+            "started_at": "2026-11-20T12:17:10Z",
+            "completed_at": "2026-11-20T12:18:46Z",
+            "conclusion": "success"
+          },
+          {
+            "id": 136279510188,
+            "name": "frontend",
+            "started_at": "2026-11-20T12:16:19Z",
+            "completed_at": "2026-11-20T12:19:04Z",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "pr": 286,
+        "run_id": 44733676768,
+        "sha": "3e3c38233fe89276d8ab965266f71e8ed0b981c2",
+        "created_at": "2026-11-20T12:11:15Z",
+        "conclusion": "success",
+        "attempt": 1,
+        "files": [
+          "requirements.txt"
+        ],
+        "url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44733676768",
+        "first_job_started_at": "2026-11-20T12:19:18Z",
+        "last_job_completed_at": "2026-11-20T12:23:19Z",
+        "queue_seconds": 483.0,
+        "execution_seconds": 241.0,
+        "jobs": [
+          {
+            "id": 136279553234,
+            "name": "frontend",
+            "started_at": "2026-11-20T12:19:18Z",
+            "completed_at": "2026-11-20T12:22:13Z",
+            "conclusion": "success"
+          },
+          {
+            "id": 136279553590,
+            "name": "build",
+            "started_at": "2026-11-20T12:21:39Z",
+            "completed_at": "2026-11-20T12:23:19Z",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ]
+  },
+  "summary": {
+    "before": {
+      "count": 5,
+      "mean_queue_seconds": 129.6,
+      "median_queue_seconds": 93.0,
+      "mean_execution_seconds": 382.2,
+      "median_execution_seconds": 402.0
+    },
+    "after": {
+      "count": 5,
+      "mean_queue_seconds": 188.8,
+      "median_queue_seconds": 87.0,
+      "mean_execution_seconds": 187.2,
+      "median_execution_seconds": 169.0
+    }
+  },
+  "limitations": [
+    "Observational small samples, not causal attribution to concurrency/paths-ignore; these settings target pull_request runs while the measured samples are push/main.",
+    "The first after run includes the fast/slow split from PR #279; workload and runner availability differ."
+  ],
+  "Використання ШІ": "Codex зібрав часові мітки й перерахував середні/медіани; перевірено GitHub API jobs, точний merge SHA, список файлів PR і межу впровадження. Відео не перевірялися.",
+  "stale_base_example": {
+    "pr": 239,
+    "successful_pr_run": {
+      "id": 43832922561,
+      "head_sha": "3e4c3304ca3a18b2fd895838cc894f588772a550",
+      "head_branch": "feat/saz-catalog-sync",
+      "created_at": "2026-11-16T08:38:50Z",
+      "updated_at": "2026-11-16T08:41:26Z",
+      "conclusion": "success",
+      "html_url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/43832922561",
+      "jobs": [
+        {
+          "id": 133182346151,
+          "name": "frontend",
+          "started_at": "2026-11-16T08:38:52Z",
+          "completed_at": "2026-11-16T08:41:25Z",
+          "conclusion": "success",
+          "html_url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/43832922561/job/133182346151"
+        },
+        {
+          "id": 133182346355,
+          "name": "build",
+          "started_at": "2026-11-16T08:38:53Z",
+          "completed_at": "2026-11-16T08:40:22Z",
+          "conclusion": "success",
+          "html_url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/43832922561/job/133182346355"
+        }
+      ]
+    },
+    "tested_base_sha": "a3ced832f3f41d1722a31d1e5b477663796ba738",
+    "checkout_merge_sha_prefix": "e1a36ab",
+    "checkout_log_excerpt": "HEAD is now at e1a36ab Merge 3e4c3304ca3a18b2fd895838cc894f588772a550 into a3ced832f3f41d1722a31d1e5b477663796ba738",
+    "merge_sha": "77d08845043e3de7842a34b1d11cb13442362cfb",
+    "main_parent_at_merge": "7dbacb80d219d229c824f59c345cb8bde99d10b9",
+    "merged_at": "2026-11-16T20:49:23Z",
+    "comparison": {
+      "status": "ahead",
+      "ahead_by": 4,
+      "commits": [
+        {
+          "sha": "0f3b09983b5ffda5a78d5dba3d4b0554d164cc62",
+          "message": "fix: validate API identifiers and references"
+        },
+        {
+          "sha": "ba3ca865d7ab571cd35754f401ff93812617967d",
+          "message": "docs: require one approval in the team review policy"
+        },
+        {
+          "sha": "79308c361f8ef95fc2fa40357b24785515c959dd",
+          "message": "Merge pull request #270 from ukma-fin-ssdm-2026/docs/single-pr-approval"
+        },
+        {
+          "sha": "7dbacb80d219d229c824f59c345cb8bde99d10b9",
+          "message": "Merge pull request #269 from ukma-fin-ssdm-2026/fix/api-reference-integrity"
+        }
+      ],
+      "first_parent_commits_between_bases": 2
+    },
+    "interpretation": "PR CI was green on an older main snapshot. Four reachable commits (two main first-parent PR merges, #270/#269) appeared before merge. This is an integration risk example, not an identified cause of the historical HTTP 504 incidents."
+  },
+  "concurrency_example": {
+    "superseded": {
+      "id": 44906247916,
+      "head_sha": "af1691c424471601996f2257383d8caf7ec915d6",
+      "head_branch": "feature/ai-module",
+      "created_at": "2026-11-21T12:55:03Z",
+      "updated_at": "2026-11-21T12:57:28Z",
+      "conclusion": "cancelled",
+      "html_url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44906247916",
+      "jobs": [
+        {
+          "id": 136852343590,
+          "name": "frontend",
+          "started_at": "2026-11-21T12:55:06Z",
+          "completed_at": "2026-11-21T12:57:28Z",
+          "conclusion": "cancelled",
+          "html_url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44906247916/job/136852343590"
+        },
+        {
+          "id": 136852343743,
+          "name": "build",
+          "started_at": "2026-11-21T12:55:06Z",
+          "completed_at": "2026-11-21T12:55:58Z",
+          "conclusion": "failure",
+          "html_url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44906247916/job/136852343743"
+        }
+      ]
+    },
+    "replacement": {
+      "id": 44906427644,
+      "head_sha": "1c2c0137eb3ba9e2fa15f861b72aeaa3b72f89db",
+      "head_branch": "feature/ai-module",
+      "created_at": "2026-11-21T12:57:20Z",
+      "updated_at": "2026-11-21T12:59:51Z",
+      "conclusion": "failure",
+      "html_url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44906427644",
+      "jobs": [
+        {
+          "id": 136852915890,
+          "name": "frontend",
+          "started_at": "2026-11-21T12:57:30Z",
+          "completed_at": "2026-11-21T12:59:51Z",
+          "conclusion": "success",
+          "html_url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44906427644/job/136852915890"
+        },
+        {
+          "id": 136852916107,
+          "name": "build",
+          "started_at": "2026-11-21T12:57:41Z",
+          "completed_at": "2026-11-21T12:58:32Z",
+          "conclusion": "failure",
+          "html_url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44906427644/job/136852916107"
+        }
+      ]
+    },
+    "later_success": {
+      "id": 44927236304,
+      "head_sha": "1cd031779aa1cfeb0aaab7eca16e0ca324177a1b",
+      "head_branch": "feature/ai-module",
+      "created_at": "2026-11-21T16:55:52Z",
+      "updated_at": "2026-11-21T16:58:21Z",
+      "conclusion": "success",
+      "html_url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44927236304",
+      "jobs": [
+        {
+          "id": 136915894535,
+          "name": "build",
+          "started_at": "2026-11-21T16:55:55Z",
+          "completed_at": "2026-11-21T16:57:22Z",
+          "conclusion": "success",
+          "html_url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44927236304/job/136915894535"
+        },
+        {
+          "id": 136915894868,
+          "name": "frontend",
+          "started_at": "2026-11-21T16:55:55Z",
+          "completed_at": "2026-11-21T16:58:21Z",
+          "conclusion": "success",
+          "html_url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44927236304/job/136915894868"
+        }
+      ]
+    },
+    "workflow_group": "CI-feature/ai-module",
+    "cancellation_log_excerpt": "2026-11-21T12:57:24.2853415Z ##[error]The operation was canceled.",
+    "interpretation": "New SHA on same branch was queued at 12:57:20; old frontend cancellation logged four seconds later. Consistent with the configured cancel-in-progress; API timing alone does not identify the cancellation initiator or quantify saved runtime. The old build had already failed; later runs were not all green."
+  },
+  "docs_only_example": {
+    "before": {
+      "pr": 275,
+      "head_sha": "58962d7c6a542d004350c84afd0204d9419a7b61",
+      "created_at": "2026-11-18T17:32:00Z",
+      "merged_at": "2026-11-18T18:17:16Z",
+      "files": [
+        "docs/ci-cd/container-comparison.md",
+        "docs/ci-cd/dora-summary.md",
+        "docs/ci-cd/evidence/container-comparison.json",
+        "docs/ci-cd/evidence/container-publications.json"
+      ],
+      "ci_pr_run_ids": [
+        44359737122
+      ],
+      "ci_run": {
+        "id": 44359737122,
+        "head_sha": "58962d7c6a542d004350c84afd0204d9419a7b61",
+        "head_branch": "docs/lab10-ghcr-evidence",
+        "created_at": "2026-11-18T17:32:05Z",
+        "updated_at": "2026-11-18T17:34:55Z",
+        "conclusion": "success",
+        "html_url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44359737122",
+        "jobs": [
+          {
+            "id": 134997482976,
+            "name": "build",
+            "started_at": "2026-11-18T17:32:08Z",
+            "completed_at": "2026-11-18T17:34:11Z",
+            "conclusion": "success",
+            "html_url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44359737122/job/134997482976"
+          },
+          {
+            "id": 134997483730,
+            "name": "frontend",
+            "started_at": "2026-11-18T17:32:08Z",
+            "completed_at": "2026-11-18T17:34:54Z",
+            "conclusion": "success",
+            "html_url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44359737122/job/134997483730"
+          }
+        ]
+      }
+    },
+    "after": {
+      "pr": 280,
+      "head_sha": "a2faa12de59ad4afad6922611922f5e05787841b",
+      "created_at": "2026-11-18T23:35:01Z",
+      "merged_at": "2026-11-22T21:05:00Z",
+      "files": [
+        "README.md",
+        "docs/ci-cd/dora-summary.md",
+        "docs/testing/testing-strategy.md"
+      ],
+      "ci_pr_run_ids": []
+    }
+  },
+  "dora_refresh": {
+    "run_id": 46612409791,
+    "url": "https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/46612409791",
+    "workflow_sha": "f1a0a864b4e6ebd1ac5ec58d37754fc0c2d6ff30",
+    "artifact_id": 15469686156,
+    "artifact_name": "dora-metrics",
+    "artifact_file_sha256": "e1d615c2eb8f8cc8ab53c9c62e5e17825bf469a1fae31af359ccd618f8790d7a",
+    "command": "gh workflow run dora-metrics.yml --ref main -f from_utc=2026-10-23T00:00:00Z -f to_utc=2026-11-13T00:00:00Z",
+    "all_metric_fields_match_previous_report": true,
+    "metadata_changes": [
+      "Generated AI note replaces previous local audit note.",
+      "Local reproduction metadata is absent from the API-collected workflow output; metrics fields are identical."
+    ]
+  }
+}
