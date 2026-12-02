@@ -1,3 +1,4 @@
+// Використання ШІ: Codex додав безпечні повідомлення помилок; перевірка: Vitest.
 // Використання ШІ: Codex додав пояснення помилок відбору; перевірка: Vitest і TypeScript.
 // Використання ШІ: Codex створив блок стану генерації. Перевірка: Vitest і Chromium.
 import { formatCredits } from "../../lib/credits";
@@ -24,7 +25,7 @@ export function GenerationPanel({
     : statusError
       ? "Не вдалося перевірити стан генерації."
       : failed
-        ? generationFailureMessage(generation?.error)
+        ? generationFailureMessage(generation?.error, generation?.error_code)
         : null;
   const heading = error ?? (ready ? "План із ШІ готовий" : "Генеруємо план…");
   return (
@@ -71,11 +72,17 @@ export function GenerationPanel({
 }
 
 
-export function generationFailureMessage(error?: string | null): string {
+export function generationFailureMessage(error?: string | null, code?: string | null): string {
+  if (code === "AI_TIMEOUT") return "Вичерпано час генерації. Спробуйте ще раз.";
+  if (code === "AI_UNAVAILABLE") return "AI-сервіс тимчасово недоступний. Спробуйте пізніше.";
+  if (code === "SNAPSHOT_MISSING") return "Побажання не збережено. Запустіть генерацію ще раз.";
+  if (code === "INSUFFICIENT_COURSE_CANDIDATES") {
+    return "У каталозі недостатньо дисциплін для плану та альтернатив. Змініть побажання або зверніться до адміністратора.";
+  }
   if (error?.startsWith("INSUFFICIENT_COURSE_CANDIDATES:")) {
     return "У каталозі недостатньо дисциплін для плану та альтернатив. Змініть побажання або зверніться до адміністратора для оновлення каталогу.";
   }
-  if (error?.startsWith("AI_CONTEXT_TOO_LARGE:")) {
+  if (code === "AI_CONTEXT_TOO_LARGE" || error?.startsWith("AI_CONTEXT_TOO_LARGE:")) {
     return "Дані для генерації перевищують допустимий розмір. Уточніть побажання або оберіть іншу сертифікатну програму.";
   }
   return "Не вдалося згенерувати план. Спробуйте ще раз.";

@@ -12,3 +12,9 @@ describe("candidate selection errors", () => {
     expect(generationFailureMessage("private provider error")).toBe("Не вдалося згенерувати план. Спробуйте ще раз.");
   });
 });
+
+// Використання ШІ: Codex додав перевірку окремих помилок AI; перевірка: Vitest.
+it("розрізняє тайм-аут та недоступність провайдера", () => {
+  expect(generationFailureMessage(null, "AI_TIMEOUT")).toContain("час");
+  expect(generationFailureMessage(null, "AI_UNAVAILABLE")).toContain("AI-сервіс");
+});

@@ -48,3 +48,30 @@ def test_config_reviews_url(monkeypatch, configured, expected):
     else:
         monkeypatch.setenv("REVIEWS_URL", configured)
     assert client.get("/api/v1/config").json()["reviews_url"] == expected
+
+
+# Використання ШІ: Codex перевірив безпечне ввімкнення AI; перевірка: pytest.
+def test_ai_feature_requires_flag_key_and_worker(monkeypatch):
+    for key in ("AI_ENABLED", "LLM_API_KEY", "AI_AUTORUN"):
+        monkeypatch.delenv(key, raising=False)
+    assert client.get("/api/v1/config").json()["features"]["ai_generation"] is False
+    monkeypatch.setenv("AI_ENABLED", "1")
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    assert client.get("/api/v1/config").json()["features"]["ai_generation"] is False
+    monkeypatch.setenv("AI_AUTORUN", "1")
+    assert client.get("/api/v1/config").json()["features"]["ai_generation"] is True
+
+
+def test_ai_start_is_disabled_without_configuration(monkeypatch):
+    monkeypatch.setenv("AI_ENABLED", "0")
+    response = client.post("/api/v1/plan-generations", json={"academic_year": 2027})
+    assert response.status_code == 503
+    assert response.json()["code"] == "AI_DISABLED"
+
+
+def test_ai_feature_rejects_malformed_provider_configuration(monkeypatch):
+    monkeypatch.setenv("AI_ENABLED", "1")
+    monkeypatch.setenv("AI_AUTORUN", "1")
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_API_BASE_URL", "https://[invalid")
+    assert client.get("/api/v1/config").json()["features"]["ai_generation"] is False

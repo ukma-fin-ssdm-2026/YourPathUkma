@@ -1,3 +1,4 @@
+// Використання ШІ: Codex додав безпечний код помилки генерації; перевірка: TypeScript.
 // Використання ШІ: прапорець парсера додано Codex. Перевірка: typecheck.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: npm run typecheck.
 // Codex уточнив конфігурацію відгуків. Перевірка — фронтенд-тести.
@@ -189,6 +190,7 @@ export interface PlanGeneration {
   plan_id: number | null;
   notices: { code: string; message: string; course_id: number | null }[];
   error?: string | null;
+  error_code?: string | null;
 }
 export type PlanValidationResponse = components["schemas"]["PlanValidationResponse"];
 export type RuleIssue = components["schemas"]["RuleIssue"];

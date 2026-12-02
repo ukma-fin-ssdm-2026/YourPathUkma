@@ -1,3 +1,4 @@
+import { useSession } from "../../auth/session";
 // Використання ШІ: Codex підключив серверну перевірку заміни; перевірка: Vitest.
 // Використання ШІ: Codex виправив #220; перевірка: регресії Vitest, ESLint і TypeScript.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: page.test.tsx.
@@ -97,7 +98,8 @@ export function BuilderPage() {
   const auxiliaryReady = auxiliary.every((query) => !query.isPending && !query.isError);
   const aiEnabled =
     auxiliaryReady && config?.features.ai_generation === true && student?.can_create_plan === true;
-  const generation = usePlanGeneration(`${year}:${planId ?? "new"}`, aiEnabled);
+  const generationUserId = useSession((state) => state.user?.id);
+  const generation = usePlanGeneration(`${generationUserId ?? "anonymous"}:${year}`, aiEnabled && !!generationUserId);
   const [pendingDraft, setPendingDraft] = useState<number | null>(null);
   const normative = document.data?.parse_status === "parsed" ? document.data.normative_courses : [];
 

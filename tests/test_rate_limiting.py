@@ -1,3 +1,4 @@
+# Використання ШІ: Codex уточнив налаштування конкурентних тестів AI; перевірка: PostgreSQL pytest.
 """
 Тести серверного обмеження частоти запитів (Rate Limiting, Контракт §1.6, issue #298).
 
@@ -59,7 +60,10 @@ def test_all_api_operations_document_rate_limit():
 @pytest.mark.skipif(not database_url().startswith("postgresql"), reason="Потрібні блокування PostgreSQL")
 @pytest.mark.parametrize("daily", [False, True])
 def test_parallel_ai_requests_respect_active_and_daily_limits(monkeypatch, auth_headers, daily):
+    from src.api.routes import ai
+
     monkeypatch.setenv("AI_AUTORUN", "0")
+    monkeypatch.setattr(ai, "generation_available", lambda: True)
     with session_factory()() as db:
         db.execute(delete(PlanGeneration).where(PlanGeneration.student_id == 42))
         if daily:

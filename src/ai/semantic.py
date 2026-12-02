@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав структурований журнал рейтингу; перевірка: pytest.
 # Використання ШІ: Codex додав кешування й fallback семантичного відбору; перевірка pytest/PostgreSQL.
 """Optional cache-only retrieval. Embedding network calls never occur during generation."""
 
@@ -43,33 +44,51 @@ def cached_vectors(db, keys):
     return found
 
 
-def semantic_scores(direction_ids, course_ids):
+def _ranking_event(generation_id, outcome, reason, count):
+    logger.info(
+        json.dumps(
+            {
+                "generation_id": generation_id,
+                "stage": "semantic_ranking",
+                "outcome": outcome,
+                "reason": reason,
+                "candidates": count,
+            }
+        )
+    )
+
+
+def semantic_scores(direction_ids, course_ids, *, generation_id=None):
     config = settings()
     if config is None or not direction_ids or not course_ids:
+        reason = "not_configured" if config is None else ("no_directions" if not direction_ids else "no_candidates")
+        _ranking_event(generation_id, "fallback", reason, len(course_ids))
         return {}
     try:
         with session_factory()() as db:
             directions = db.scalars(select(Direction).where(Direction.id.in_(direction_ids))).all()
             if len(directions) != len(set(direction_ids)):
+                _ranking_event(generation_id, "fallback", "missing_direction", len(course_ids))
                 return {}
             # Chunk ID predicates for SQLite too, even though production uses PostgreSQL.
             courses = []
             for start in range(0, len(course_ids), 400):
                 courses.extend(db.scalars(select(Course).where(Course.id.in_(course_ids[start : start + 400]))).all())
             if len(courses) != len(set(course_ids)):
+                _ranking_event(generation_id, "fallback", "missing_course", len(course_ids))
                 return {}
             entities = directions + courses
             keys = {id(entity): cache_key(config, entity) for entity in entities}
             vectors = cached_vectors(db, list(keys.values()))
             if any(not valid_vector(vectors.get(keys[id(e)]), config.dimensions) for e in entities):
-                logger.info("Semantic fallback: incomplete_or_stale_cache")
+                _ranking_event(generation_id, "fallback", "incomplete_or_stale_cache", len(course_ids))
                 return {}
             queries = [vectors[keys[id(d)]] for d in directions]
             result = {c.id: max(0.0, max(cosine(vectors[keys[id(c)]], q) for q in queries)) for c in courses}
-            logger.info("Semantic ranking cached courses=%d directions=%d", len(courses), len(directions))
+            _ranking_event(generation_id, "applied", None, len(courses))
             return result
     except (SQLAlchemyError, ValueError, TypeError, OverflowError):
-        logger.warning("Semantic fallback: cache_unavailable")
+        _ranking_event(generation_id, "fallback", "cache_unavailable", len(course_ids))
         return {}
 
 

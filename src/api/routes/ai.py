@@ -1,3 +1,5 @@
+# Використання ШІ: Codex додав безпечні коди помилок; перевірка: pytest.
+# Використання ШІ: Codex обмежив запуск налаштованим AI; перевірка: pytest.
 # Використання ШІ: Codex додав абсолютний дедлайн генерації; перевірка: pytest.
 # Використання ШІ: Codex додав перевірку посилань побажань; перевірка: pytest.
 """
@@ -25,6 +27,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ...ai.config import generation_available
 from ...ai.worker import run_generation_task
 from ...db import enums as db_enums
 from ...db.base import utcnow
@@ -32,7 +35,7 @@ from ...db.models.ai import PlanGeneration
 from ...db.models.users import StudentProfile
 from ...db.session import get_db
 from ...services.load_levels import AutoLoadError, calculate_auto_load_levels
-from ..common import MAX_DATABASE_ID, ApiError, ErrorDetail, error_responses, get_current_student_id
+from ..common import MAX_DATABASE_ID, ApiError, ErrorDetail, ErrorResponse, error_responses, get_current_student_id
 from ..onboarding import get_onboarded_student
 from .preferences import PreferencesRequest, validate_preference_references
 
@@ -45,7 +48,7 @@ _RATE_LIMITED = ("RATE_LIMITED", "Досягнуто ліміт генераці
 
 def autorun_enabled() -> bool:
     """Чи запускати AI-генерацію у фоні автоматично (AI_AUTORUN=0 для тестів API)."""
-    return os.getenv("AI_AUTORUN", "1") != "0"
+    return os.getenv("AI_AUTORUN", "0") == "1"
 
 
 class PlanGenerationRequest(PreferencesRequest):
@@ -65,7 +68,8 @@ class PlanGenerationResponse(BaseModel):
     status: db_enums.GenerationStatus = Field(..., examples=["pending"])
     plan_id: Optional[int] = Field(None, examples=[9])
     notices: List[GenerationNotice] = Field(default_factory=list)
-    error: Optional[str] = Field(None, description="Помилка, якщо status=failed")
+    error: Optional[str] = Field(None, description="Безпечне повідомлення, якщо status=failed")
+    error_code: Optional[str] = Field(None, description="Код помилки генерації")
     created_at: datetime = Field(..., examples=["2026-10-08T10:00:00Z"])
     finished_at: Optional[datetime] = Field(None, examples=["2026-10-08T10:01:12Z"])
 
@@ -78,6 +82,7 @@ class PlanGenerationResponse(BaseModel):
     description="Створює задачу зі статусом `pending`. Фронтенд опитує GET /plan-generations/{id}.",
     responses={
         202: {"description": "Генерацію запущено"},
+        503: {"description": "AI не налаштовано або вимкнено", "model": ErrorResponse},
         **error_responses(
             401,
             409,
@@ -132,6 +137,8 @@ def start_generation(
             headers={"Retry-After": str(retry_seconds)},
         )
 
+    if not generation_available():
+        raise ApiError(503, "AI_DISABLED", "AI-генерація зараз недоступна")
     if profile.course_year == 1:
         raise ApiError(422, "CONSTRUCTOR_UNAVAILABLE", "Для першого курсу план формує деканат")
     validate_preference_references(payload, payload.academic_year, db)
@@ -200,7 +207,18 @@ def get_generation_status(
         status=generation.status,
         plan_id=generation.plan_id,
         notices=notices,
-        error=generation.error_message,
+        error=(
+            {
+                "AI_TIMEOUT": "Час генерації вичерпано. Повторіть запуск.",
+                "AI_UNAVAILABLE": "AI-сервіс недоступний. Спробуйте пізніше.",
+                "INSUFFICIENT_COURSE_CANDIDATES": "Недостатньо дисциплін для плану та альтернатив.",
+                "AI_CONTEXT_TOO_LARGE": "Дані для генерації перевищують допустимий розмір.",
+                "SNAPSHOT_MISSING": "Побажання не збережено. Повторіть запуск генерації.",
+            }.get(generation.error_code, "Не вдалося згенерувати план. Спробуйте ще раз.")
+            if generation.status == db_enums.GenerationStatus.FAILED
+            else None
+        ),
+        error_code=generation.error_code,
         created_at=generation.created_at,
         finished_at=generation.finished_at,
     )

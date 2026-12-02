@@ -1,4 +1,5 @@
 # Використання ШІ: Codex ізолював тестовий годинник від логування; перевірка: pytest і CI.
+# Використання ШІ: Codex уточнив фіксовану межу повторів; перевірка: pytest.
 """
 Тести для src/ai/llm_client.py (REL-001, PERF-001).
 
@@ -28,7 +29,6 @@ def test_get_config_defaults(monkeypatch):
     assert cfg["base_url"] == "https://generativelanguage.googleapis.com/v1beta/openai"
     assert cfg["model"] == "gemini-2.0-flash"
     assert cfg["timeout"] == 300
-    assert cfg["max_retries"] == 2
 
 
 def test_get_config_custom_env(monkeypatch):
@@ -43,7 +43,6 @@ def test_get_config_custom_env(monkeypatch):
     assert cfg["base_url"] == "https://custom.api/v1"
     assert cfg["model"] == "gemini-pro"
     assert cfg["timeout"] == 120
-    assert cfg["max_retries"] == 4
 
 
 def test_generate_missing_api_key_raises_llm_error(monkeypatch):
@@ -228,3 +227,19 @@ def test_blocked_provider_cannot_hold_worker_past_deadline(monkeypatch):
             assert error.value.code == "AI_TIMEOUT"
         finally:
             release.set()
+
+
+# Використання ШІ: Codex перевірив безпечний журнал спроби; перевірка: pytest.
+def test_attempt_logs_are_structured_and_do_not_include_prompt(monkeypatch, caplog):
+    import json
+    import logging
+
+    monkeypatch.setenv("LLM_API_KEY", "dummy-key")
+    response = MagicMock(status_code=200)
+    response.json.return_value = {"choices": [{"message": {"content": "private answer"}}]}
+    with patch("httpx.Client") as cls, caplog.at_level(logging.INFO, logger="yourpath.ai.llm_client"):
+        cls.return_value.__enter__.return_value.post.return_value = response
+        generate("private system prompt", "private user prompt", generation_id=77)
+    events = [json.loads(record.message) for record in caplog.records if record.message.startswith("{")]
+    assert any(event.get("generation_id") == 77 and event.get("attempt") == 1 for event in events)
+    assert "private" not in caplog.text

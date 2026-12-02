@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав безпечний прапорець AI; перевірка: pytest.
 """
 Використання ШІ: Codex виправив джерело client_id; перевірка: pytest і Ruff.
 
@@ -17,6 +18,7 @@ from typing import Dict, Optional
 from fastapi import APIRouter, Response
 from pydantic import BaseModel, Field, HttpUrl, TypeAdapter, ValidationError
 
+from ...ai.config import generation_available
 from ...parser.config import autorun_enabled, remote_login_enabled
 from ..common import ApiError
 from ..tokens import get_auth_settings
@@ -104,6 +106,7 @@ async def get_config(response: Response):
             "high": LoadLevelHours(min_hours_per_week=23, max_hours_per_week=25),
         },
         features=Features(
+            ai_generation=generation_available(),
             certificate_programs=certificate_programs_enabled(),
             saz_catalog_live=autorun_enabled(),
             saz_remote_login=remote_login_enabled(),
