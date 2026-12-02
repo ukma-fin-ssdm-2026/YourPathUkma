@@ -1,3 +1,4 @@
+# Використання ШІ: Codex захистив фонові задачі та завершення; перевірка: pytest, SonarCloud.
 # Використання ШІ: Codex додав відновлення генерацій при запуску; перевірка: pytest.
 """
 Використання ШІ: Codex підключив health.router та спільну перевірку готовності для /health;
@@ -37,7 +38,7 @@ import asyncio
 import json
 import logging
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 import yaml
@@ -91,6 +92,7 @@ def save_openapi_spec(app: FastAPI) -> None:
 
 async def _generation_recovery_loop() -> None:
     active: set[int] = set()
+    tasks: set[asyncio.Task] = set()
 
     async def run_task(generation_id: int) -> None:
         try:
@@ -98,18 +100,25 @@ async def _generation_recovery_loop() -> None:
         finally:
             active.discard(generation_id)
 
-    while True:
-        try:
-            await asyncio.to_thread(recover_expired)
-            if ai.autorun_enabled():
-                ids = await asyncio.to_thread(unclaimed_generation_ids)
-                for generation_id in ids:
-                    if generation_id not in active:
-                        active.add(generation_id)
-                        asyncio.create_task(run_task(generation_id))
-        except Exception:
-            logger.error("AI generation recovery failed")
-        await asyncio.sleep(15)
+    try:
+        while True:
+            try:
+                await asyncio.to_thread(recover_expired)
+                if ai.autorun_enabled():
+                    ids = await asyncio.to_thread(unclaimed_generation_ids)
+                    for generation_id in ids:
+                        if generation_id not in active:
+                            active.add(generation_id)
+                            task = asyncio.create_task(run_task(generation_id))
+                            tasks.add(task)
+                            task.add_done_callback(tasks.discard)
+            except Exception:
+                logger.error("AI generation recovery failed")
+            await asyncio.sleep(15)
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 @asynccontextmanager
@@ -123,10 +132,8 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         recovery.cancel()
-        try:
+        with suppress(asyncio.CancelledError):
             await recovery
-        except asyncio.CancelledError:
-            pass
         await remote_login.shutdown()
 
 
