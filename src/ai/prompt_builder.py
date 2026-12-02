@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав опціональні кешовані semantic scores; перевірка: pytest.
 # Використання ШІ: Codex об’єднав промпт воркера та додав бажаних викладачів; перевірка: pytest.
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
 """
@@ -80,6 +81,7 @@ class PromptContext:
     history_free_choice_credits_used: float
     # Плани попередніх років (AI-генеровані або ручні, без даних інших студентів)
     past_plan_course_ids: list[int]
+    semantic_scores: dict[int, float] = field(default_factory=dict)
     preferred_instructor_ids: list[int] = field(default_factory=list)
     certificate_program_name: Optional[str] = None
     certificate_course_ids: list[int] = field(default_factory=list)

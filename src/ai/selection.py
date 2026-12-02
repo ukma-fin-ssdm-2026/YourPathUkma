@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав необов’язковий тематичний бал; перевірка: fallback-регресії pytest.
 # Використання ШІ: Codex реалізував відбір кандидатів; перевірка: pytest і Ruff.
 """Deterministic, bounded catalog selection; never calls an external model."""
 
@@ -27,6 +28,7 @@ def rank(course, ctx):
     points = 100 * len(set(course.direction_ids) & set(ctx.direction_ids))
     points += 20 * (course.recommended_year == ctx.student_course_year)
     points += 10 * bool(set(course.instructor_ids) & set(ctx.preferred_instructor_ids))
+    points += round(80 * ctx.semantic_scores.get(course.id, 0.0), 6)
     return (-points, course.id)
 
 

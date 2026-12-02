@@ -1,3 +1,4 @@
+# Використання ШІ: Codex підключив кешований семантичний рейтинг із fallback; перевірка: pytest.
 # Використання ШІ: Codex додав відбір і перевірку надісланих ID; перевірка: pytest.
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
 """
@@ -35,6 +36,7 @@ from .llm_client import LLMError
 from .prompt_builder import build_context, build_prompt, build_prompt_parts
 from .response_parser import LLMResponse, ParseError
 from .selection import TRIMESTERS, SelectionError, prepare_context, seasons
+from .semantic import semantic_scores
 
 logger = logging.getLogger("yourpath.ai.adapter")
 
@@ -266,6 +268,7 @@ def run(generation_id: int) -> None:
         with SessionLocal() as db:
             ctx = build_context(db, generation.student_id, generation.academic_year)
 
+        ctx.semantic_scores = semantic_scores(ctx.direction_ids, [c.id for c in ctx.available_courses])
         before_count = len(ctx.available_courses)
         ctx = prepare_context(ctx, build_prompt_parts)
         system_prompt, user_prompt_full, sha256 = _split_prompt(ctx)

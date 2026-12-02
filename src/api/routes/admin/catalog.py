@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав best-effort embeddings після commit; перевірка: API-регресії pytest.
 """
 Адмінка: напрямки розвитку і профорієнтовність дисциплін (contract.md §3.9).
 
@@ -7,12 +8,13 @@ POST/PATCH/DELETE /admin/directions, PUT /admin/disciplines/{id}/directions.
 
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Path, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Path, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ....ai.semantic import schedule_refresh
 from ....db.base import normalize_text
 from ....db.models.catalog import Course, CourseDirection, Direction
 from ....db.models.preferences import PreferenceDirection
@@ -94,6 +96,7 @@ def _to_response(direction: Direction) -> DirectionResponse:
 )
 def create_direction(
     payload: DirectionCreate,
+    background_tasks: BackgroundTasks,
     request: Request,
     admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
@@ -119,6 +122,7 @@ def create_direction(
     except IntegrityError:
         db.rollback()
         raise _name_taken_error(payload.name)
+    schedule_refresh(background_tasks, direction_ids=(direction.id,))
     return _to_response(direction)
 
 
@@ -134,6 +138,7 @@ def create_direction(
 )
 def patch_direction(
     payload: DirectionPatch,
+    background_tasks: BackgroundTasks,
     request: Request,
     direction_id: int = Path(..., gt=0, examples=[1]),
     admin: User = Depends(require_admin),
@@ -167,6 +172,7 @@ def patch_direction(
         except IntegrityError:
             db.rollback()
             raise _name_taken_error(payload.name or "")
+    schedule_refresh(background_tasks, direction_ids=(direction.id,))
     return _to_response(direction)
 
 
