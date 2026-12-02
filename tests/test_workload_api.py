@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав набір кандидатів у регресії годин; перевірка: pytest PostgreSQL.
 """Використання ШІ: Codex додав API-регресії #291.
 Codex виправив ізоляцію SQLite savepoint (#320); перевірка: pytest на SQLite і PostgreSQL.
 """
@@ -80,7 +81,7 @@ def test_validate_draft_submit_share_workload(api, hours, submit_code):
         assert "WORKLOAD_DATA_INCOMPLETE" in {v["code"] for v in validation["warnings"]}
     draft = client.post("/api/v1/plans", json=body)
     assert draft.status_code == 201, draft.text
-    response = client.post(f'/api/v1/plans/{draft.json()["id"]}/submit')
+    response = client.post(f"/api/v1/plans/{draft.json()['id']}/submit")
     assert response.status_code == submit_code, response.text
     if hours == 25.1:
         assert "WEEKLY_LOAD_EXCEEDED" in response.text
@@ -117,7 +118,11 @@ def test_ai_uses_same_hour_rules(api, hours):
         }
     )
     ctx = SimpleNamespace(
-        normative_course_ids=[], excluded_course_ids=[], load_levels={"autumn": "medium"}, student_course_year=4
+        available_courses=[c],
+        normative_course_ids=[],
+        excluded_course_ids=[],
+        load_levels={"autumn": "medium"},
+        student_course_year=4,
     )
     if hours == 26:
         with pytest.raises(ValueError, match="25"):

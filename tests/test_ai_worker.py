@@ -1,3 +1,4 @@
+# Використання ШІ: Codex забезпечив достатній каталог у тестах і додав preflight-регресії; перевірка pytest.
 """
 Інтеграційні тести AI-воркера: adapter.run() з mock LLM-клієнтом.
 
@@ -67,8 +68,30 @@ def cleanup_ai_data():
             db.commit()
 
     wipe()
+    with session_factory()() as db:
+        for tri in db_enums.Trimester:
+            for n in range(3):
+                code = f"selection-fixture-{tri.value}-{n}"
+                course = db.scalar(select(Course).where(Course.saz_code == code))
+                if course is None:
+                    course = Course(
+                        saz_code=code,
+                        title=code,
+                        title_normalized=code,
+                        description="Fixture",
+                        credits=3,
+                        trimester=tri,
+                        recommended_year=2,
+                        kind=db_enums.CourseKind.ELECTIVE,
+                        publication_status=db_enums.PublicationStatus.PUBLISHED,
+                    )
+                    db.add(course)
+        db.commit()
     yield
     wipe()
+    with session_factory()() as db:
+        db.execute(delete(Course).where(Course.saz_code.like("selection-fixture-%")))
+        db.commit()
 
 
 @pytest.fixture
@@ -405,3 +428,52 @@ def test_run_generation_task_handles_unexpected_exception():
     with patch("src.ai.adapter.run", side_effect=RuntimeError("Unexpected error")):
         # Should not raise exception
         run_generation_task(42)
+
+
+def test_selection_failure_does_not_call_llm(generation):
+    from test_ai_prompt_builder import make_ctx
+
+    with patch("src.ai.adapter.build_context", return_value=make_ctx()), patch("src.ai.llm_client.generate") as call:
+        adapter.run(generation)
+    call.assert_not_called()
+    with session_factory()() as db:
+        gen = db.get(PlanGeneration, generation)
+        assert gen.error_code == "INSUFFICIENT_COURSE_CANDIDATES"
+        assert gen.attempts == 0
+
+
+def test_worker_prompt_hash_matches_actual_request():
+    import hashlib
+
+    from test_ai_prompt_builder import make_ctx
+    from test_ai_selection import catalog
+
+    from src.ai.prompt_builder import build_prompt_parts
+    from src.ai.selection import prepare_context
+
+    ctx = prepare_context(make_ctx(available_courses=catalog()), build_prompt_parts)
+    system, user, digest = adapter._split_prompt(ctx)
+    assert hashlib.sha256((system + "\n\n" + user).encode()).hexdigest() == digest
+    assert len(json.loads(user)["available_courses"]) == 120
+
+
+def test_known_course_outside_selected_catalog_is_rejected(generation, elective_courses):
+    from dataclasses import replace
+
+    original = adapter.prepare_context
+    main, alt1, alt2 = elective_courses
+
+    def without_alternative(ctx, render):
+        selected = original(ctx, render)
+        return replace(selected, available_courses=[c for c in selected.available_courses if c.id != alt2])
+
+    response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
+    with (
+        patch("src.ai.adapter.prepare_context", side_effect=without_alternative),
+        patch("src.ai.llm_client.generate", return_value=(response, 1)),
+    ):
+        adapter.run(generation)
+    with session_factory()() as db:
+        gen = db.get(PlanGeneration, generation)
+        assert gen.error_code == "VALIDATION_ERROR"
+        assert "відібраним каталогом" in gen.error_message
