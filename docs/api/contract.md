@@ -1063,7 +1063,7 @@ Query: `academic_year` (необов'язковий). Відповідь `200`: 
 ```
 
 - `succeeded`: план збережено як `draft` з `origin: "ai_generated"`. Фронтенд завантажує `GET /plans/{plan_id}` (з `ai_explanation` і `alternatives` у `items`).
-- `failed`: `error` має форму `ErrorResponse` (напр. `AI_UNAVAILABLE`). Конструктор далі працює вручну, без AI (R11).
+- `failed`: `error` — рядок або `null`. Для помилок попереднього відбору рядок починається з `INSUFFICIENT_COURSE_CANDIDATES:` (недостатньо курсів для альтернатив) або `AI_CONTEXT_TOO_LARGE:` (перевищено бюджет контексту). Такі помилки завершують задачу до звернення до LLM. Конструктор далі працює вручну, без AI (R11).
 - `notices`: повідомлення для студента, напр. про неможливість уникнути небажаного викладача (FR-006).
 
 ---
@@ -1692,3 +1692,8 @@ User stories US-001…US-010 відповідають тим самим FR і п
 
 - **Що змінено:** у розділ адмінських сертифікатних програм додано `GET /admin/certificate-programs` (опис вище), за допомогою Claude Code (Anthropic).
 - **Як перевірено:** `tests/test_admin_certificates_list.py`, `pytest`, генерація OpenAPI (`docs/api/openapi-generated.*`) і звірка з кодом.
+
+
+### Використання ШІ — відбір кандидатів
+
+Codex уточнив чинний формат `error` генерації та коди попередньої перевірки. Перевірка: API-регресії, TypeScript і ручна звірка маршруту.
