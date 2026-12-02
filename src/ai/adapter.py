@@ -1,3 +1,4 @@
+# Використання ШІ: Codex перевірив триместр дисципліни; перевірка: pytest.
 # Використання ШІ: Codex захистив виконання токеном і дедлайном; перевірка: pytest.
 # Використання ШІ: Codex підключив незмінний знімок до worker; перевірка: pytest.
 # Використання ШІ: Codex підключив кешований семантичний рейтинг із fallback; перевірка: pytest.
@@ -20,6 +21,7 @@ AGENTS.md §5 та існуючими моделями БД. Перевірен�
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
 from datetime import datetime, timezone
@@ -37,10 +39,11 @@ from ..db.session import session_factory
 from . import llm_client, response_parser
 from .jobs import claim_generation
 from .llm_client import LLMError
-from .prompt_builder import build_context, build_prompt, build_prompt_parts
+from .prompt_builder import build_context, build_prompt_parts
 from .response_parser import LLMResponse, ParseError
 from .selection import TRIMESTERS, SelectionError, prepare_context, seasons
 from .semantic import semantic_scores
+from .validation import validate_ai_items
 
 logger = logging.getLogger("yourpath.ai.adapter")
 
@@ -148,6 +151,10 @@ def _validate_and_save(
     ):
         raise ValueError("Дані студента змінилися під час генерації. Повторіть запуск.")
 
+    for item in plan_items_data:
+        if course_map[item.course_id].trimester.value != item.trimester:
+            raise ValueError("Триместр дисципліни не відповідає каталогу")
+
     # Перевірка нормативних дисциплін деканату
     normative_conflicts = [
         cid for cid in [item.course_id for item in plan_items_data] if cid in ctx.normative_course_ids
@@ -177,18 +184,26 @@ def _validate_and_save(
             )
             logger.warning("UNWANTED_INSTRUCTOR_UNAVOIDABLE course_id=%d", item.course_id)
 
-    # Перевірка ліміту вільного вибору (FR-010)
-    used_in_other_years = _used_free_choice_credits(db, generation.student_id)
-    new_free_credits = sum(
-        course_map[item.course_id].credits
+    from types import SimpleNamespace
+
+    candidate_items = [
+        SimpleNamespace(course_id=item.course_id, trimester=db_enums.Trimester(item.trimester).number)
         for item in plan_items_data
-        if item.category == "free_choice" and item.course_id in course_map
-    )
-    total_free = used_in_other_years + new_free_credits
-    if total_free > FREE_ELECTIVE_LIMIT:
-        raise ValueError(
-            f"Ліміт вільного вибору перевищено: {total_free:.1f} > {FREE_ELECTIVE_LIMIT:.1f} кредитів (FR-010)"
-        )
+    ]
+    validated_items = validate_ai_items(db, generation, ctx, candidate_items, course_map)
+    for slot in llm_response.alternatives:
+        index = next(i for i, item in enumerate(candidate_items) if item.course_id == slot.for_course_id)
+        for alternative in slot.alternatives:
+            replaced = list(candidate_items)
+            replaced[index] = SimpleNamespace(
+                course_id=alternative.course_id, trimester=candidate_items[index].trimester
+            )
+            try:
+                validate_ai_items(db, generation, ctx, replaced, course_map)
+            except ValueError as exc:
+                raise SelectionError(
+                    "INSUFFICIENT_COURSE_CANDIDATES", "Не вдалося підібрати допустимі альтернативи для плану."
+                ) from exc
 
     # Shared evaluation uses catalog hours, never model-supplied estimates (#291).
     from types import SimpleNamespace
@@ -236,11 +251,11 @@ def _validate_and_save(
 
     # Збереження PlanItem
     items_map: dict[int, PlanItem] = {}  # course_id → PlanItem
-    for item_data in plan_items_data:
+    for item_data, validated in zip(plan_items_data, validated_items):
         course = course_map[item_data.course_id]
         category = (
             db_enums.PlanItemCategory.FREE_CHOICE
-            if item_data.category == "free_choice"
+            if validated.is_free_elective
             else db_enums.PlanItemCategory.PROFESSIONAL
         )
         trimester = db_enums.Trimester(item_data.trimester)
@@ -406,12 +421,8 @@ def run(generation_id: int) -> None:
 
 def _split_prompt(ctx) -> tuple[str, str, str]:
     """Розбиває повний промпт на system + user і повертає sha256."""
-    full_prompt, sha256 = build_prompt(ctx)
-    # build_prompt повертає system+user concatenated — ділимо по маркеру
-    # Для llm_client нам потрібно system окремо + user окремо
-    # prompt_builder.build_prompt повертає повний текст для sha256,
-    # тому викликаємо окремо
-    system_part, user_part = _extract_parts(ctx)
+    system_part, user_part = build_prompt_parts(ctx)
+    sha256 = hashlib.sha256((system_part + "\n\n" + user_part).encode("utf-8")).hexdigest()
     return system_part, user_part, sha256
 
 

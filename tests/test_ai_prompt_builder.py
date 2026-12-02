@@ -200,3 +200,15 @@ def test_different_context_produces_different_sha256():
     _, sha1 = build_prompt(ctx1)
     _, sha2 = build_prompt(ctx2)
     assert sha1 != sha2
+
+
+# Використання ШІ: Codex перевірив нормативне навантаження і власну історію у фактичному промпті; перевірка: pytest.
+def test_prompt_contains_normative_load_and_personal_history():
+    from src.ai.prompt_builder import build_prompt_parts
+
+    load = {"autumn": {"credits": 8.0, "weekly_hours": 12.0, "complete": True}}
+    ctx = make_ctx(normative_load=load, history_professional_ids=[707], history_free_choice_ids=[708])
+    _, user = build_prompt_parts(ctx)
+    data = json.loads(user)
+    assert data["normative_load"] == load
+    assert {707, 708}.issubset(set(data["past_course_ids"]))

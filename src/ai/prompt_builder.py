@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав нормативне навантаження та власну історію; перевірка: pytest.
 # Використання ШІ: Codex додав читання знімка побажань; перевірка: pytest.
 # Використання ШІ: Codex додав опціональні кешовані semantic scores; перевірка: pytest.
 # Використання ШІ: Codex об’єднав промпт воркера та додав бажаних викладачів; перевірка: pytest.
@@ -82,6 +83,7 @@ class PromptContext:
     history_free_choice_credits_used: float
     # Плани попередніх років (AI-генеровані або ручні, без даних інших студентів)
     past_plan_course_ids: list[int]
+    normative_load: dict = field(default_factory=dict)
     semantic_scores: dict[int, float] = field(default_factory=dict)
     preferred_instructor_ids: list[int] = field(default_factory=list)
     certificate_program_name: Optional[str] = None
@@ -186,6 +188,23 @@ def build_context(
     # --- Нормативні дисципліни деканату поточного року ---
     normative_ids = sorted(fetch_normative_course_ids(db, student_id, academic_year))
 
+    from ..services.plan_workload import latest_parsed_document, weekly_hours
+
+    doc = latest_parsed_document(db, student_id, academic_year)
+    normative_load = {
+        t: {"credits": 0.0, "weekly_hours": 0.0, "complete": doc is not None} for t in ("autumn", "spring", "summer")
+    }
+    if doc:
+        for entry in doc.normative_courses:
+            row = normative_load[entry.trimester.value]
+            row["credits"] += float(entry.credits)
+            course = db.get(Course, entry.course_id) if entry.course_id else None
+            hours = weekly_hours(course, entry.trimester.number)
+            if hours is None:
+                row["complete"] = False
+            else:
+                row["weekly_hours"] += float(hours)
+
     # --- Академічна історія студента (лише власна, FR-005, AGENTS.md §5) ---
     history_records = db.scalars(select(AcademicRecord).where(AcademicRecord.student_id == student_id)).all()
 
@@ -248,6 +267,7 @@ def build_context(
         available_courses=course_contexts,
         excluded_course_ids=excluded_course_ids,
         normative_course_ids=normative_ids,
+        normative_load=normative_load,
         history_professional_ids=history_professional_ids,
         history_free_choice_ids=history_free_choice_ids,
         history_free_choice_credits_used=history_free_choice_credits,
@@ -344,7 +364,10 @@ def build_prompt_parts(ctx: PromptContext) -> tuple[str, str]:
             "include_free_electives": ctx.include_free_electives,
             "wants_certificate": ctx.wants_certificate,
         },
-        "past_course_ids": ctx.past_plan_course_ids,
+        "normative_load": ctx.normative_load,
+        "past_course_ids": sorted(
+            set(ctx.past_plan_course_ids + ctx.history_professional_ids + ctx.history_free_choice_ids)
+        ),
         "available_courses": courses_data,
     }
 

@@ -1,3 +1,4 @@
+# Використання ШІ: Codex узгодив тестові напрямки з серверною класифікацією; перевірка: pytest.
 # Використання ШІ: Codex оновив фікстуру знімка задачі; перевірка: pytest.
 # Використання ШІ: Codex додав набір кандидатів у регресії годин; перевірка: pytest PostgreSQL.
 """Використання ШІ: Codex додав API-регресії #291.
@@ -106,9 +107,10 @@ def test_ai_uses_same_hour_rules(api, hours):
 
     client, db = api
     c = course(db, "ai-hours", hours=hours)
+    c.directions = list(db.get(Course, 101).directions)
     document(db)
     snapshot = {
-        "direction_ids": [],
+        "direction_ids": [3],
         "load_levels": {"autumn": "medium", "spring": "medium", "summer": "medium"},
         "unwanted_instructor_ids": [],
         "preferred_instructor_ids": [],
@@ -175,3 +177,14 @@ def test_moderation_preserves_hours_for_all_semesters(api):
     db.flush()
     db.expire(c)
     assert c.semesters[0]["weekly_hours"] == 0
+
+
+# Використання ШІ: Codex перевірив нормативні кредити й години у зібраному контексті; перевірка: pytest.
+def test_ai_context_includes_deanery_credits_and_hours(api):
+    from src.ai.prompt_builder import build_context
+
+    _, db = api
+    c = course(db, "ai-normative-context", hours=7)
+    document(db, [(c, 8)])
+    ctx = build_context(db, 42, 2029)
+    assert ctx.normative_load["autumn"] == {"credits": 8.0, "weekly_hours": 7.0, "complete": True}
