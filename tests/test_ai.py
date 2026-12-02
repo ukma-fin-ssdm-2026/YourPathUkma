@@ -96,7 +96,7 @@ def plan_id():
 def client(student_id):
     """TestClient від імені студента із seed; перевизначення залежностей знімаються після тесту."""
     app.dependency_overrides[get_current_student_id] = lambda: student_id
-    app.dependency_overrides[get_onboarded_student] = lambda: SimpleNamespace(user_id=student_id)
+    app.dependency_overrides[get_onboarded_student] = lambda: SimpleNamespace(user_id=student_id, course_year=2)
     try:
         yield TestClient(app)
     finally:
@@ -297,3 +297,149 @@ def test_new_pending_generation_allowed_after_previous_finished(student_id):
     add_generation(student_id, status=Status.PENDING)
     with session_factory()() as db:
         assert db.scalar(select(func.count()).select_from(PlanGeneration)) == 2
+
+
+# Використання ШІ: Codex додав перевірку знімка побажань; перевірка: pytest.
+def test_generation_rejects_missing_direction_without_creating_job(client):
+    response = client.post(URL, json={**PAYLOAD, "direction_ids": [2147483647]})
+    assert response.status_code == 422
+    with session_factory()() as db:
+        assert db.scalar(select(func.count()).select_from(PlanGeneration)) == 0
+
+
+# Використання ШІ: Codex додав регресію незмінного знімка; перевірка: pytest.
+def test_generation_stores_submitted_preferences_snapshot(client):
+    response = client.post(URL, json=PAYLOAD)
+    assert response.status_code == 202
+    with session_factory()() as db:
+        generation = db.get(PlanGeneration, response.json()["id"])
+        assert generation.preferences_snapshot["version"] == 1
+        assert generation.preferences_snapshot["preferences"]["load_levels"] == PAYLOAD["load_levels"]
+
+
+# Використання ШІ: Codex перевірив використання знімка контекстом; перевірка: pytest.
+def test_context_uses_generation_snapshot(student_id):
+    from src.ai.prompt_builder import build_context
+
+    snapshot = {**PAYLOAD, "direction_ids": [], "include_free_electives": False}
+    with session_factory()() as db:
+        context = build_context(db, student_id, 2027, preferences_snapshot=snapshot)
+    assert context.include_free_electives is False
+    assert context.load_levels == PAYLOAD["load_levels"]
+
+
+# Використання ШІ: Codex додав перевірки доступу та автоматичного навантаження; перевірка: pytest.
+def test_first_year_cannot_start_generation(client, student_id):
+    app.dependency_overrides[get_onboarded_student] = lambda: SimpleNamespace(user_id=student_id, course_year=1)
+    response = client.post(URL, json=PAYLOAD)
+    assert response.status_code == 422
+    with session_factory()() as db:
+        assert db.scalar(select(func.count()).select_from(PlanGeneration)) == 0
+
+
+def test_fourth_year_snapshot_contains_server_calculated_loads(client, student_id, monkeypatch):
+    app.dependency_overrides[get_onboarded_student] = lambda: SimpleNamespace(user_id=student_id, course_year=4)
+    monkeypatch.setattr(
+        ai,
+        "calculate_auto_load_levels",
+        lambda *args: SimpleNamespace(autumn_level="high", spring_level="low", summer_level="medium"),
+    )
+    response = client.post(URL, json=PAYLOAD)
+    assert response.status_code == 202
+    with session_factory()() as db:
+        generation = db.get(PlanGeneration, response.json()["id"])
+        assert generation.preferences_snapshot["preferences"]["load_levels"] == {
+            "autumn": "high",
+            "spring": "low",
+            "summer": "medium",
+        }
+
+
+# Використання ШІ: Codex додав конкурентну перевірку PostgreSQL; перевірка: pytest.
+def test_concurrent_generation_requests_create_one_pending_job(client, student_id):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    with session_factory()() as db:
+        if db.bind.dialect.name != "postgresql":
+            pytest.skip("PostgreSQL is required for row-lock concurrency")
+    barrier = Barrier(2)
+
+    def post():
+        barrier.wait(timeout=10)
+        return client.post(URL, json=PAYLOAD).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        statuses = list(executor.map(lambda _: post(), range(2)))
+    assert sorted(statuses) == [202, 409]
+    with session_factory()() as db:
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(PlanGeneration)
+                .where(PlanGeneration.student_id == student_id, PlanGeneration.status == Status.PENDING)
+            )
+            == 1
+        )
+
+
+# Використання ШІ: Codex перевірив незмінність побажань між POST і роботою; перевірка: pytest.
+def test_saved_snapshot_survives_later_preferences_change(client, student_id):
+    response = client.post(URL, json=PAYLOAD)
+    assert response.status_code == 202
+    changed = {
+        **PAYLOAD,
+        "include_free_electives": False,
+        "load_levels": {"autumn": "high", "spring": "high", "summer": "high"},
+    }
+    assert client.put(f"/api/v1/preferences/{PAYLOAD['academic_year']}", json=changed).status_code == 200
+    from src.ai.prompt_builder import build_context
+
+    with session_factory()() as db:
+        generation = db.get(PlanGeneration, response.json()["id"])
+        ctx = build_context(db, student_id, generation.academic_year, generation.preferences_snapshot["preferences"])
+        assert ctx.include_free_electives is True
+        assert ctx.load_levels == PAYLOAD["load_levels"]
+
+
+# Використання ШІ: Codex додав перевірку ізоляції історії; перевірка: pytest.
+def test_context_does_not_include_another_students_history(student_id, other_user_id):
+    from src.ai.prompt_builder import build_context
+    from src.db.models.catalog import Course
+    from src.db.models.history import AcademicRecord
+
+    with session_factory()() as db:
+        course_id = db.scalar(
+            select(Course.id)
+            .where(
+                ~Course.id.in_(
+                    select(AcademicRecord.course_id).where(
+                        AcademicRecord.student_id == student_id, AcademicRecord.course_id.is_not(None)
+                    )
+                )
+            )
+            .limit(1)
+        )
+        record = AcademicRecord(
+            student_id=other_user_id,
+            academic_year=2025,
+            course_year=2,
+            course_id=course_id,
+            title="Other student's course",
+            credits=3,
+            trimester=db_enums.Trimester.AUTUMN,
+            category=db_enums.AcademicCategory.FREE_CHOICE,
+            source=db_enums.RecordSource.ADMIN,
+        )
+        db.add(record)
+        db.commit()
+        record_id = record.id
+    try:
+        with session_factory()() as db:
+            ctx = build_context(db, student_id, 2027, preferences_snapshot=PAYLOAD)
+            assert course_id not in ctx.history_free_choice_ids
+            assert course_id not in ctx.history_professional_ids
+    finally:
+        with session_factory()() as db:
+            db.delete(db.get(AcademicRecord, record_id))
+            db.commit()

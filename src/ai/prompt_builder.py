@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав читання знімка побажань; перевірка: pytest.
 # Використання ШІ: Codex додав опціональні кешовані semantic scores; перевірка: pytest.
 # Використання ШІ: Codex об’єднав промпт воркера та додав бажаних викладачів; перевірка: pytest.
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
@@ -87,7 +88,9 @@ class PromptContext:
     certificate_course_ids: list[int] = field(default_factory=list)
 
 
-def build_context(db: Session, student_id: int, academic_year: int) -> PromptContext:
+def build_context(
+    db: Session, student_id: int, academic_year: int, preferences_snapshot: Optional[dict] = None
+) -> PromptContext:
     """
     Збирає read-only контекст для побудови промпту.
     Небажані викладачі → excluded_course_ids (не передаються як імена в LLM).
@@ -113,7 +116,14 @@ def build_context(db: Session, student_id: int, academic_year: int) -> PromptCon
     wants_certificate = False
     certificate_program_id = None
 
-    if prefs:
+    if preferences_snapshot is not None:
+        direction_ids = preferences_snapshot["direction_ids"]
+        load_levels = preferences_snapshot["load_levels"]
+        unwanted_instructor_ids = preferences_snapshot["unwanted_instructor_ids"]
+        include_free_electives = preferences_snapshot["include_free_electives"]
+        wants_certificate = preferences_snapshot["wants_certificate"]
+        certificate_program_id = preferences_snapshot["certificate_program_id"]
+    elif prefs:
         direction_ids = [pd.direction_id for pd in prefs.directions]
         load_levels = {tl.trimester.value: tl.load_level.value for tl in prefs.trimester_loads}
         unwanted_instructor_ids = [
@@ -220,13 +230,17 @@ def build_context(db: Session, student_id: int, academic_year: int) -> PromptCon
         wants_certificate=wants_certificate,
         certificate_program_id=certificate_program_id,
         preferred_instructor_ids=(
-            [
-                ip.instructor_id
-                for ip in prefs.instructor_preferences
-                if ip.kind == db_enums.InstructorPreferenceKind.PREFERRED
-            ]
-            if prefs
-            else []
+            preferences_snapshot["preferred_instructor_ids"]
+            if preferences_snapshot is not None
+            else (
+                [
+                    ip.instructor_id
+                    for ip in prefs.instructor_preferences
+                    if ip.kind == db_enums.InstructorPreferenceKind.PREFERRED
+                ]
+                if prefs
+                else []
+            )
         ),
         certificate_program_name=certificate_program_name,
         certificate_course_ids=certificate_course_ids,

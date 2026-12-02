@@ -1,3 +1,4 @@
+# Використання ШІ: Codex виніс спільну валідацію побажань; перевірка: pytest.
 """
 Ресурс «Побажання» (Preferences): налаштування конструктора плану на навчальний рік (contract.md §3.2.3).
 
@@ -162,25 +163,10 @@ def get_preferences(
     return _to_response(prefs, profile=profile, auto_explanation=explanation)
 
 
-@router.put(
-    "/preferences/{academic_year}",
-    response_model=PreferencesResponse,
-    summary="Зберегти побажання на рік",
-    description=(
-        "Створює або повністю замінює побажання. Напрямків 0–3; бажані й небажані викладачі не перетинаються, "
-        "усі id мають існувати. Для 4 курсу `load_levels` ігноруються."
-    ),
-    responses={
-        200: {"description": "Побажання збережено"},
-        **error_responses(401, 409, 422, overrides={409: _ONBOARDING}),
-    },
-)
-def save_preferences(
-    payload: PreferencesRequest,
-    academic_year: int = Path(..., ge=2024, le=2030, description="Рік початку навчального року", examples=[2026]),
-    profile: StudentProfile = Depends(get_onboarded_student),
-    db: Session = Depends(get_db),
-):
+def validate_preference_references(
+    payload: PreferencesRequest, academic_year: int, db: Session
+) -> tuple[list[int], list[int], list[int]]:
+    """Validate shared preference references without committing changes."""
     details: List[ErrorDetail] = []
     if payload.academic_year is not None and payload.academic_year != academic_year:
         details.append(
@@ -217,6 +203,30 @@ def save_preferences(
             )
     if details:
         raise ApiError(422, "VALIDATION_ERROR", "Невалідні вхідні дані", details)
+
+    return direction_ids, preferred, unwanted
+
+
+@router.put(
+    "/preferences/{academic_year}",
+    response_model=PreferencesResponse,
+    summary="Зберегти побажання на рік",
+    description=(
+        "Створює або повністю замінює побажання. Напрямків 0–3; бажані й небажані викладачі не перетинаються, "
+        "усі id мають існувати. Для 4 курсу `load_levels` ігноруються."
+    ),
+    responses={
+        200: {"description": "Побажання збережено"},
+        **error_responses(401, 409, 422, overrides={409: _ONBOARDING}),
+    },
+)
+def save_preferences(
+    payload: PreferencesRequest,
+    academic_year: int = Path(..., ge=2024, le=2030, description="Рік початку навчального року", examples=[2026]),
+    profile: StudentProfile = Depends(get_onboarded_student),
+    db: Session = Depends(get_db),
+):
+    direction_ids, preferred, unwanted = validate_preference_references(payload, academic_year, db)
 
     is_auto = profile.course_year == 4
     explanation = None
