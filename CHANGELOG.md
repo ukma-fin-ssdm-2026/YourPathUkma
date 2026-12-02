@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.13.0] - 2026-12-02
+
+### Features
+
+- Add optional Gemini embedding cache
+  ([#333](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/333),
+  [`e91dcda`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/e91dcda7df2343fd7cfdc03e8a3bc53e195a4375))
+
+- Rank AI candidates with cached semantic similarity
+  ([#333](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/333),
+  [`e91dcda`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/e91dcda7df2343fd7cfdc03e8a3bc53e195a4375))
+
+- Rank AI course candidates with cached embeddings
+  ([#333](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/333),
+  [`e91dcda`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/e91dcda7df2343fd7cfdc03e8a3bc53e195a4375))
+
+
 ## [0.12.0] - 2026-12-02
 
 ### Bug Fixes
