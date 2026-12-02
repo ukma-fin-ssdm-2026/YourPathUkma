@@ -1,3 +1,4 @@
+# Використання ШІ: Codex оновив тестову задачу зі знімком; перевірка: pytest.
 # Використання ШІ: Codex забезпечив достатній каталог у тестах і додав preflight-регресії; перевірка pytest.
 """
 Інтеграційні тести AI-воркера: adapter.run() з mock LLM-клієнтом.
@@ -128,7 +129,22 @@ def elective_courses() -> list[int]:
 def generation(student_id: int) -> int:
     """Створює PlanGeneration зі статусом pending."""
     with session_factory()() as db:
-        gen = PlanGeneration(student_id=student_id, academic_year=ACADEMIC_YEAR)
+        gen = PlanGeneration(
+            student_id=student_id,
+            academic_year=ACADEMIC_YEAR,
+            preferences_snapshot={
+                "version": 1,
+                "preferences": {
+                    "direction_ids": [],
+                    "load_levels": {"autumn": "medium", "spring": "medium", "summer": "medium"},
+                    "unwanted_instructor_ids": [],
+                    "preferred_instructor_ids": [],
+                    "include_free_electives": True,
+                    "wants_certificate": False,
+                    "certificate_program_id": None,
+                },
+            },
+        )
         db.add(gen)
         db.commit()
         return gen.id
@@ -477,3 +493,77 @@ def test_known_course_outside_selected_catalog_is_rejected(generation, elective_
         gen = db.get(PlanGeneration, generation)
         assert gen.error_code == "VALIDATION_ERROR"
         assert "відібраним каталогом" in gen.error_message
+
+
+# Використання ШІ: Codex додав регресію зміни каталогу під час генерації; перевірка: pytest.
+def test_unpublished_course_during_generation_is_not_saved(generation, elective_courses):
+    main, alt1, alt2 = elective_courses
+    response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
+
+    def unpublish(*args):
+        with session_factory()() as db:
+            course = db.get(Course, main)
+            course.publication_status = db_enums.PublicationStatus.ARCHIVED
+            db.commit()
+        return response, 1
+
+    try:
+        with patch("src.ai.llm_client.generate", side_effect=unpublish):
+            adapter.run(generation)
+        with session_factory()() as db:
+            gen = db.get(PlanGeneration, generation)
+            assert gen.status == db_enums.GenerationStatus.FAILED
+            assert gen.plan_id is None
+    finally:
+        with session_factory()() as db:
+            db.get(Course, main).publication_status = db_enums.PublicationStatus.PUBLISHED
+            db.commit()
+
+
+# Використання ШІ: Codex додав регресію зміни кредитів під час генерації; перевірка: pytest.
+def test_changed_course_credits_during_generation_is_not_saved(generation, elective_courses):
+    main, alt1, alt2 = elective_courses
+    response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
+    original = None
+
+    def change_credits(*args):
+        nonlocal original
+        with session_factory()() as db:
+            course = db.get(Course, main)
+            original = course.credits
+            course.credits = original + 1
+            db.commit()
+        return response, 1
+
+    try:
+        with patch("src.ai.llm_client.generate", side_effect=change_credits):
+            adapter.run(generation)
+        with session_factory()() as db:
+            gen = db.get(PlanGeneration, generation)
+            assert gen.status == db_enums.GenerationStatus.FAILED
+            assert gen.plan_id is None
+    finally:
+        if original is not None:
+            with session_factory()() as db:
+                db.get(Course, main).credits = original
+                db.commit()
+
+
+# Використання ШІ: Codex додав регресію скороченого опису каталогу; перевірка: pytest.
+def test_unchanged_long_description_does_not_fail_revalidation(generation, elective_courses):
+    main, alt1, alt2 = elective_courses
+    response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
+    with session_factory()() as db:
+        course = db.get(Course, main)
+        original = course.description
+        course.description = "long description " * 40
+        db.commit()
+    try:
+        with patch("src.ai.llm_client.generate", return_value=(response, 1)):
+            adapter.run(generation)
+        with session_factory()() as db:
+            assert db.get(PlanGeneration, generation).status == db_enums.GenerationStatus.SUCCEEDED
+    finally:
+        with session_factory()() as db:
+            db.get(Course, main).description = original
+            db.commit()

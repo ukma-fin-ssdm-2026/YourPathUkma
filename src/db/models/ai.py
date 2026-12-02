@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав знімок побажань; перевірка: pytest.
 """
 AI-генерація плану: plan_generations, plan_generation_notices (contract.md §3.7).
 
@@ -10,7 +11,7 @@ AI-генерація плану: plan_generations, plan_generation_notices (con
 from datetime import datetime
 from typing import List, Optional
 
-from sqlalchemy import CheckConstraint, ForeignKey, Identity, Index, SmallInteger, String, Text, text
+from sqlalchemy import JSON, CheckConstraint, ForeignKey, Identity, Index, SmallInteger, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..base import Base, BigIntId, UTCDateTime, db_enum, utcnow
@@ -60,6 +61,7 @@ class PlanGeneration(Base):
     )
     plan_id: Mapped[Optional[int]] = mapped_column(BigIntId, ForeignKey("individual_plans.id", ondelete="SET NULL"))
     attempts: Mapped[int] = mapped_column(SmallInteger, default=0)  # звернень до LLM, ≤ 3 (REL-001)
+    preferences_snapshot: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     prompt_sha256: Mapped[Optional[str]] = mapped_column(String(64))
     error_code: Mapped[Optional[str]] = mapped_column(String(64))
     error_message: Mapped[Optional[str]] = mapped_column(Text)

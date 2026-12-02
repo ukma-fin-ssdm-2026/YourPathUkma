@@ -1,3 +1,4 @@
+# Використання ШІ: Codex оновив фікстуру знімка задачі; перевірка: pytest.
 # Використання ШІ: Codex додав набір кандидатів у регресії годин; перевірка: pytest PostgreSQL.
 """Використання ШІ: Codex додав API-регресії #291.
 Codex виправив ізоляцію SQLite savepoint (#320); перевірка: pytest на SQLite і PostgreSQL.
@@ -97,9 +98,8 @@ def test_missing_document_is_not_valid(api):
 
 @pytest.mark.parametrize("hours", [26, None, 24])
 def test_ai_uses_same_hour_rules(api, hours):
-    from types import SimpleNamespace
-
     from src.ai.adapter import _validate_and_save
+    from src.ai.prompt_builder import build_context
     from src.ai.response_parser import LLMResponse
     from src.db import enums
     from src.db.models.ai import PlanGeneration
@@ -107,7 +107,18 @@ def test_ai_uses_same_hour_rules(api, hours):
     client, db = api
     c = course(db, "ai-hours", hours=hours)
     document(db)
-    gen = PlanGeneration(student_id=42, academic_year=2029)
+    snapshot = {
+        "direction_ids": [],
+        "load_levels": {"autumn": "medium", "spring": "medium", "summer": "medium"},
+        "unwanted_instructor_ids": [],
+        "preferred_instructor_ids": [],
+        "include_free_electives": True,
+        "wants_certificate": False,
+        "certificate_program_id": None,
+    }
+    gen = PlanGeneration(
+        student_id=42, academic_year=2029, preferences_snapshot={"version": 1, "preferences": snapshot}
+    )
     db.add(gen)
     db.flush()
     response = LLMResponse.model_validate(
@@ -117,13 +128,8 @@ def test_ai_uses_same_hour_rules(api, hours):
             "notices": [],
         }
     )
-    ctx = SimpleNamespace(
-        available_courses=[c],
-        normative_course_ids=[],
-        excluded_course_ids=[],
-        load_levels={"autumn": "medium"},
-        student_course_year=4,
-    )
+    ctx = build_context(db, 42, 2029, preferences_snapshot=snapshot)
+    ctx.student_course_year = 4
     if hours == 26:
         with pytest.raises(ValueError, match="25"):
             _validate_and_save(db, gen, response, ctx, 1)

@@ -1,3 +1,4 @@
+# Використання ШІ: Codex підключив незмінний знімок до worker; перевірка: pytest.
 # Використання ШІ: Codex підключив кешований семантичний рейтинг із fallback; перевірка: pytest.
 # Використання ШІ: Codex додав відбір і перевірку надісланих ID; перевірка: pytest.
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
@@ -51,7 +52,7 @@ def _fetch_course_map(db: Session, course_ids: list[int]) -> dict[int, Course]:
     """Завантажує дисципліни з БД за списком id."""
     if not course_ids:
         return {}
-    courses = db.scalars(select(Course).where(Course.id.in_(course_ids))).all()
+    courses = db.scalars(select(Course).where(Course.id.in_(course_ids)).with_for_update()).all()
     return {c.id: c for c in courses}
 
 
@@ -97,9 +98,52 @@ def _validate_and_save(
     if normative_in_plan:
         raise ValueError(f"LLM включив нормативні дисципліни у вибіркові слоти: {normative_in_plan}")
 
+    if any(
+        course.kind != db_enums.CourseKind.ELECTIVE or course.publication_status != db_enums.PublicationStatus.PUBLISHED
+        for course in course_map.values()
+    ):
+        raise ValueError("Каталог змінився під час генерації. Повторіть запуск.")
+
     allowed_ids = {c.id for c in ctx.available_courses}
     if set(all_course_ids) - allowed_ids:
         raise ValueError("LLM повернув дисципліни поза відібраним каталогом")
+
+    current = build_context(
+        db,
+        generation.student_id,
+        generation.academic_year,
+        preferences_snapshot=generation.preferences_snapshot["preferences"],
+    )
+    before = {course.id: course for course in ctx.available_courses}
+    after = {course.id: course for course in current.available_courses}
+
+    def catalog_facts(course):
+        return (
+            course.id,
+            course.title,
+            course.credits,
+            course.trimester,
+            course.recommended_year,
+            sorted(course.direction_ids),
+            sorted(course.instructor_ids),
+            course.semesters,
+        )
+
+    if any(
+        cid not in before or cid not in after or catalog_facts(before[cid]) != catalog_facts(after[cid])
+        for cid in all_course_ids
+    ):
+        raise ValueError("Каталог змінився під час генерації. Повторіть запуск.")
+    if any(
+        set(getattr(ctx, field)) != set(getattr(current, field))
+        for field in (
+            "excluded_course_ids",
+            "normative_course_ids",
+            "history_professional_ids",
+            "history_free_choice_ids",
+        )
+    ):
+        raise ValueError("Дані студента змінилися під час генерації. Повторіть запуск.")
 
     # Перевірка нормативних дисциплін деканату
     normative_conflicts = [
@@ -261,12 +305,23 @@ def run(generation_id: int) -> None:
             logger.warning("Generation %d is not pending (status=%s), skipping", generation_id, generation.status)
             return
 
+        if not generation.preferences_snapshot or generation.preferences_snapshot.get("version") != 1:
+            _mark_failed(
+                SessionLocal,
+                generation_id,
+                "SNAPSHOT_MISSING",
+                "Побажання не збережено. Повторіть запуск генерації.",
+                attempts,
+            )
+            return
+        snapshot = generation.preferences_snapshot["preferences"]
+
         logger.info("Starting AI generation: generation_id=%d student_id=%d", generation_id, generation.student_id)
 
     try:
         # Збираємо контекст (read-only)
         with SessionLocal() as db:
-            ctx = build_context(db, generation.student_id, generation.academic_year)
+            ctx = build_context(db, generation.student_id, generation.academic_year, preferences_snapshot=snapshot)
 
         ctx.semantic_scores = semantic_scores(ctx.direction_ids, [c.id for c in ctx.available_courses])
         before_count = len(ctx.available_courses)

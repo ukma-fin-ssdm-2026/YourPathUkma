@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав перевірку посилань побажань; перевірка: pytest.
 """
 Ресурс «AI-генерація» (AI generation): створення плану за побажаннями (contract.md §3.7).
 
@@ -29,9 +30,10 @@ from ...db.base import utcnow
 from ...db.models.ai import PlanGeneration
 from ...db.models.users import StudentProfile
 from ...db.session import get_db
+from ...services.load_levels import AutoLoadError, calculate_auto_load_levels
 from ..common import MAX_DATABASE_ID, ApiError, ErrorDetail, error_responses, get_current_student_id
 from ..onboarding import get_onboarded_student
-from .preferences import PreferencesRequest
+from .preferences import PreferencesRequest, validate_preference_references
 
 router = APIRouter(prefix="/api/v1", tags=["AI generation"])
 
@@ -129,11 +131,27 @@ def start_generation(
             headers={"Retry-After": str(retry_seconds)},
         )
 
+    if profile.course_year == 1:
+        raise ApiError(422, "CONSTRUCTOR_UNAVAILABLE", "Для першого курсу план формує деканат")
+    validate_preference_references(payload, payload.academic_year, db)
+    snapshot = payload.model_dump(mode="json")
+    if profile.course_year == 4:
+        try:
+            auto = calculate_auto_load_levels(db, profile.user_id, payload.academic_year)
+        except AutoLoadError as exc:
+            raise ApiError(exc.status_code, exc.code, exc.message)
+        snapshot["load_levels"] = {
+            "autumn": auto.autumn_level,
+            "spring": auto.spring_level,
+            "summer": auto.summer_level,
+        }
+
     # Створення задачі генерації
     generation = PlanGeneration(
         student_id=profile.user_id,
         academic_year=payload.academic_year,
         status=db_enums.GenerationStatus.PENDING,
+        preferences_snapshot={"version": 1, "preferences": snapshot},
     )
     db.add(generation)
     db.commit()
