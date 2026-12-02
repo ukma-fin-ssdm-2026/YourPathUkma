@@ -108,3 +108,8 @@ test/      налаштування Vitest, спільні тестові обр
 - Сторінка перегляду плану показує лише вибіркові дисципліни, нормативні з'являться, коли бекенд поверне `normative_items`.
 - У dev зміни напрямків (`/admin/directions`) йдуть у моки, а список читається з реального `/directions`, тож він не оновиться.
 - `beforeunload`-попередження про незбережений план спрацьовує лише при закритті вкладки.
+
+
+### Використання ШІ — оновлення npm audit
+
+Codex перегенерував `package-lock.json` через `npm audit fix --package-lock-only --ignore-scripts` без `--force` і змін діапазонів прямих залежностей. Lock-файл генеровано npm; перевірка: чисте `npm ci --ignore-scripts`, `npm audit`, Vitest, TypeScript, ESLint і production build. Фактичні результати наведено в PR #332.
