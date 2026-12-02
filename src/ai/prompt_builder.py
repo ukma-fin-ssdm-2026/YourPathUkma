@@ -1,3 +1,4 @@
+# Використання ШІ: Codex об’єднав промпт воркера та додав бажаних викладачів; перевірка: pytest.
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
 """
 Побудова анонімізованого промпту для LLM AI-рекомендацій (FR-005, SEC-001, AGENTS.md §5).
@@ -79,6 +80,7 @@ class PromptContext:
     history_free_choice_credits_used: float
     # Плани попередніх років (AI-генеровані або ручні, без даних інших студентів)
     past_plan_course_ids: list[int]
+    preferred_instructor_ids: list[int] = field(default_factory=list)
     certificate_program_name: Optional[str] = None
     certificate_course_ids: list[int] = field(default_factory=list)
 
@@ -215,6 +217,15 @@ def build_context(db: Session, student_id: int, academic_year: int) -> PromptCon
         include_free_electives=include_free_electives,
         wants_certificate=wants_certificate,
         certificate_program_id=certificate_program_id,
+        preferred_instructor_ids=(
+            [
+                ip.instructor_id
+                for ip in prefs.instructor_preferences
+                if ip.kind == db_enums.InstructorPreferenceKind.PREFERRED
+            ]
+            if prefs
+            else []
+        ),
         certificate_program_name=certificate_program_name,
         certificate_course_ids=certificate_course_ids,
         load_levels=load_levels,
@@ -228,7 +239,7 @@ def build_context(db: Session, student_id: int, academic_year: int) -> PromptCon
     )
 
 
-def build_prompt(ctx: PromptContext) -> tuple[str, str]:
+def build_prompt_parts(ctx: PromptContext) -> tuple[str, str]:
     """
     Будує системний + користувацький промпт.
     Повертає (prompt_text, sha256_hex).
@@ -250,6 +261,7 @@ def build_prompt(ctx: PromptContext) -> tuple[str, str]:
             "title": c.title,
             "description": c.description,
             "credits": c.credits,
+            "semesters": c.semesters,
             "trimester": c.trimester,
             "recommended_year": c.recommended_year,
             "direction_ids": c.direction_ids,
@@ -295,6 +307,14 @@ def build_prompt(ctx: PromptContext) -> tuple[str, str]:
         "}"
     )
 
+    from .selection import TRIMESTERS, seasons
+
+    empty = [t for t in TRIMESTERS if not any(t in seasons(c) for c in available)]
+    system_prompt += f"\nDo not generate courses for empty trimesters: {empty}.\n"
+    system_prompt += (
+        "Weekly contact hours come only from semesters.weekly_hours; "
+        "ECTS is not hours/week. Max 25 including normative courses.\n"
+    )
     user_data = {
         "student": {
             "course_year": ctx.student_course_year,
@@ -320,6 +340,12 @@ def build_prompt(ctx: PromptContext) -> tuple[str, str]:
         }
 
     user_prompt = json.dumps(user_data, ensure_ascii=False)
+    return system_prompt, user_prompt
+
+
+def build_prompt(ctx: PromptContext) -> tuple[str, str]:
+    """Render the same prompt used by the worker and hash its exact contents."""
+    system_prompt, user_prompt = build_prompt_parts(ctx)
     full_text = system_prompt + "\n\n" + user_prompt
     sha256 = hashlib.sha256(full_text.encode()).hexdigest()
     return full_text, sha256

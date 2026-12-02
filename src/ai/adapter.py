@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав відбір і перевірку надісланих ID; перевірка: pytest.
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
 """
 Головний адаптер AI-генерації: оркеструє промпт → LLM → парсинг → серверна валідація → збереження.
@@ -31,8 +32,9 @@ from ..db.models.plans import IndividualPlan, PlanItem
 from ..db.session import session_factory
 from . import llm_client, response_parser
 from .llm_client import LLMError
-from .prompt_builder import build_context, build_prompt
+from .prompt_builder import build_context, build_prompt, build_prompt_parts
 from .response_parser import LLMResponse, ParseError
+from .selection import TRIMESTERS, SelectionError, prepare_context, seasons
 
 logger = logging.getLogger("yourpath.ai.adapter")
 
@@ -92,6 +94,10 @@ def _validate_and_save(
     ]
     if normative_in_plan:
         raise ValueError(f"LLM включив нормативні дисципліни у вибіркові слоти: {normative_in_plan}")
+
+    allowed_ids = {c.id for c in ctx.available_courses}
+    if set(all_course_ids) - allowed_ids:
+        raise ValueError("LLM повернув дисципліни поза відібраним каталогом")
 
     # Перевірка нормативних дисциплін деканату
     normative_conflicts = [
@@ -260,7 +266,20 @@ def run(generation_id: int) -> None:
         with SessionLocal() as db:
             ctx = build_context(db, generation.student_id, generation.academic_year)
 
+        before_count = len(ctx.available_courses)
+        ctx = prepare_context(ctx, build_prompt_parts)
         system_prompt, user_prompt_full, sha256 = _split_prompt(ctx)
+        logger.info(
+            "AI candidates before=%d after=%d prompt_bytes=%d",
+            before_count,
+            len(ctx.available_courses),
+            len((system_prompt + "\n\n" + user_prompt_full).encode("utf-8")),
+        )
+
+        logger.info(
+            "AI candidates by trimester: %s",
+            {t: sum(t in seasons(c) for c in ctx.available_courses) for t in TRIMESTERS},
+        )
 
         # Оновлюємо prompt_sha256
         with SessionLocal() as db:
@@ -278,6 +297,9 @@ def run(generation_id: int) -> None:
         with SessionLocal() as db:
             gen = db.get(PlanGeneration, generation_id)
             _validate_and_save(db, gen, llm_response, ctx, attempts)
+
+    except SelectionError as exc:
+        _mark_failed(SessionLocal, generation_id, exc.code, str(exc), attempts)
 
     except LLMError as exc:
         attempts = exc.attempts
@@ -309,81 +331,8 @@ def _split_prompt(ctx) -> tuple[str, str, str]:
 
 
 def _extract_parts(ctx) -> tuple[str, str]:
-    """Повертає (system_prompt, user_prompt) для LLM API."""
-    import json
-
-    # Перебудовуємо промпт щоб отримати частини окремо
-    # Дублюємо логіку build_prompt для розділення
-    all_excluded = (
-        set(ctx.excluded_course_ids)
-        | set(ctx.normative_course_ids)
-        | set(ctx.history_professional_ids)
-        | set(ctx.history_free_choice_ids)
-    )
-    available = [c for c in ctx.available_courses if c.id not in all_excluded]
-    courses_data = [
-        {
-            "id": c.id,
-            "title": c.title,
-            "description": c.description,
-            "credits": c.credits,
-            "semesters": c.semesters,
-            "trimester": c.trimester,
-            "recommended_year": c.recommended_year,
-            "direction_ids": c.direction_ids,
-        }
-        for c in available
-    ]
-
-    system_prompt = (
-        "You are an academic planning assistant for NaUKMA Faculty of Informatics. "
-        "Your task is to build a personalized individual study plan for a student based on their preferences, "
-        "academic history, and available elective courses.\n\n"
-        "RULES:\n"
-        "1. Only use courses from the provided catalog (available_courses). Do not invent course IDs.\n"
-        "2. Each course can appear at most once in the plan.\n"
-        "3. Assign each course to its correct trimester as listed in the catalog.\n"
-        "4. For each plan slot, provide exactly 2-3 alternative courses from the same trimester.\n"
-        "5. Write explanations in Ukrainian.\n"
-        "6. Consider the student's load level preferences per trimester.\n"
-        "7. Prioritize courses matching the student's direction_ids.\n"
-        f"8. Free elective budget remaining: {max(0.0, 25.0 - ctx.history_free_choice_credits_used):.1f} credits.\n"
-        "Weekly contact hours come only from semesters.weekly_hours; ECTS is not hours/week. "
-        "Max 25 including normative courses.\n"
-        "9. Do not include courses the student has already completed (past_course_ids).\n\n"
-        "Return ONLY valid JSON matching this schema:\n"
-        "{\n"
-        '  "plan": [\n'
-        '    {"trimester": "autumn|spring|summer", "course_id": <int>, '
-        '"category": "professional|free_choice", "explanation": "<Ukrainian text>"}\n'
-        "  ],\n"
-        '  "alternatives": [\n'
-        '    {"for_course_id": <int>, "alternatives": [{"course_id": <int>, "explanation": "<Ukrainian text>"}, ...]}\n'
-        "  ],\n"
-        '  "notices": [\n'
-        '    {"code": "<string>", "message": "<Ukrainian text>", "course_id": <int|null>}\n'
-        "  ]\n"
-        "}"
-    )
-
-    user_data = {
-        "student": {
-            "course_year": ctx.student_course_year,
-            "specialty": ctx.student_specialty,
-            "academic_year": ctx.academic_year,
-        },
-        "preferences": {
-            "direction_ids": ctx.direction_ids,
-            "direction_names": ctx.direction_names,
-            "load_levels": ctx.load_levels,
-            "include_free_electives": ctx.include_free_electives,
-            "wants_certificate": ctx.wants_certificate,
-        },
-        "past_course_ids": ctx.past_plan_course_ids,
-        "available_courses": courses_data,
-    }
-
-    return system_prompt, json.dumps(user_data, ensure_ascii=False)
+    """Single prompt renderer shared with hashing and context budgeting."""
+    return build_prompt_parts(ctx)
 
 
 def _mark_failed(SessionLocal, generation_id: int, error_code: str, error_message: str, attempts: int) -> None:
