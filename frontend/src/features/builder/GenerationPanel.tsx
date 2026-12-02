@@ -1,3 +1,4 @@
+// Використання ШІ: Codex додав пояснення помилок відбору; перевірка: Vitest і TypeScript.
 // Використання ШІ: Codex створив блок стану генерації. Перевірка: Vitest і Chromium.
 import { formatCredits } from "../../lib/credits";
 import { Button } from "../../ui/Button";
@@ -23,7 +24,7 @@ export function GenerationPanel({
     : statusError
       ? "Не вдалося перевірити стан генерації."
       : failed
-        ? "Не вдалося згенерувати план. Спробуйте ще раз."
+        ? generationFailureMessage(generation?.error)
         : null;
   const heading = error ?? (ready ? "План із ШІ готовий" : "Генеруємо план…");
   return (
@@ -67,4 +68,15 @@ export function GenerationPanel({
       )}
     </section>
   );
+}
+
+
+export function generationFailureMessage(error?: string | null): string {
+  if (error?.startsWith("INSUFFICIENT_COURSE_CANDIDATES:")) {
+    return "У каталозі недостатньо дисциплін для плану та альтернатив. Змініть побажання або зверніться до адміністратора для оновлення каталогу.";
+  }
+  if (error?.startsWith("AI_CONTEXT_TOO_LARGE:")) {
+    return "Дані для генерації перевищують допустимий розмір. Уточніть побажання або оберіть іншу сертифікатну програму.";
+  }
+  return "Не вдалося згенерувати план. Спробуйте ще раз.";
 }
