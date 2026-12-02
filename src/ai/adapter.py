@@ -116,7 +116,23 @@ def _validate_and_save(
     )
     before = {course.id: course for course in ctx.available_courses}
     after = {course.id: course for course in current.available_courses}
-    if any(cid not in before or cid not in after or before[cid] != after[cid] for cid in all_course_ids):
+
+    def catalog_facts(course):
+        return (
+            course.id,
+            course.title,
+            course.credits,
+            course.trimester,
+            course.recommended_year,
+            sorted(course.direction_ids),
+            sorted(course.instructor_ids),
+            course.semesters,
+        )
+
+    if any(
+        cid not in before or cid not in after or catalog_facts(before[cid]) != catalog_facts(after[cid])
+        for cid in all_course_ids
+    ):
         raise ValueError("Каталог змінився під час генерації. Повторіть запуск.")
     if any(
         set(getattr(ctx, field)) != set(getattr(current, field))

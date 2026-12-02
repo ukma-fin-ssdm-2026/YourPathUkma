@@ -547,3 +547,23 @@ def test_changed_course_credits_during_generation_is_not_saved(generation, elect
             with session_factory()() as db:
                 db.get(Course, main).credits = original
                 db.commit()
+
+
+# Використання ШІ: Codex додав регресію скороченого опису каталогу; перевірка: pytest.
+def test_unchanged_long_description_does_not_fail_revalidation(generation, elective_courses):
+    main, alt1, alt2 = elective_courses
+    response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
+    with session_factory()() as db:
+        course = db.get(Course, main)
+        original = course.description
+        course.description = "long description " * 40
+        db.commit()
+    try:
+        with patch("src.ai.llm_client.generate", return_value=(response, 1)):
+            adapter.run(generation)
+        with session_factory()() as db:
+            assert db.get(PlanGeneration, generation).status == db_enums.GenerationStatus.SUCCEEDED
+    finally:
+        with session_factory()() as db:
+            db.get(Course, main).description = original
+            db.commit()
