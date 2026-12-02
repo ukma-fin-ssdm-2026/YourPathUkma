@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.13.1] - 2026-12-02
+
+### Bug Fixes
+
+- Compare stable catalog facts during generation
+  ([#334](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/334),
+  [`7f5df09`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/7f5df09dd00327a002b342af7361940c1445665b))
+
+- Persist validated AI generation preferences
+  ([#334](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/334),
+  [`7f5df09`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/7f5df09dd00327a002b342af7361940c1445665b))
+
+
 ## [0.13.0] - 2026-12-02
 
 ### Features
