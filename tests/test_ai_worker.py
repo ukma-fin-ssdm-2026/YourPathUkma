@@ -1,3 +1,4 @@
+# Використання ШІ: Codex виправив фікстури змін каталогу; перевірка: pytest.
 # Використання ШІ: Codex оновив тестову задачу зі знімком; перевірка: pytest.
 # Використання ШІ: Codex забезпечив достатній каталог у тестах і додав preflight-регресії; перевірка pytest.
 """
@@ -500,7 +501,7 @@ def test_unpublished_course_during_generation_is_not_saved(generation, elective_
     main, alt1, alt2 = elective_courses
     response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
 
-    def unpublish(*args):
+    def unpublish(*args, **kwargs):
         with session_factory()() as db:
             course = db.get(Course, main)
             course.publication_status = db_enums.PublicationStatus.ARCHIVED
@@ -526,7 +527,7 @@ def test_changed_course_credits_during_generation_is_not_saved(generation, elect
     response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
     original = None
 
-    def change_credits(*args):
+    def change_credits(*args, **kwargs):
         nonlocal original
         with session_factory()() as db:
             course = db.get(Course, main)
