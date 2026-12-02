@@ -4,6 +4,25 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.12.0] - 2026-12-02
+
+### Bug Fixes
+
+- Explain AI candidate selection failures
+  ([#332](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/332),
+  [`a811c35`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/a811c357b7dab7baecbb74db7750a73f5d171f78))
+
+- Update vulnerable frontend dependencies
+  ([#332](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/332),
+  [`a811c35`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/a811c357b7dab7baecbb74db7750a73f5d171f78))
+
+### Features
+
+- Select bounded course candidates for AI plans
+  ([#332](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/332),
+  [`a811c35`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/a811c357b7dab7baecbb74db7750a73f5d171f78))
+
+
 ## [0.11.0] - 2026-12-01
 
 ### Features
