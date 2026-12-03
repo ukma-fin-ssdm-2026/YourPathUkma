@@ -37,7 +37,9 @@ export function DocumentCard({
       saveBlob(blob, filename ?? doc.original_filename);
     },
   });
-  const status = STATUS[current.parse_status];
+  const status = current.parse_status === "failed" && current.parse_rows?.length
+    ? ({ tone: "warn", label: "Потрібна перевірка" } as const)
+    : STATUS[current.parse_status];
   return (
     <div
       data-testid={`doc-${doc.id}`}
@@ -71,13 +73,6 @@ export function DocumentCard({
         {current.parse_status === "failed" && (
           <div className="mt-1 grid gap-2">
             <p className="text-sm text-bad">{current.parse_error}</p>
-            {current.parse_rows?.map((row, index) =>
-              row.error ? (
-                <p key={index} className="break-words text-sm">
-                  {row.raw_title || row.raw_row} · {row.error}
-                </p>
-              ) : null,
-            )}
             <Button size="sm" disabled={retry.isPending} onClick={() => retry.mutate()}>
               Повторити розпізнавання
             </Button>

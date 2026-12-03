@@ -63,6 +63,21 @@ describe("formatBytes", () => {
 });
 
 describe("стани документа", () => {
+  it("показує збіг тільки для рядка, прив’язаного до дисципліни каталогу", async () => {
+    const row = { component: "normative", raw_row: "", trimester: 1, credits: 4, weekly_hours: null, error: null };
+    db.documents.push(parsedDoc({
+      parse_rows: [
+        { ...row, raw_title: "Дисципліна з САЗ", course_id: 101 },
+        { ...row, raw_title: "Рядок без збігу" },
+      ],
+    }));
+    renderPage();
+    const table = await screen.findByRole("table", { name: "Результати звірки рядків документа" });
+    expect(within(table).getByText("Зіставлено")).toBeInTheDocument();
+    expect(within(table).getByText("Без збігу")).toBeInTheDocument();
+    expect(screen.getByText("Зіставлено 1 із 2")).toBeInTheDocument();
+  });
+
   it("pending → parsed: статус змінюється, з'являються нормативні й підсумок", async () => {
     renderPage();
     await upload("plan_2026.pdf");

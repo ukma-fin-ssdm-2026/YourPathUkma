@@ -8,6 +8,9 @@ import { useConfig } from "../../api/config";
 import { ApiError, formatRetryAfter } from "../../api/errors";
 import type { DeaneryDocument } from "../../api/types";
 import { Card } from "../../ui/Card";
+import { Badge } from "../../ui/Badge";
+import { formatCredits } from "../../lib/credits";
+import { trimesterLabel } from "../../lib/trimester";
 import { ConfirmDialog } from "../plans/ConfirmDialog";
 import { planYearFromParam } from "../../lib/planParams";
 import { DocumentCard } from "./DocumentCard";
@@ -166,13 +169,12 @@ export function DeaneryPage({ pollMs, archive = false }: { pollMs?: number; arch
           </button>
         </div>
       )}
-      <div className="grid items-start gap-5 lg:grid-cols-[1fr_320px]">
+      <div className={`grid items-start gap-5 ${archive ? "lg:grid-cols-[minmax(240px,320px)_minmax(0,1fr)]" : "lg:grid-cols-[1fr_320px]"}`}>
         <div className="grid gap-4">
           <Card>
             <h2 className="font-display text-base">Завантажте документ</h2>
             <p className="mt-1 mb-4 text-ink-2">
-              Додайте файл від деканату з нормативними дисциплінами на цей рік. Так ви не оберете
-              те, на що вас уже записали. PDF або DOCX, до 10 МБ.
+              Додайте документ за вибраний навчальний рік. PDF або DOCX, до 10 МБ.
             </p>
             <Dropzone
               maxBytes={limits?.max_upload_bytes ?? DEFAULT_MAX_BYTES}
@@ -205,21 +207,10 @@ export function DeaneryPage({ pollMs, archive = false }: { pollMs?: number; arch
             />
           ))}
         </div>
-        <NormativePanel courses={courses} year={year} showNext={!archive} />
-        {!!active.data?.parse_rows?.length && (
-          <section className="grid gap-2">
-            <h2 className="font-semibold">Звірка з каталогом САЗ</h2>
-            <ul>
-              {active.data.parse_rows.map((row, index) => (
-                <li key={index}>
-                  {row.raw_title || row.raw_row} · {row.component === "elective" ? "Вибіркова" : "Нормативна"}
-                  {row.trimester ? ` · Триместр ${row.trimester}` : ""}
-                  {row.credits != null ? ` · ${row.credits} ЄКТС` : ""}
-                  {row.error ? ` · ${row.error}` : " · Зіставлено із САЗ"}
-                </li>
-              ))}
-            </ul>
-          </section>
+        {active.data?.parse_rows?.length ? (
+          <Reconciliation rows={active.data.parse_rows} />
+        ) : (
+          <NormativePanel courses={courses} year={year} showNext={!archive} />
         )}
       </div>
 
@@ -233,5 +224,61 @@ export function DeaneryPage({ pollMs, archive = false }: { pollMs?: number; arch
         onCancel={() => setTarget(null)}
       />
     </div>
+  );
+}
+
+
+function Reconciliation({ rows }: { rows: NonNullable<DeaneryDocument["parse_rows"]> }) {
+  const isMatched = (row: (typeof rows)[number]) => row.course_id != null && !row.error;
+  const matched = rows.filter(isMatched).length;
+  return (
+    <section aria-labelledby="reconciliation-heading" className="min-w-0 overflow-hidden rounded-2xl border border-rule bg-surface">
+      <div className="grid gap-2 border-b border-rule p-4">
+        <h2 id="reconciliation-heading" className="font-display text-base">Звірка з каталогом САЗ</h2>
+        <div className="flex flex-wrap gap-2">
+          <Badge tone="ok">Зіставлено {matched} із {rows.length}</Badge>
+          {matched < rows.length && <Badge tone="warn">Потребують перевірки: {rows.length - matched}</Badge>}
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[470px] border-collapse text-left text-sm">
+          <caption className="sr-only">Результати звірки рядків документа</caption>
+          <thead className="bg-paper text-ink-2">
+            <tr>
+              <th scope="col" className="px-4 py-2">Дисципліна</th>
+              <th scope="col" className="px-3 py-2">Триместр</th>
+              <th scope="col" className="px-3 py-2 text-right">ЄКТС</th>
+              <th scope="col" className="px-4 py-2">Результат</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-rule">
+            {rows.map((row, index) => (
+              <tr key={index} className="align-top">
+                <th scope="row" className="break-words px-4 py-3 font-medium">
+                  {row.raw_title || row.raw_row}
+                  {row.raw_title && (
+                    <small className="block font-normal text-ink-2">
+                      {row.component === "elective" ? "Вибіркова" : "Нормативна"}
+                    </small>
+                  )}
+                </th>
+                <td className="px-3 py-3">
+                  {row.trimester === 1 || row.trimester === 2 || row.trimester === 3
+                    ? trimesterLabel(row.trimester)
+                    : "—"}
+                </td>
+                <td className="px-3 py-3 text-right tabular-nums">
+                  {row.credits == null ? "—" : formatCredits(row.credits)}
+                </td>
+                <td className="px-4 py-3">
+                  <Badge tone={isMatched(row) ? "ok" : "warn"}>{isMatched(row) ? "Зіставлено" : "Без збігу"}</Badge>
+                  {row.error && <small className="mt-1 block text-ink-2">{row.error}</small>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
