@@ -41,9 +41,12 @@ function deleteMessage(error: ApiError): string {
 }
 
 export function DeaneryPage({ pollMs }: { pollMs?: number }) {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const limits = useConfig().data?.limits;
   const year = planYearFromParam(params.get("year"), limits);
+  const minYear = limits?.academic_year_min ?? 2024;
+  const maxYear = limits?.academic_year_max ?? 2030;
+  const years = Array.from({ length: maxYear - minYear + 1 }, (_, index) => minYear + index);
 
   const upload = useUploadDocument();
   const remove = useDeleteDocument();
@@ -60,13 +63,16 @@ export function DeaneryPage({ pollMs }: { pollMs?: number }) {
   )[0];
   const activeId = documents.some((doc) => doc.id === selectedId)
     ? selectedId
-    : (latestDocument?.id ?? null);
+    : (uploadedId ?? latestDocument?.id ?? null);
   const active = useDeaneryDocument(activeId, { pollMs });
+  const uploadResult = useDeaneryDocument(uploadedId === activeId ? null : uploadedId, { pollMs });
   const courses = active.data?.parse_status === "parsed" ? active.data.normative_courses : null;
 
   // Повідомлення живе, поки щойно завантажений документ ще розпізнається.
-  const uploaded = documents.find((doc) => doc.id === uploadedId);
-  const recognizing = uploadedId !== null && (!uploaded || uploaded.parse_status === "pending");
+  const latestUpload = uploadedId === activeId ? active : uploadResult;
+  const uploaded = latestUpload.data ?? documents.find((doc) => doc.id === uploadedId);
+  const recognizing =
+    uploadedId !== null && !latestUpload.isError && (!uploaded || uploaded.parse_status === "pending");
 
   function handleFile(file: File) {
     if (documentList.isPending || documentList.isError) return;
@@ -86,6 +92,7 @@ export function DeaneryPage({ pollMs }: { pollMs?: number }) {
     remove.mutate(target.id, {
       onSuccess: () => {
         toast.success("Документ видалено");
+        if (target.id === uploadedId) setUploadedId(null);
         setTarget(null);
       },
       onError: (error) => {
@@ -101,6 +108,28 @@ export function DeaneryPage({ pollMs }: { pollMs?: number }) {
         <h1 className="font-display text-[22px]">
           Документ деканату на {year}/{year + 1}
         </h1>
+        <label className="flex items-center gap-2 text-sm">
+          Навчальний рік документа
+          <select
+            className="rounded-lg border border-rule bg-surface px-2 py-1"
+            value={year}
+            disabled={upload.isPending}
+            onChange={(event) => {
+              setSelectedId(null);
+              setUploadedId(null);
+              setUploadError(null);
+              const next = new URLSearchParams(params);
+              next.set("year", event.target.value);
+              setParams(next);
+            }}
+          >
+            {years.map((option) => (
+              <option key={option} value={option}>
+                {option}/{option + 1}
+              </option>
+            ))}
+          </select>
+        </label>
         <Link
           to={`/path/create?year=${year}`}
           className="rounded-[10px] px-4 py-2.5 font-semibold text-ink ring-1 ring-inset ring-rule transition-[transform,background-color] duration-150 ease-out hover:bg-surface active:scale-[.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
