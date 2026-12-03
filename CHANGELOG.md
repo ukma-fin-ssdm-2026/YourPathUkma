@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.13.2] - 2026-12-03
+
+### Bug Fixes
+
+- Bound AI generation and recover stale jobs
+  ([`8bcd67f`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/8bcd67f1cadab980358bec1d3c2fe28ebdc63ebf))
+
+- Retain background recovery tasks safely
+  ([`4091093`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/4091093d3372b9af9c60e78e4e5767feea6d0ac5))
+
+
 ## [0.13.1] - 2026-12-02
 
 ### Bug Fixes
