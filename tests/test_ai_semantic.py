@@ -252,3 +252,17 @@ def test_approved_course_is_indexed_after_commit(monkeypatch, admin_client, enti
             db.execute(delete(ModerationItem).where(ModerationItem.id == iid))
             db.execute(delete(SyncJob).where(SyncJob.id == jid))
             db.commit()
+
+
+# Використання ШІ: Codex перевірив структурований журнал fallback; перевірка: pytest.
+def test_semantic_fallback_logs_generation_id_without_private_data(monkeypatch, caplog):
+    import json
+    import logging
+
+    monkeypatch.setenv("EMBEDDINGS_ENABLED", "0")
+    with caplog.at_level(logging.INFO, logger="yourpath.ai.semantic"):
+        assert semantic.semantic_scores([1], [101], generation_id=77) == {}
+    event = json.loads(caplog.records[-1].message)
+    assert event["generation_id"] == 77
+    assert event["stage"] == "semantic_ranking"
+    assert event["reason"] == "not_configured"

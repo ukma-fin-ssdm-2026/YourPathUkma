@@ -1,3 +1,4 @@
+# Використання ШІ: Codex пов’язав логування рейтингу з задачею; перевірка: pytest.
 # Використання ШІ: Codex перевірив триместр дисципліни; перевірка: pytest.
 # Використання ШІ: Codex захистив виконання токеном і дедлайном; перевірка: pytest.
 # Використання ШІ: Codex підключив незмінний знімок до worker; перевірка: pytest.
@@ -22,6 +23,7 @@ AGENTS.md §5 та існуючими моделями БД. Перевірен�
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import time
 from datetime import datetime, timezone
@@ -315,6 +317,7 @@ def run(generation_id: int) -> None:
     """
     SessionLocal = session_factory()
     attempts = 0
+    started_at = time.monotonic()
     worker_token = claim_generation(generation_id)
     if worker_token is None:
         return
@@ -348,15 +351,22 @@ def run(generation_id: int) -> None:
         with SessionLocal() as db:
             ctx = build_context(db, generation.student_id, generation.academic_year, preferences_snapshot=snapshot)
 
-        ctx.semantic_scores = semantic_scores(ctx.direction_ids, [c.id for c in ctx.available_courses])
+        ctx.semantic_scores = semantic_scores(
+            ctx.direction_ids, [c.id for c in ctx.available_courses], generation_id=generation_id
+        )
         before_count = len(ctx.available_courses)
         ctx = prepare_context(ctx, build_prompt_parts)
         system_prompt, user_prompt_full, sha256 = _split_prompt(ctx)
         logger.info(
-            "AI candidates before=%d after=%d prompt_bytes=%d",
-            before_count,
-            len(ctx.available_courses),
-            len((system_prompt + "\n\n" + user_prompt_full).encode("utf-8")),
+            json.dumps(
+                {
+                    "generation_id": generation_id,
+                    "stage": "selection",
+                    "outcome": "succeeded",
+                    "candidates_before": before_count,
+                    "candidates_after": len(ctx.available_courses),
+                }
+            )
         )
 
         logger.info(
@@ -378,7 +388,9 @@ def run(generation_id: int) -> None:
             db.commit()
 
         # Виклик LLM з retry (REL-001)
-        raw_response, attempts = llm_client.generate(system_prompt, user_prompt_full, deadline=deadline)
+        raw_response, attempts = llm_client.generate(
+            system_prompt, user_prompt_full, deadline=deadline, generation_id=generation_id
+        )
 
         # Парсинг відповіді
         llm_response = response_parser.parse(raw_response)
@@ -394,6 +406,17 @@ def run(generation_id: int) -> None:
             ):
                 return
             _validate_and_save(db, gen, llm_response, ctx, attempts)
+            logger.info(
+                json.dumps(
+                    {
+                        "generation_id": generation_id,
+                        "stage": "finished",
+                        "outcome": "succeeded",
+                        "attempt": attempts,
+                        "duration_ms": round((time.monotonic() - started_at) * 1000),
+                    }
+                )
+            )
 
     except SelectionError as exc:
         _mark_failed(SessionLocal, generation_id, exc.code, str(exc), attempts, worker_token)
@@ -448,5 +471,21 @@ def _mark_failed(
                 gen.attempts = attempts
                 gen.finished_at = _utcnow()
                 db.commit()
+                logger.info(
+                    json.dumps(
+                        {
+                            "generation_id": generation_id,
+                            "stage": "finished",
+                            "outcome": "failed",
+                            "attempt": attempts,
+                            "error_code": error_code,
+                            "duration_ms": (
+                                max(0, round((time.time() - gen.claimed_at.timestamp()) * 1000))
+                                if gen.claimed_at
+                                else None
+                            ),
+                        }
+                    )
+                )
     except Exception:
         logger.error("Failed to mark generation %d as failed", generation_id)

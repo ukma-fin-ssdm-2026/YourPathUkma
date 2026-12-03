@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав безпечні журнали спроб; перевірка: pytest.
 # Використання ШІ: Codex обмежив спроби та прибрав тіла відповідей; перевірка: pytest.
 """
 HTTP-клієнт до Gemini API у OpenAI-сумісному режимі (REL-001, PERF-001).
@@ -7,7 +8,6 @@ HTTP-клієнт до Gemini API у OpenAI-сумісному режимі (REL
     LLM_API_BASE_URL    — base URL (default: https://generativelanguage.googleapis.com/v1beta/openai)
     LLM_MODEL           — модель (default: gemini-2.0-flash)
     LLM_TIMEOUT_SECONDS — таймаут запиту (default: 300, PERF-001: ≤5 хв)
-    LLM_MAX_RETRIES     — кількість повторних спроб при помилці (default: 2, REL-001: ≥2)
 
 Використання ШІ: файл створено за допомогою Antigravity (Claude Sonnet 4.6, Google DeepMind)
 за requirements.md (REL-001: retry ≥2, PERF-001: ≤5 хв), AGENTS.md §5.
@@ -16,6 +16,7 @@ HTTP-клієнт до Gemini API у OpenAI-сумісному режимі (REL
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import queue
@@ -29,7 +30,6 @@ logger = logging.getLogger("yourpath.ai.llm_client")
 _DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 _DEFAULT_MODEL = "gemini-2.0-flash"
 _DEFAULT_TIMEOUT = 300
-_DEFAULT_MAX_RETRIES = 2
 
 
 class LLMError(Exception):
@@ -47,7 +47,6 @@ def _get_config() -> dict:
         "base_url": os.environ.get("LLM_API_BASE_URL", _DEFAULT_BASE_URL).rstrip("/"),
         "model": os.environ.get("LLM_MODEL", _DEFAULT_MODEL),
         "timeout": int(os.environ.get("LLM_TIMEOUT_SECONDS", _DEFAULT_TIMEOUT)),
-        "max_retries": int(os.environ.get("LLM_MAX_RETRIES", _DEFAULT_MAX_RETRIES)),
     }
 
 
@@ -72,10 +71,12 @@ def _post_with_deadline(url: str, headers: dict, payload: dict, timeout: float):
     return value
 
 
-def generate(system_prompt: str, user_prompt: str, *, deadline: float | None = None) -> tuple[str, int]:
+def generate(
+    system_prompt: str, user_prompt: str, *, deadline: float | None = None, generation_id: int | None = None
+) -> tuple[str, int]:
     """
     Відправляє промпт до Gemini (OpenAI-режим) і повертає (response_text, attempts_used).
-    При помилці мережі або HTTP 5xx — повторює до max_retries разів.
+    При тимчасових помилках — максимум дві повторні спроби.
     При вичерпанні — кидає LLMError.
 
     REL-001: мінімум 2 повторних спроби.
@@ -117,7 +118,11 @@ def generate(system_prompt: str, user_prompt: str, *, deadline: float | None = N
         attempts = attempt
         retry_after = 0.0
         try:
-            logger.info("LLM request attempt %d/%d model=%s", attempt, max_retries + 1, model)
+            logger.info(
+                json.dumps(
+                    {"generation_id": generation_id, "stage": "llm_request", "attempt": attempt, "outcome": "started"}
+                )
+            )
             resp = _post_with_deadline(url, headers, payload, min(timeout, remaining))
 
             if time.time() >= deadline:
@@ -125,7 +130,16 @@ def generate(system_prompt: str, user_prompt: str, *, deadline: float | None = N
             if resp.status_code == 200:
                 data = resp.json()
                 content = data["choices"][0]["message"]["content"]
-                logger.info("LLM success attempt=%d chars=%d", attempt, len(content))
+                logger.info(
+                    json.dumps(
+                        {
+                            "generation_id": generation_id,
+                            "stage": "llm_request",
+                            "attempt": attempt,
+                            "outcome": "succeeded",
+                        }
+                    )
+                )
                 return content, attempts
 
             # Retryable server errors

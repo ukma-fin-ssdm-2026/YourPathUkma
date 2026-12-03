@@ -854,3 +854,42 @@ def test_unwanted_practical_instructor_excludes_alternative(generation, elective
         task = db.get(PlanGeneration, generation)
         assert task.status == db_enums.GenerationStatus.FAILED
         assert task.plan_id is None
+
+
+# Використання ШІ: Codex перевірив застосування кешу під час генерації; перевірка: pytest.
+def test_worker_applies_complete_cached_semantic_scores(generation, elective_courses, monkeypatch, caplog):
+    import logging
+
+    from src.ai import semantic
+
+    monkeypatch.setenv("EMBEDDINGS_ENABLED", "1")
+    monkeypatch.setenv("EMBEDDING_API_KEY", "test-key")
+    monkeypatch.setenv("EMBEDDING_MODEL", "gemini-embedding-001")
+    monkeypatch.setenv("EMBEDDING_DIMENSIONS", "768")
+    with session_factory()() as db:
+        course_ids = list(
+            db.scalars(
+                select(Course.id).where(
+                    Course.kind == db_enums.CourseKind.ELECTIVE,
+                    Course.publication_status == db_enums.PublicationStatus.PUBLISHED,
+                )
+            )
+        )
+    with patch("src.ai.semantic.embed_text", return_value=[1.0] + [0.0] * 767):
+        assert semantic.refresh_embeddings(course_ids, [3], limit=100)["status"] == "ready"
+    main, alt1, alt2 = elective_courses
+    response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
+    original = adapter.prepare_context
+    observed = {}
+
+    def inspect_scores(ctx, render):
+        observed.update(ctx.semantic_scores)
+        return original(ctx, render)
+
+    with caplog.at_level(logging.INFO, logger="yourpath.ai.semantic"), patch(
+        "src.ai.adapter.prepare_context", side_effect=inspect_scores
+    ), patch("src.ai.llm_client.generate", return_value=(response, 1)):
+        adapter.run(generation)
+    assert main in observed and observed[main] == pytest.approx(1.0)
+    events = [json.loads(record.message) for record in caplog.records if record.message.startswith("{")]
+    assert any(event.get("generation_id") == generation and event.get("outcome") == "applied" for event in events)

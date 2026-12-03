@@ -1,3 +1,4 @@
+# Використання ШІ: Codex оновив налаштування тестів AI; перевірка: pytest.
 """Тести AI-генерації плану: POST/GET /plan-generations і моделі PlanGeneration (contract.md §3.7).
 
 Використання ШІ: файл створено за допомогою Claude за ai.py і contract.md §3.7.
@@ -51,6 +52,11 @@ def add_generation(student_id, status=Status.SUCCEEDED, created_at=None, **field
         db.add(generation)
         db.commit()
         return generation.id
+
+
+@pytest.fixture(autouse=True)
+def enable_ai_for_api_tests(monkeypatch):
+    monkeypatch.setattr(ai, "generation_available", lambda: True)
 
 
 @pytest.fixture(autouse=True)
@@ -443,3 +449,30 @@ def test_context_does_not_include_another_students_history(student_id, other_use
         with session_factory()() as db:
             db.delete(db.get(AcademicRecord, record_id))
             db.commit()
+
+
+# Використання ШІ: Codex перевірив публічний безпечний код помилки; перевірка: pytest.
+def test_failed_generation_returns_safe_error_code(client, student_id):
+    generation_id = add_generation(
+        student_id,
+        status=Status.FAILED,
+        error_code="AI_TIMEOUT",
+        error_message="Час генерації вичерпано",
+        finished_at=utcnow(),
+    )
+    response = client.get(f"{URL}/{generation_id}")
+    assert response.json()["error_code"] == "AI_TIMEOUT"
+
+
+# Використання ШІ: Codex перевірив приховування старих відповідей провайдера; перевірка: pytest.
+def test_failed_generation_hides_legacy_provider_response(client, student_id):
+    generation_id = add_generation(
+        student_id,
+        status=Status.FAILED,
+        error_code="AI_UNAVAILABLE",
+        error_message="provider secret response",
+        finished_at=utcnow(),
+    )
+    response = client.get(f"{URL}/{generation_id}")
+    assert "provider secret response" not in response.text
+    assert response.json()["error_code"] == "AI_UNAVAILABLE"
