@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.13.3] - 2026-12-03
+
+### Bug Fixes
+
+- Complete AI planner recovery and acceptance
+  ([#337](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/337),
+  [`5ef4118`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/5ef4118cdf3ce96af224895747d035d7583d4c2c))
+
+- Validate AI plans and alternatives consistently
+  ([#336](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/336),
+  [`fba4d9c`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/fba4d9c6528da10021fa84354e2465ab09c7e1f5))
+
+
 ## [0.13.2] - 2026-12-03
 
 ### Bug Fixes
