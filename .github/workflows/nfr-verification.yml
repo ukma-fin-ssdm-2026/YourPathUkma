@@ -1,0 +1,61 @@
+# Використання ШІ: Codex зібрав сценарії NFR для ручного запуску. Команди та межі наведено в docs/validation/nfr-verification.md.
+name: NFR verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend NFR regressions
+    runs-on: [self-hosted, linux]
+    timeout-minutes: 15
+    env:
+      REQUIRE_POSTGRES: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: "pip install --require-hashes --only-binary :all: -r requirements-ci.lock"
+      - name: Start isolated PostgreSQL
+        shell: bash
+        run: bash scripts/start_nfr_postgres.sh
+      - name: SEC-001 access and audit
+        run: pytest -q -s -rs tests/nfr_acceptance/access_checks.py tests/test_nfr_sec001.py tests/test_plan_access_audit.py tests/test_db_schema.py::test_audit_log_is_append_only_on_postgres
+      - name: PERF-001 deadline and REL-001 retries and recovery
+        run: pytest -q -rs tests/test_ai_llm_client.py tests/test_ai_worker.py
+      - name: PERF-002 catalog synchronization regressions
+        run: pytest -q -rs tests/test_saz_sync.py
+      - name: Remove test database
+        if: always()
+        run: |
+          container="nfr-postgres-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          if docker container inspect "$container" >/dev/null 2>&1; then
+            docker rm --force --volumes "$container"
+          fi
+      - name: Record scope
+        if: always()
+        run: |
+          echo "Revision: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Automated regressions. Live Gemini/SAZ timings and first-plan usability require the acceptance scenarios in docs/validation/nfr-verification.md." >> "$GITHUB_STEP_SUMMARY"
+
+  frontend:
+    name: USE-001 interface regressions
+    runs-on: [self-hosted, linux]
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm test -- src/features/profile/onboarding.test.tsx src/features/preferences/form.test.tsx src/features/builder/usePlanGeneration.test.tsx
