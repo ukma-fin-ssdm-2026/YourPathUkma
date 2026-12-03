@@ -1,3 +1,4 @@
+# Використання ШІ: Codex прибрав небезпечні подробиці помилок; перевірка: pytest.
 """
 FastAPI Background Task для AI-генерації плану.
 
@@ -29,5 +30,5 @@ def run_generation_task(generation_id: int) -> None:
     except Exception:
         # adapter.run() сам логує та позначає generation failed,
         # але на випадок непередбаченого виключення — логуємо тут теж
-        logger.exception("Unhandled exception in BackgroundTask for generation_id=%d", generation_id)
+        logger.error("Unhandled exception in BackgroundTask for generation_id=%d", generation_id)
     logger.info("BackgroundTask finished: generation_id=%d", generation_id)

@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав абсолютний дедлайн генерації; перевірка: pytest.
 # Використання ШІ: Codex додав перевірку посилань побажань; перевірка: pytest.
 """
 Ресурс «AI-генерація» (AI generation): створення плану за побажаннями (contract.md §3.7).
@@ -147,7 +148,10 @@ def start_generation(
         }
 
     # Створення задачі генерації
+    created_at = utcnow()
     generation = PlanGeneration(
+        created_at=created_at,
+        deadline_at=created_at + timedelta(seconds=300),
         student_id=profile.user_id,
         academic_year=payload.academic_year,
         status=db_enums.GenerationStatus.PENDING,

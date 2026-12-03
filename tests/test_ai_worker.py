@@ -1,3 +1,4 @@
+# Використання ШІ: Codex виправив фікстури змін каталогу; перевірка: pytest.
 # Використання ШІ: Codex оновив тестову задачу зі знімком; перевірка: pytest.
 # Використання ШІ: Codex забезпечив достатній каталог у тестах і додав preflight-регресії; перевірка pytest.
 """
@@ -500,7 +501,7 @@ def test_unpublished_course_during_generation_is_not_saved(generation, elective_
     main, alt1, alt2 = elective_courses
     response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
 
-    def unpublish(*args):
+    def unpublish(*args, **kwargs):
         with session_factory()() as db:
             course = db.get(Course, main)
             course.publication_status = db_enums.PublicationStatus.ARCHIVED
@@ -526,7 +527,7 @@ def test_changed_course_credits_during_generation_is_not_saved(generation, elect
     response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
     original = None
 
-    def change_credits(*args):
+    def change_credits(*args, **kwargs):
         nonlocal original
         with session_factory()() as db:
             course = db.get(Course, main)
@@ -547,6 +548,143 @@ def test_changed_course_credits_during_generation_is_not_saved(generation, elect
             with session_factory()() as db:
                 db.get(Course, main).credits = original
                 db.commit()
+
+
+# Використання ШІ: Codex додав перевірку одноразового захоплення worker; перевірка: pytest.
+def test_only_one_worker_can_claim_generation(generation):
+    from src.ai.jobs import claim_generation
+
+    first = claim_generation(generation)
+    second = claim_generation(generation)
+    assert first is not None
+    assert second is None
+
+
+# Використання ШІ: Codex додав перевірку повторного запуску worker; перевірка: pytest.
+def test_second_worker_does_not_call_llm(generation, elective_courses):
+    main, alt1, alt2 = elective_courses
+    response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
+    with patch("src.ai.llm_client.generate", return_value=(response, 1)) as call:
+        adapter.run(generation)
+        adapter.run(generation)
+    assert call.call_count == 1
+
+
+# Використання ШІ: Codex додав тест захопленої незавершеної задачі; перевірка: pytest.
+def test_worker_skips_already_claimed_pending_task(generation):
+    from src.ai.jobs import claim_generation
+
+    assert claim_generation(generation) is not None
+    with patch("src.ai.llm_client.generate") as call:
+        adapter.run(generation)
+    call.assert_not_called()
+    with session_factory()() as db:
+        assert db.get(PlanGeneration, generation).status == db_enums.GenerationStatus.PENDING
+
+
+# Використання ШІ: Codex додав тести прострочених задач і запізнілого worker; перевірка: pytest.
+def test_recovery_fails_expired_claimed_task(generation):
+    from datetime import timedelta
+
+    from src.ai.jobs import claim_generation, recover_expired
+    from src.db.base import utcnow
+
+    assert claim_generation(generation) is not None
+    with session_factory()() as db:
+        db.get(PlanGeneration, generation).deadline_at = utcnow() - timedelta(seconds=1)
+        db.commit()
+    recover_expired()
+    with session_factory()() as db:
+        task = db.get(PlanGeneration, generation)
+        assert task.status == db_enums.GenerationStatus.FAILED
+        assert task.error_code == "AI_TIMEOUT"
+
+
+def test_late_llm_response_does_not_save_plan(generation, elective_courses):
+    from datetime import timedelta
+
+    from src.db.base import utcnow
+
+    main, alt1, alt2 = elective_courses
+    response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
+
+    def expire(*args, **kwargs):
+        with session_factory()() as db:
+            db.get(PlanGeneration, generation).deadline_at = utcnow() - timedelta(seconds=1)
+            db.commit()
+        return response, 1
+
+    with patch("src.ai.llm_client.generate", side_effect=expire):
+        adapter.run(generation)
+    with session_factory()() as db:
+        task = db.get(PlanGeneration, generation)
+        assert task.plan_id is None
+        assert task.status != db_enums.GenerationStatus.SUCCEEDED
+
+
+# Використання ШІ: Codex додав перевірку відбору задач після перезапуску; перевірка: pytest.
+def test_restart_lists_only_unclaimed_live_tasks(generation):
+    from src.ai.jobs import claim_generation, unclaimed_generation_ids
+
+    assert generation in unclaimed_generation_ids()
+    assert claim_generation(generation)
+    assert generation not in unclaimed_generation_ids()
+
+
+# Використання ШІ: Codex додав конкурентну перевірку захоплення PostgreSQL; перевірка: pytest.
+def test_concurrent_claims_have_exactly_one_winner(generation):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from src.ai.jobs import claim_generation
+
+    with session_factory()() as db:
+        if db.bind.dialect.name != "postgresql":
+            pytest.skip("PostgreSQL is required")
+    barrier = Barrier(2)
+
+    def claim(_):
+        barrier.wait(timeout=10)
+        return claim_generation(generation)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(claim, range(2)))
+    assert sum(token is not None for token in results) == 1
+
+
+def test_cancelled_generation_rejects_late_response(generation, elective_courses):
+    main, alt1, alt2 = elective_courses
+    response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
+
+    def finish_elsewhere(*args, **kwargs):
+        with session_factory()() as db:
+            task = db.get(PlanGeneration, generation)
+            task.status = db_enums.GenerationStatus.FAILED
+            task.error_code = "AI_TIMEOUT"
+            db.commit()
+        return response, 1
+
+    with patch("src.ai.llm_client.generate", side_effect=finish_elsewhere):
+        adapter.run(generation)
+    with session_factory()() as db:
+        task = db.get(PlanGeneration, generation)
+        assert task.status == db_enums.GenerationStatus.FAILED
+        assert task.error_code == "AI_TIMEOUT"
+        assert task.plan_id is None
+
+
+# Використання ШІ: Codex перевірив відмову старої задачі без знімка; перевірка: pytest.
+def test_worker_fails_legacy_task_without_snapshot(generation):
+    with session_factory()() as db:
+        db.get(PlanGeneration, generation).preferences_snapshot = None
+        db.commit()
+    with patch("src.ai.llm_client.generate") as call:
+        adapter.run(generation)
+    call.assert_not_called()
+    with session_factory()() as db:
+        task = db.get(PlanGeneration, generation)
+        assert task.status == db_enums.GenerationStatus.FAILED
+        assert task.error_code == "SNAPSHOT_MISSING"
 
 
 # Використання ШІ: Codex додав регресію скороченого опису каталогу; перевірка: pytest.

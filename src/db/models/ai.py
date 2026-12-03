@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав дедлайн і токен захоплення; перевірка: pytest.
 # Використання ШІ: Codex додав знімок побажань; перевірка: pytest.
 """
 AI-генерація плану: plan_generations, plan_generation_notices (contract.md §3.7).
@@ -8,7 +9,7 @@ AI-генерація плану: plan_generations, plan_generation_notices (con
 Використання ШІ: файл створено за допомогою Claude за contract.md §3.7 і data-model.md.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Optional
 
 from sqlalchemy import JSON, CheckConstraint, ForeignKey, Identity, Index, SmallInteger, String, Text, text
@@ -66,6 +67,9 @@ class PlanGeneration(Base):
     error_code: Mapped[Optional[str]] = mapped_column(String(64))
     error_message: Mapped[Optional[str]] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    deadline_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=lambda: utcnow() + timedelta(seconds=300))
+    claimed_at: Mapped[Optional[datetime]] = mapped_column(UTCDateTime())
+    worker_token: Mapped[Optional[str]] = mapped_column(String(36))
     finished_at: Mapped[Optional[datetime]] = mapped_column(UTCDateTime())
 
     notices: Mapped[List[PlanGenerationNotice]] = relationship(
