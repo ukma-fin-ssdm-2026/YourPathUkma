@@ -1,4 +1,4 @@
-"""Використання ШІ: Codex додав регресії #291; перевірка: pytest."""
+"""Використання ШІ: Codex додав регресії #291 і семестрових кредитів; перевірка: pytest."""
 
 from types import SimpleNamespace
 
@@ -26,6 +26,31 @@ def test_semesters_keep_separate_hours():
     soup = BeautifulSoup("<table><td>3 кред. 2 год./тижд.</td><td>4 кред. 4 год./тижд.</td></table>", "html.parser")
     a, b = soup.find_all("td")
     assert [s.weekly_hours for s in _semesters(soup, {"Осінь": a, "Весна": b})] == [2, 4]
+
+
+def test_workload_uses_credits_for_the_selected_semester(workload_db):
+    db = workload_db
+    c = course(db, "multi", credits=3, hours=2)
+    c.semesters = [
+        {"number": 5, "season": "Осінь", "credits": 3, "weekly_hours": 2},
+        {"number": 6, "season": "Весна", "credits": 4, "weekly_hours": 5},
+    ]
+    document(db)
+    selected = SimpleNamespace(course_id=c.id, title=c.title, trimester=2, credits=4)
+    result = evaluate_plan_workload(db, 42, 2029, [selected])
+    assert result.credits_by_trimester["2"] == 4
+    assert result.workload_by_trimester["2"]["known_weekly_hours"] == 5
+
+
+def test_missing_semester_credits_leave_evaluation_incomplete(workload_db):
+    db = workload_db
+    c = course(db, "missing-credits")
+    c.semesters = [{"number": 5, "season": "Осінь", "credits": None, "weekly_hours": 4}]
+    document(db)
+    result = evaluate_plan_workload(db, 42, 2029, [item(c)])
+    assert not result.complete
+    assert result.credits_by_trimester["1"] == 0
+    assert any(w.code == "WORKLOAD_DATA_INCOMPLETE" for w in result.warnings)
 
 
 @pytest.fixture
