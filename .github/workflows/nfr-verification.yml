@@ -12,18 +12,7 @@ jobs:
     name: Backend NFR regressions
     runs-on: [self-hosted, linux]
     timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: yourpath_test
-        ports:
-          - 5432/tcp
-        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:${{ job.services.postgres.ports[5432] }}/yourpath_test
       REQUIRE_POSTGRES: "1"
     steps:
       - uses: actions/checkout@v7
@@ -32,12 +21,37 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: "pip install --require-hashes --only-binary :all: -r requirements-ci.lock"
+      - name: Start isolated PostgreSQL
+        shell: bash
+        run: |
+          POSTGRES_PASSWORD="$(python -c 'import secrets; print(secrets.token_hex(24))')"
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          export POSTGRES_PASSWORD
+          container="nfr-postgres-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker run --detach --name "$container" --publish 127.0.0.1::5432 \
+            --env POSTGRES_PASSWORD --env POSTGRES_DB=yourpath_test postgres:16
+          endpoint="$(docker port "$container" 5432/tcp)"
+          for attempt in {1..30}; do
+            if docker exec "$container" pg_isready -h 127.0.0.1 -U postgres -d yourpath_test; then
+              echo "TEST_DATABASE_URL=postgresql://postgres:$POSTGRES_PASSWORD@$endpoint/yourpath_test" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
       - name: SEC-001 access and audit
         run: pytest -q -s -rs tests/nfr_acceptance/access_checks.py tests/test_nfr_sec001.py tests/test_plan_access_audit.py tests/test_db_schema.py::test_audit_log_is_append_only_on_postgres
       - name: PERF-001 deadline and REL-001 retries and recovery
         run: pytest -q -rs tests/test_ai_llm_client.py tests/test_ai_worker.py
       - name: PERF-002 catalog synchronization regressions
         run: pytest -q -rs tests/test_saz_sync.py
+      - name: Remove test database
+        if: always()
+        run: |
+          container="nfr-postgres-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          if docker container inspect "$container" >/dev/null 2>&1; then
+            docker rm --force --volumes "$container"
+          fi
       - name: Record scope
         if: always()
         run: |
