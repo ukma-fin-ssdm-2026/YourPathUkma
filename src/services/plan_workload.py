@@ -8,7 +8,7 @@ ECTS never becomes contact hours. Legacy unknown values stay unknown.
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from ..db import enums
 from ..db.models.catalog import Course
@@ -50,23 +50,20 @@ class WorkloadEvaluation:
     complete: bool
 
 
-def latest_document(db, student_id, academic_year, *, lock=False):
-    query = (
+def latest_parsed_document(db, student_id, academic_year):
+    return db.scalar(
         select(DeaneryPlanDocument)
         .where(
             DeaneryPlanDocument.student_id == student_id,
             DeaneryPlanDocument.academic_year == academic_year,
+            or_(
+                DeaneryPlanDocument.parse_status == enums.DocumentParseStatus.PARSED,
+                DeaneryPlanDocument.normative_courses.any(),
+            ),
         )
         .order_by(DeaneryPlanDocument.uploaded_at.desc(), DeaneryPlanDocument.id.desc())
         .limit(1)
     )
-
-    return db.scalar(query.with_for_update() if lock else query)
-
-
-def latest_parsed_document(db, student_id, academic_year):
-    doc = latest_document(db, student_id, academic_year)
-    return doc if doc and doc.parse_status == enums.DocumentParseStatus.PARSED else None
 
 
 def evaluate_plan_workload(db, student_id, academic_year, items, load_levels=None):
@@ -125,6 +122,8 @@ def evaluate_plan_workload(db, student_id, academic_year, items, load_levels=Non
     for entry in normative:
         add(entry.course_id, entry.raw_title, entry.trimester.number, entry.credits, "deanery", entry.weekly_hours)
     for record in history:
+        if record.source == enums.RecordSource.DEANERY_DOCUMENT and not record.verified:
+            continue
         if record.document_id is not None and (doc is None or record.document_id != doc.id):
             continue
         add(record.course_id, record.title, record.trimester.number, record.credits, "history")

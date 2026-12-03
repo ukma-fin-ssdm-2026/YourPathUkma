@@ -187,7 +187,7 @@ describe("PreferencesPage", () => {
     const router = createMemoryRouter(
       [
         { path: "/path/create/preferences", element: <PreferencesPage /> },
-        { path: "/path/create/document", element: <p>документ</p> },
+        { path: "/path/documents", element: <p>документ</p> },
       ],
       { initialEntries: [entry] },
     );

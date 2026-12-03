@@ -31,6 +31,8 @@ class ParsedRow:
     weekly_hours: float | None
     raw_row: str
     error: str | None = None
+    component: str = "normative"
+    saz_code: str | None = None
 
 
 def _pdf(content):
@@ -70,8 +72,8 @@ def _docx(content):
 
 
 def _table_rows(tables):
-    periods, title_column, required = {}, None, False
-    totals = {}
+    periods, title_column, code_column, component = {}, None, None, None
+    totals, section_totals = {}, {}
     for table in tables:
         for row in table:
             cells = [" ".join((cell or "").split()) for cell in row]
@@ -79,20 +81,29 @@ def _table_rows(tables):
             header = {i: PERIODS[label] for i, label in enumerate(labels) if label in PERIODS}
             if set(header.values()) == {1, 2, 3}:
                 title_column = next((i for i, label in enumerate(labels) if label.startswith("назва")), None)
+                code_column = next(
+                    (i for i, label in enumerate(labels) if label in {"код", "код саз", "код дисципліни"}), None
+                )
                 periods = header
                 continue
             if title_column is None or not any(cells):
                 continue
             first = labels[0]
             if "обов" in first and "освітні компоненти" in first:
-                required = True
+                if component != "normative":
+                    section_totals = {}
+                component = "normative"
                 continue
             if "вибірков" in first:
-                required = False
-            if required and first.startswith(("разом", "всього за семестр")):
+                if component != "elective":
+                    section_totals = {}
+                component = "elective"
+                continue
+            if component and first.startswith(("разом", "всього за семестр")):
+                expected = section_totals if first.startswith("разом") else totals
                 for index, period in periods.items():
                     pair = PAIR.fullmatch(cells[index]) if index < len(cells) else None
-                    if pair and abs(float(pair[2].replace(",", ".")) - totals.get(period, 0)) > 1e-6:
+                    if pair and abs(float(pair[2].replace(",", ".")) - expected.get(period, 0)) > 1e-6:
                         yield ParsedRow(
                             "",
                             period,
@@ -102,31 +113,35 @@ def _table_rows(tables):
                             "Сума кредитів рядків не збігається з підсумком триместру",
                         )
                 continue
-            if not required or first.startswith(("всього", "тижневі")):
+            if not component or first.startswith(("всього", "тижневі")):
                 continue
             if not re.fullmatch(r"\d+[.)]?", first) and not any(cells[title_column:]):
                 continue
             raw = " | ".join(cells)
             title = cells[title_column] if title_column < len(cells) else ""
+            code = cells[code_column] if code_column is not None and code_column < len(cells) else None
             values = [
                 (period, cells[index])
                 for index, period in periods.items()
                 if index < len(cells) and cells[index] not in {"", "-", "–", "—"}
             ]
             if not title or not values:
-                yield ParsedRow(title, None, None, None, raw, "Бракує назви або даних за триместр")
+                yield ParsedRow(title, None, None, None, raw, "Бракує назви або даних за триместр", component, code)
                 continue
             for period, value in values:
                 pair = PAIR.fullmatch(value)
                 if not pair:
-                    yield ParsedRow(title, period, None, None, raw, "Очікується формат години/кредити")
+                    yield ParsedRow(title, period, None, None, raw, "Очікується формат години/кредити", component, code)
                     continue
                 hours, credits = (float(part.replace(",", ".")) for part in pair.groups())
                 if not 0 < credits <= 240 or not 0 <= hours <= 168 or len(title) > 300:
-                    yield ParsedRow(title, period, None, None, raw, "Некоректні кредити, години або назва")
+                    yield ParsedRow(
+                        title, period, None, None, raw, "Некоректні кредити, години або назва", component, code
+                    )
                     continue
+                section_totals[period] = section_totals.get(period, 0) + credits
                 totals[period] = totals.get(period, 0) + credits
-                yield ParsedRow(title, period, credits, hours, raw)
+                yield ParsedRow(title, period, credits, hours, raw, component=component, saz_code=code)
 
 
 def extract_document(content: bytes, mime_type: DocumentMimeType) -> tuple[int | None, list[ParsedRow]]:

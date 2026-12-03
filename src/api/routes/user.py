@@ -188,7 +188,9 @@ def _group_by_year(records: List[AcademicRecord]) -> AcademicHistoryResponse:
             AcademicYearGroup(
                 academic_year=year,
                 course_year=items[0].course_year,
-                total_credits=round(sum(r.credits for r in items), 1),
+                total_credits=round(
+                    sum(r.credits for r in items if r.source != db_enums.RecordSource.DEANERY_DOCUMENT or r.verified), 1
+                ),
                 records=[_record_response(r) for r in items],
             )
         )
@@ -296,11 +298,18 @@ def add_academic_history(
     already_taken_courses: set = set()
     known_categories = {}
     known_years = {}
+    provisional = {}
     if ids:
         courses = {c.id: c for c in db.scalars(select(Course).where(Course.id.in_(ids)))}
         records = db.scalars(
             select(AcademicRecord).where(AcademicRecord.student_id == student_id, AcademicRecord.course_id.in_(ids))
         ).all()
+        provisional = {
+            (r.course_id, r.trimester): r
+            for r in records
+            if r.source == db_enums.RecordSource.DEANERY_DOCUMENT and not r.verified
+        }
+        records = [r for r in records if (r.course_id, r.trimester) not in provisional]
         already_taken = {(r.course_id, r.academic_year, r.trimester.number) for r in records}
         already_taken_courses = {r.course_id for r in records}
         known_categories = {r.course_id: r.category for r in records}
@@ -316,7 +325,7 @@ def add_academic_history(
                 ErrorDetail(
                     field=f"{prefix}.course_year",
                     message=(
-                        f"COURSE_YEAR_TOO_HIGH: запис за {rec.course_year} курс, " f"а студент на {profile.course_year}"
+                        f"COURSE_YEAR_TOO_HIGH: запис за {rec.course_year} курс, а студент на {profile.course_year}"
                     ),
                 )
             )
@@ -441,8 +450,13 @@ def add_academic_history(
     if details:
         raise ApiError(422, "VALIDATION_ERROR", "Невалідні вхідні дані", details)
 
-    db.add_all(rows)
     try:
+        for row in rows:
+            previous = provisional.get((row.course_id, row.trimester))
+            if previous is not None:
+                db.delete(previous)
+        db.flush()
+        db.add_all(rows)
         db.commit()
     except IntegrityError:
         db.rollback()

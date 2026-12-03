@@ -221,6 +221,8 @@ def build_context(
     by_course = {course.id: course for course in all_elective_courses}
     records_by_course = {}
     for rec in history_records:
+        if rec.source == db_enums.RecordSource.DEANERY_DOCUMENT and not rec.verified:
+            continue
         if rec.course_id is not None:
             records_by_course.setdefault(rec.course_id, []).append(rec)
     partial_continuations = set()
@@ -234,6 +236,8 @@ def build_context(
             partial_continuations.add(course_id)
 
     for rec in history_records:
+        if rec.source == db_enums.RecordSource.DEANERY_DOCUMENT and not rec.verified:
+            continue
         if rec.course_id is None:
             continue
         if rec.category == db_enums.AcademicCategory.FREE_CHOICE:

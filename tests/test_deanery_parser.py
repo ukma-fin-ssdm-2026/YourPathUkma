@@ -9,7 +9,8 @@ from sqlalchemy import delete
 
 from src.api.main import app
 from src.db.base import normalize_text
-from src.db.enums import CourseKind, DocumentMimeType, Trimester
+from src.db.enums import CourseKind, DocumentMimeType, SyncInitiator, SyncJobStatus, SyncSource, Trimester
+from src.db.models.admin import SyncJob
 from src.db.models.catalog import Course
 from src.db.models.history import AcademicRecord
 from src.db.session import session_factory
@@ -22,10 +23,13 @@ def test_docx_preserves_distinct_periods_and_zero_hours():
         ["1. Обов’язкові освітні компоненти"],
         ["1", "Дисципліна", "0/2", "", "4/3,5"],
         ["Разом:", "", "0/2", "", "4/3,5"],
+        ["2. Вибіркові освітні компоненти"],
+        ["2", "Вибіркова дисципліна", "", "2/3", ""],
     ]
     year, rows = extract_document(make_docx(rows), DocumentMimeType.DOCX)
     assert year == 2024
-    assert [(row.trimester, row.credits, row.weekly_hours) for row in rows] == [(1, 2, 0), (3, 3.5, 4)]
+    assert [(row.trimester, row.credits, row.weekly_hours) for row in rows] == [(1, 2, 0), (3, 3.5, 4), (2, 3, 2)]
+    assert rows[-1].component == "elective"
 
 
 def make_docx(rows, year=2024):
@@ -69,7 +73,8 @@ def test_deanery_upload_and_retry_reads_docx():
     document_path = response.headers["Location"]
     first = client.get(document_path).json()
     assert first["parse_status"] == "failed"
-    assert first["parse_rows"][0]["course_id"] == 101
+    assert first["parse_rows"][0]["course_id"] is None
+    assert first["parse_rows"][0]["error"]
     assert first["parse_rows"][1]["error"]
     assert client.post(f"{document_path}/retry").status_code == 202
     assert client.get(document_path).json()["parse_rows"] == first["parse_rows"]
@@ -89,9 +94,14 @@ def test_real_pdf_template_through_api():
     assert len(groups) == 11
     periods = {1: "Осінь", 2: "Весна", 3: "Літо"}
     with session_factory()() as db:
+        job = SyncJob(source=SyncSource.SAZ_CATALOG, initiator=SyncInitiator.ADMIN, status=SyncJobStatus.SUCCEEDED)
+        db.add(job)
+        db.flush()
+        job_id = job.id
         courses = [
             Course(
                 saz_code=f"deanery-test-{index}",
+                last_sync_job_id=job_id,
                 title=title,
                 title_normalized=normalize_text(title),
                 recommended_year=2,
@@ -135,4 +145,5 @@ def test_real_pdf_template_through_api():
             client.delete(f"/api/v1/deanery-documents/{document_id}")
         with session_factory()() as db:
             db.execute(delete(Course).where(Course.id.in_(course_ids)))
+            db.execute(delete(SyncJob).where(SyncJob.id == job_id))
             db.commit()

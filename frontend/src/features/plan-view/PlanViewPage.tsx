@@ -30,7 +30,7 @@ function NotFound() {
     <Card className="grid justify-items-start gap-3">
       <p>План не знайдено</p>
       <Link to="/path/plan" className={linkGhostClass}>
-        Індивідуальний план
+        Індивідуальні плани
       </Link>
     </Card>
   );

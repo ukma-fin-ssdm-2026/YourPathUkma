@@ -36,7 +36,12 @@ def test_current_academic_year_uses_system_date_by_default():
 
 def test_match_rows_reports_unknown_and_duplicate_offerings(fake_session):
     course = SimpleNamespace(
-        id=1, title_normalized="дисципліна", semesters=None, trimester=Trimester.from_number(1), credits=3
+        id=1,
+        title_normalized="дисципліна",
+        semesters=None,
+        trimester=Trimester.from_number(1),
+        credits=3,
+        directions=[],
     )
     fake_session.scalars.return_value = [course]
     rows = [
@@ -47,4 +52,4 @@ def test_match_rows_reports_unknown_and_duplicate_offerings(fake_session):
     results = deanery._match_rows(fake_session, rows)
     assert results[0]["course_id"] == 1
     assert results[1]["error"] == "Дисципліна повторюється в цьому триместрі"
-    assert results[2]["error"] == "Не знайдено в каталозі для цього триместру"
+    assert results[2]["error"] == "Не знайдено в каталозі САЗ для цього триместру"

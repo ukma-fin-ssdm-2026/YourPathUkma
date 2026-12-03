@@ -90,12 +90,19 @@ def test_validate_draft_submit_share_workload(api, hours, submit_code):
         assert "WEEKLY_LOAD_EXCEEDED" in response.text
 
 
-def test_missing_document_is_not_valid(api):
+def test_missing_document_keeps_validation_available(api):
     client, db = api
     c = course(db, "no-document", hours=1)
+    c.directions = list(db.get(Course, 101).directions)
+    db.flush()
     data = client.post("/api/v1/plans/validate", json=payload(c)).json()
-    assert not data["valid"]
+    assert data["valid"]
     assert not data["summary"]["workload_complete"]
+    draft = client.post("/api/v1/plans", json=payload(c))
+    assert draft.status_code == 201, draft.text
+    submitted = client.post(f"/api/v1/plans/{draft.json()['id']}/submit")
+    assert submitted.status_code == 200, submitted.text
+    assert submitted.json()["deanery_document_id"] is None
 
 
 @pytest.mark.parametrize("hours", [26, None, 24])

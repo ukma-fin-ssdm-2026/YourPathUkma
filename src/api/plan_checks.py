@@ -18,7 +18,7 @@
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Set
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..db import enums as db_enums
@@ -70,7 +70,12 @@ def get_student_credit_summary(
        Чернетки (DRAFT) не резервують кредити одночасно.
     3. Виключення подвійного обліку: якщо план або дисципліна вже є в AcademicRecord, вона не рахується з плану.
     """
-    records = db.scalars(select(AcademicRecord).where(AcademicRecord.student_id == student_id)).all()
+    records = db.scalars(
+        select(AcademicRecord).where(
+            AcademicRecord.student_id == student_id,
+            or_(AcademicRecord.source != db_enums.RecordSource.DEANERY_DOCUMENT, AcademicRecord.verified.is_(True)),
+        )
+    ).all()
 
     history_total = 0.0
     history_free = 0.0

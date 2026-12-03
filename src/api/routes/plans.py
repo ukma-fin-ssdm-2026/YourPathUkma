@@ -53,7 +53,7 @@ from ...db.models.users import StudentProfile, User
 from ...db.session import get_db
 from ...export.pdf_generator import generate_plan_pdf
 from ...services import plan_rules
-from ...services.plan_workload import evaluate_plan_workload, semester_credits
+from ...services.plan_workload import evaluate_plan_workload, latest_parsed_document, semester_credits
 from ...services.semester_offerings import validate_selection
 from ..common import (
     MAX_DATABASE_ID,
@@ -773,7 +773,8 @@ def validate_plan(
     errors.extend(RuleIssue(code=v.code, message=v.message, field=v.field) for v in evaluation.errors)
 
     return PlanValidationResponse(
-        valid=not errors and evaluation.complete,
+        valid=not errors
+        and (evaluation.complete or latest_parsed_document(db, student_id, payload.academic_year) is None),
         errors=errors,
         warnings=[RuleIssue(code=v.code, message=v.message, field=v.field) for v in evaluation.warnings],
         summary=PlanSummary(
@@ -826,22 +827,9 @@ def submit_plan(
     items = _plan_items(plan)
     courses = _check_catalog(db, items)  # дисципліну могли заархівувати чи змінити після створення чернетки
     _ensure_credits_up_to_date(plan, items, courses)
-    from ...services.plan_workload import latest_document
-
     enforce_submit_rules(db, plan, items, courses)
-    document = latest_document(db, student_id, plan.academic_year, lock=True)
-    if (
-        document is None
-        or document.parse_status != db_enums.DocumentParseStatus.PARSED
-        or not document.normative_courses
-        or not document.parse_rows
-    ):
-        raise ApiError(
-            422,
-            "DEANERY_DOCUMENT_REQUIRED",
-            "Для подання потрібен останній успішно звірений документ деканату за цей рік",
-        )
-    plan.deanery_document = document
+    document = latest_parsed_document(db, student_id, plan.academic_year)
+    plan.deanery_document = document if document and document.normative_courses else None
     plan.status = db_enums.PlanStatus.SUBMITTED
     db.commit()
     return _to_response(plan)

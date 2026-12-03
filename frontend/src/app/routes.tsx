@@ -1,5 +1,5 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: npm run typecheck, auth-ui.test.tsx.
-import type { RouteObject } from "react-router";
+import { Navigate, useLocation, type RouteObject } from "react-router";
 import { CallbackPage } from "../auth/CallbackPage";
 import { LoginPage } from "../auth/LoginPage";
 import { RequireAdmin, RequireAuth } from "../auth/RequireAuth";
@@ -59,7 +59,8 @@ export const appRoutes: RouteObject[] = [
                       { path: "plan", element: <PlansPage mode="all" /> },
                       { path: "saved", element: <PlansPage mode="saved" /> },
                       { path: "create", element: <BuilderPage /> },
-                      { path: "create/document", element: <DeaneryPage /> },
+                      { path: "documents", element: <DeaneryPage archive /> },
+                      { path: "create/document", element: <LegacyDeaneryRoute /> },
                       { path: "create/preferences", element: <PreferencesPage /> },
                       { path: "plan/:id", element: <PlanViewPage /> },
                     ],
@@ -95,3 +96,7 @@ export const appRoutes: RouteObject[] = [
     ],
   },
 ];
+
+function LegacyDeaneryRoute() {
+  return <Navigate replace to={{ pathname: "/path/documents", search: useLocation().search }} />;
+}

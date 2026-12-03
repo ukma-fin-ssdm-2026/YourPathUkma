@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session, selectinload
 from ...db import enums as db_enums
 from ...db.base import normalize_text, utcnow
 from ...db.models import IndividualPlan
+from ...db.models.admin import SyncJob
 from ...db.models.catalog import Course
 from ...db.models.deanery import DeaneryPlanDocument, NormativeCourseEntry
 from ...db.models.history import AcademicRecord
@@ -77,6 +78,8 @@ class DocumentRowResponse(BaseModel):
     raw_row: str
     error: str | None
     course_id: int | None = None
+    component: str = "normative"
+    saz_code: str | None = None
 
 
 class DeaneryDocumentResponse(BaseModel):
@@ -121,36 +124,57 @@ def expire_pending_documents() -> None:
         expire_pending(db)
 
 
-def _match_rows(db, rows):
-    titles = {normalize_text(row.raw_title) for row in rows if not row.error}
-    catalog = {}
-    for course in db.scalars(
-        select(Course).where(
-            Course.title_normalized.in_(titles),
-            Course.publication_status == db_enums.PublicationStatus.PUBLISHED,
+def _match_rows(db, rows, *, historical=False):
+    titles = {normalize_text(row.raw_title) for row in rows if not row.error and not row.saz_code}
+    codes = {row.saz_code for row in rows if not row.error and row.saz_code}
+    query = (
+        select(Course)
+        .join(SyncJob, Course.last_sync_job_id == SyncJob.id)
+        .where(
+            SyncJob.source == db_enums.SyncSource.SAZ_CATALOG,
+            or_(Course.title_normalized.in_(titles), Course.saz_code.in_(codes)),
         )
-    ):
-        catalog.setdefault(course.title_normalized, []).append(course)
+    )
+    if not historical:
+        query = query.where(Course.publication_status == db_enums.PublicationStatus.PUBLISHED)
+    catalog = list(db.scalars(query))
     results, seen = [], set()
     for row in rows:
         result = asdict(row)
         if not row.error:
             candidates = [
-                course
-                for course in catalog.get(normalize_text(row.raw_title), [])
-                if semester_credits(course, row.trimester) is not None
-            ]
-            if len(candidates) != 1:
-                result["error"] = (
-                    "Не знайдено в каталозі для цього триместру" if not candidates else "Кілька збігів у каталозі"
+                (course, semester_credits(course, row.trimester))
+                for course in catalog
+                if (
+                    course.saz_code == row.saz_code
+                    if row.saz_code
+                    else course.title_normalized == normalize_text(row.raw_title)
                 )
+            ]
+            offered = [(course, credits) for course, credits in candidates if credits is not None]
+            matched = [course for course, credits in offered if credits == row.credits]
+            if not offered:
+                result["error"] = "Не знайдено в каталозі САЗ для цього триместру"
+            elif not matched:
+                result["error"] = "Кредити документа відрізняються від даних САЗ"
+            elif len(matched) > 1:
+                result["error"] = "Кілька збігів у каталозі САЗ"
             else:
-                course = candidates[0]
+                course = matched[0]
                 key = (course.id, row.trimester)
                 if key in seen:
                     result["error"] = "Дисципліна повторюється в цьому триместрі"
                 else:
                     result["course_id"] = course.id
+                    result["category"] = (
+                        db_enums.AcademicCategory.NORMATIVE.value
+                        if row.component == "normative"
+                        else (
+                            db_enums.AcademicCategory.PROFESSIONAL.value
+                            if course.directions
+                            else db_enums.AcademicCategory.FREE_CHOICE.value
+                        )
+                    )
                     seen.add(key)
         results.append(result)
     return results
@@ -166,6 +190,7 @@ def _store_courses(db, document, rows):
             trimester=db_enums.Trimester.from_number(row["trimester"]),
         )
         for row in rows
+        if row["component"] == "normative"
     ]
     academic_year = current_academic_year()
     if document.academic_year >= academic_year:
@@ -174,7 +199,18 @@ def _store_courses(db, document, rows):
     if profile is None or profile.course_year is None:
         return
     course_year = profile.course_year - (academic_year - document.academic_year)
-    if not 1 <= course_year <= 4:
+    if not 1 <= course_year <= 4 or not rows:
+        return
+    latest = db.scalar(
+        select(DeaneryPlanDocument.id)
+        .where(
+            DeaneryPlanDocument.student_id == document.student_id,
+            DeaneryPlanDocument.academic_year == document.academic_year,
+        )
+        .order_by(DeaneryPlanDocument.uploaded_at.desc(), DeaneryPlanDocument.id.desc())
+        .limit(1)
+    )
+    if latest != document.id:
         return
     db.execute(
         delete(AcademicRecord).where(
@@ -191,19 +227,20 @@ def _store_courses(db, document, rows):
             )
         ).all()
     )
-    for entry in document.normative_courses:
-        key = (entry.course_id, entry.trimester)
+    for row in rows:
+        trimester = db_enums.Trimester.from_number(row["trimester"])
+        key = (row["course_id"], trimester)
         if key not in taken:
             db.add(
                 AcademicRecord(
                     student_id=document.student_id,
                     academic_year=document.academic_year,
                     course_year=course_year,
-                    course_id=entry.course_id,
-                    title=entry.raw_title,
-                    credits=entry.credits,
-                    trimester=entry.trimester,
-                    category=db_enums.AcademicCategory.NORMATIVE,
+                    course_id=row["course_id"],
+                    title=row["raw_title"],
+                    credits=row["credits"],
+                    trimester=trimester,
+                    category=db_enums.AcademicCategory(row["category"]),
                     source=db_enums.RecordSource.DEANERY_DOCUMENT,
                     verified=False,
                     document_id=document.id,
@@ -241,11 +278,12 @@ def process_document(document_id: int, deadline: datetime) -> None:
             or utcnow() >= deadline
         ):
             return
-        document.parse_rows = _match_rows(db, rows)
-        if not error and any(row["error"] for row in document.parse_rows):
-            error = "Не всі дисципліни вдалося звірити з каталогом"
+        document.parse_rows = _match_rows(db, rows, historical=expected_year < current_academic_year())
         if not error:
-            _store_courses(db, document, document.parse_rows)
+            matched = [row for row in document.parse_rows if not row["error"]]
+            _store_courses(db, document, matched)
+            if len(matched) != len(document.parse_rows):
+                error = "Не всі дисципліни вдалося звірити з каталогом САЗ"
         document.parse_error = error
         document.parse_status = db_enums.DocumentParseStatus.FAILED if error else db_enums.DocumentParseStatus.PARSED
         db.commit()
@@ -303,7 +341,7 @@ async def upload_document(
     response: Response,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
-    academic_year: int = Form(..., ge=2024, le=2030),
+    academic_year: int = Form(..., ge=2000, le=2030),
     student_id: int = Depends(get_current_student_id),
     db: Session = Depends(get_db),
 ):
@@ -434,7 +472,8 @@ def retry_document(
     doc = db.get(DeaneryPlanDocument, document_id, with_for_update=True)
     if doc is None or doc.student_id != student_id:
         raise ApiError(404, "DOCUMENT_NOT_FOUND", "Документ не знайдено")
-    if doc.parse_status != db_enums.DocumentParseStatus.FAILED:
+    linked = db.scalar(select(IndividualPlan.id).where(IndividualPlan.deanery_document_id == document_id).limit(1))
+    if doc.parse_status != db_enums.DocumentParseStatus.FAILED or linked is not None:
         raise ApiError(409, "DOCUMENT_NOT_RETRYABLE", "Повторити можна лише невдалу обробку")
     doc.parse_status = db_enums.DocumentParseStatus.PENDING
     doc.parse_error = None

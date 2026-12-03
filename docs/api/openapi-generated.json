@@ -8924,7 +8924,7 @@
           "academic_year": {
             "type": "integer",
             "maximum": 2030.0,
-            "minimum": 2024.0,
+            "minimum": 2000.0,
             "title": "Academic Year"
           }
         },
@@ -9857,6 +9857,22 @@
               }
             ],
             "title": "Course Id"
+          },
+          "component": {
+            "type": "string",
+            "title": "Component",
+            "default": "normative"
+          },
+          "saz_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saz Code"
           }
         },
         "type": "object",

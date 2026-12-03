@@ -40,11 +40,12 @@ function deleteMessage(error: ApiError): string {
   return error.message;
 }
 
-export function DeaneryPage({ pollMs }: { pollMs?: number }) {
+export function DeaneryPage({ pollMs, archive = false }: { pollMs?: number; archive?: boolean }) {
   const [params, setParams] = useSearchParams();
   const limits = useConfig().data?.limits;
-  const year = planYearFromParam(params.get("year"), limits);
-  const minYear = limits?.academic_year_min ?? 2024;
+  const currentYear = new Date().getFullYear() - (new Date().getMonth() < 8 ? 1 : 0);
+  const minYear = Math.min(limits?.academic_year_min ?? 2024, currentYear - 3);
+  const year = planYearFromParam(params.get("year"), { ...limits, academic_year_min: minYear } as NonNullable<typeof limits>);
   const maxYear = limits?.academic_year_max ?? 2030;
   const years = Array.from({ length: maxYear - minYear + 1 }, (_, index) => minYear + index);
 
@@ -66,7 +67,7 @@ export function DeaneryPage({ pollMs }: { pollMs?: number }) {
     : (uploadedId ?? latestDocument?.id ?? null);
   const active = useDeaneryDocument(activeId, { pollMs });
   const uploadResult = useDeaneryDocument(uploadedId === activeId ? null : uploadedId, { pollMs });
-  const courses = active.data?.parse_status === "parsed" ? active.data.normative_courses : null;
+  const courses = active.data?.normative_courses?.length ? active.data.normative_courses : null;
 
   // Повідомлення живе, поки щойно завантажений документ ще розпізнається.
   const latestUpload = uploadedId === activeId ? active : uploadResult;
@@ -130,12 +131,12 @@ export function DeaneryPage({ pollMs }: { pollMs?: number }) {
             ))}
           </select>
         </label>
-        <Link
+        {!archive && <Link
           to={`/path/create?year=${year}`}
           className="rounded-[10px] px-4 py-2.5 font-semibold text-ink ring-1 ring-inset ring-rule transition-[transform,background-color] duration-150 ease-out hover:bg-surface active:scale-[.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
         >
           Пропустити зараз
-        </Link>
+        </Link>}
       </div>
 
       {documentList.isError && (
@@ -204,7 +205,22 @@ export function DeaneryPage({ pollMs }: { pollMs?: number }) {
             />
           ))}
         </div>
-        <NormativePanel courses={courses} year={year} />
+        <NormativePanel courses={courses} year={year} showNext={!archive} />
+        {!!active.data?.parse_rows?.length && (
+          <section className="grid gap-2">
+            <h2 className="font-semibold">Звірка з каталогом САЗ</h2>
+            <ul>
+              {active.data.parse_rows.map((row, index) => (
+                <li key={index}>
+                  {row.raw_title || row.raw_row} · {row.component === "elective" ? "Вибіркова" : "Нормативна"}
+                  {row.trimester ? ` · Триместр ${row.trimester}` : ""}
+                  {row.credits != null ? ` · ${row.credits} ЄКТС` : ""}
+                  {row.error ? ` · ${row.error}` : " · Зіставлено із САЗ"}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
 
       <ConfirmDialog

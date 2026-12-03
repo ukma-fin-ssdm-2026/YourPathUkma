@@ -265,7 +265,7 @@ describe("PathLayout", () => {
   it("показує три підвкладки й позначає поточну", async () => {
     server.use(configHandler(), plansHandler([]));
     renderPlans("all");
-    expect(await screen.findByRole("link", { name: "Індивідуальний план" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Індивідуальні плани" })).toHaveAttribute(
       "aria-current",
       "page",
     );
