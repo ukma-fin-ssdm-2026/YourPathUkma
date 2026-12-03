@@ -1,3 +1,4 @@
+# Використання ШІ: Codex ізолював тестовий годинник від логування; перевірка: pytest і CI.
 """
 Тести для src/ai/llm_client.py (REL-001, PERF-001).
 
@@ -190,7 +191,8 @@ def test_response_after_deadline_is_rejected(monkeypatch):
     monkeypatch.setenv("LLM_API_KEY", "dummy-key")
     response = MagicMock(status_code=200)
     response.json.return_value = {"choices": [{"message": {"content": "late"}}]}
-    with patch("httpx.Client") as cls, patch("time.time", side_effect=[100, 102]):
+    with patch("httpx.Client") as cls, patch("src.ai.llm_client.time") as clock:
+        clock.time.side_effect = [100, 102]
         cls.return_value.__enter__.return_value.post.return_value = response
         with pytest.raises(LLMError) as error:
             generate("sys", "user", deadline=101)
