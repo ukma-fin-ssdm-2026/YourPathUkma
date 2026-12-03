@@ -1,6 +1,7 @@
 // Використання ШІ: Codex виправив #220; перевірка: регресії Vitest, ESLint і TypeScript.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: upload.test.tsx, documents.test.tsx.
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
+// Використання ШІ: Codex змінив компонування архіву. Перевірка: Vitest і TypeScript.
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -169,8 +170,8 @@ export function DeaneryPage({ pollMs, archive = false }: { pollMs?: number; arch
           </button>
         </div>
       )}
-      <div className={`grid items-start gap-5 ${archive ? "lg:grid-cols-[minmax(240px,320px)_minmax(0,1fr)]" : "lg:grid-cols-[1fr_320px]"}`}>
-        <div className="grid gap-4">
+      <div className={`grid items-start gap-5 ${archive ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "lg:grid-cols-[1fr_320px]"}`}>
+        <div className={archive ? "contents" : "grid gap-4"}>
           <Card>
             <h2 className="font-display text-base">Завантажте документ</h2>
             <p className="mt-1 mb-4 text-ink-2">
@@ -188,30 +189,40 @@ export function DeaneryPage({ pollMs, archive = false }: { pollMs?: number; arch
               </p>
             )}
           </Card>
-          {deleteError && (
-            <p role="alert" className="rounded-[10px] bg-bad-bg px-4 py-3 text-bad">
-              {deleteError}
-            </p>
-          )}
-          {documents.map((doc) => (
-            <DocumentCard
-              key={doc.id}
-              doc={doc}
-              selected={doc.id === activeId}
-              pollMs={pollMs}
-              onSelect={setSelectedId}
-              onDelete={(item) => {
-                setDeleteError(null);
-                setTarget(item);
-              }}
-            />
-          ))}
+          <div className="grid min-w-0 gap-3">
+            {archive && <h2 className="font-display text-base">Завантажені документи</h2>}
+            {archive && documentList.isSuccess && documents.length === 0 && (
+              <p className="rounded-2xl border border-dashed border-rule p-4 text-sm text-ink-2">
+                За цей рік ще немає документів.
+              </p>
+            )}
+            {deleteError && (
+              <p role="alert" className="rounded-[10px] bg-bad-bg px-4 py-3 text-bad">
+                {deleteError}
+              </p>
+            )}
+            {documents.map((doc) => (
+              <DocumentCard
+                key={doc.id}
+                doc={doc}
+                selected={doc.id === activeId}
+                pollMs={pollMs}
+                onSelect={setSelectedId}
+                onDelete={(item) => {
+                  setDeleteError(null);
+                  setTarget(item);
+                }}
+              />
+            ))}
+          </div>
         </div>
-        {active.data?.parse_rows?.length ? (
-          <Reconciliation rows={active.data.parse_rows} />
-        ) : (
-          <NormativePanel courses={courses} year={year} showNext={!archive} />
-        )}
+        <div className={archive ? "min-w-0 lg:col-span-2" : "min-w-0"}>
+          {active.data?.parse_rows?.length ? (
+            <Reconciliation rows={active.data.parse_rows} />
+          ) : (
+            (!archive || courses) && <NormativePanel courses={courses} year={year} showNext={!archive} />
+          )}
+        </div>
       </div>
 
       <ConfirmDialog
