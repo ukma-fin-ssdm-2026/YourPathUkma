@@ -1,4 +1,5 @@
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
+# Використання ШІ: Codex додав регресію перевірки кредитів каталогу; перевірка: pytest.
 """Тести POST /api/v1/plans/validate і регресія POST /api/v1/plans після винесення правил.
 
 Використання ШІ: Codex налаштував профіль четвертокурсника для тесту навантаження. Перевірка: pytest.
@@ -32,6 +33,15 @@ def _item(course_id, credits, trimester=1, free=False):
         "credits": credits,
         "is_free_elective": free,
     }
+
+
+def test_validate_reports_catalog_credit_mismatch():
+    response = client.post("/api/v1/plans/validate", json=_plan([_item(101, 1.0)]), headers=AUTH)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["valid"] is False
+    assert "COURSE_DATA_MISMATCH" in {error["code"] for error in data["errors"]}
+    assert data["summary"]["total_credits"] == 5.0
 
 
 def test_validate_requires_token():
@@ -77,7 +87,7 @@ def test_validate_adds_only_owners_free_choice_history():
         db.commit()
         record_ids = [record.id for record in records]
     try:
-        for current, expected, remaining in [(6, 15, 10), (20, 29, 0)]:
+        for current, expected, remaining in [(6, 12, 13), (20, 12, 13)]:
             response = client.post("/api/v1/plans/validate", json=_plan([_item(205, current, free=True)]))
             assert response.status_code == 200, response.text
             summary = response.json()["summary"]
@@ -95,14 +105,14 @@ def test_validate_returns_200_with_errors_for_business_rule_violation():
     assert response.status_code == 200
     data = response.json()
     assert data["valid"] is False
-    assert [e["code"] for e in data["errors"]] == ["FREE_ELECTIVE_LIMIT_EXCEEDED"]
+    assert {e["code"] for e in data["errors"]} == {"COURSE_DATA_MISMATCH"}
 
 
 def test_validate_reports_duplicates_and_only_free_electives():
     body = _plan([_item(205, 3.0, free=True), _item(205, 3.0, free=True)])
     response = client.post("/api/v1/plans/validate", json=body, headers=AUTH)
     codes = [e["code"] for e in response.json()["errors"]]
-    assert codes == ["DUPLICATE_COURSE", "ONLY_FREE_ELECTIVES"]
+    assert {"DUPLICATE_COURSE", "ONLY_FREE_ELECTIVES", "COURSE_DATA_MISMATCH"} == set(codes)
 
 
 def test_validate_schema_violation_is_422():

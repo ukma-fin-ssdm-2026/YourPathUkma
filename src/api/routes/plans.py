@@ -1,4 +1,5 @@
 # Використання ШІ: Codex додав повторну перевірку змін AI-плану; перевірка: pytest.
+# Використання ШІ: Codex додав перевірку каталогу у validate; перевірка: pytest.
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
 """
 Ресурс «Індивідуальні плани» (Plans): CRUD, перевірка, подання, експорт.
@@ -52,7 +53,7 @@ from ...db.models.users import StudentProfile, User
 from ...db.session import get_db
 from ...export.pdf_generator import generate_plan_pdf
 from ...services import plan_rules
-from ...services.plan_workload import evaluate_plan_workload
+from ...services.plan_workload import evaluate_plan_workload, semester_credits
 from ..common import (
     MAX_DATABASE_ID,
     ApiError,
@@ -675,9 +676,24 @@ def validate_plan(
     student_id: int = Depends(get_current_student_id),
     db: Session = Depends(get_db),
 ):
-    errors = collect_rule_errors(payload.items)
-    total = round(sum(item.credits for item in payload.items), 1)
-    free = round(sum(item.credits for item in payload.items if item.is_free_elective), 1)
+    catalog = {
+        course.id: course
+        for course in db.scalars(select(Course).where(Course.id.in_([item.course_id for item in payload.items])))
+    }
+    normalized = []
+    for item in payload.items:
+        course = catalog.get(item.course_id)
+        credits = semester_credits(course, item.trimester) if course else None
+        normalized.append(item.model_copy(update={"credits": credits if credits is not None else 0.0}))
+    errors = collect_rule_errors(normalized)
+    try:
+        _check_catalog(db, payload.items)
+    except ApiError as exc:
+        for detail in exc.details:
+            code, _, message = detail.message.partition(": ")
+            errors.append(RuleIssue(code=code, message=message, field=detail.field))
+    total = round(sum(item.credits for item in normalized), 1)
+    free = round(sum(item.credits for item in normalized if item.is_free_elective), 1)
     credit_summary = get_student_credit_summary(db, student_id, exclude_academic_year=payload.academic_year)
     free_all_years = round(credit_summary.free_choice_used + free, 1)
 
@@ -687,7 +703,7 @@ def validate_plan(
         errors.append(RuleIssue(code=v.code, message=v.message, field=v.field))
 
     evaluation = evaluate_plan_workload(
-        db, student_id, payload.academic_year, payload.items, payload.load_levels.model_dump()
+        db, student_id, payload.academic_year, normalized, payload.load_levels.model_dump()
     )
     errors.extend(RuleIssue(code=v.code, message=v.message, field=v.field) for v in evaluation.errors)
 
