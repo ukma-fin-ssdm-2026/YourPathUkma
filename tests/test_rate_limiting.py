@@ -228,6 +228,7 @@ def test_deanery_upload_rate_limit_rejects_sixth_without_reading_file(auth_heade
     for i in range(5):
         resp = client.post("/api/v1/deanery-documents", files=files, data=data, headers=headers)
         assert resp.status_code == 202, f"Завантаження #{i + 1} мало бути прийняте"
+        assert client.delete(resp.headers["Location"], headers=headers).status_code == 204
 
     # 6-те завантаження має бути відхилене з 429 без обробки/збереження файлу
     with patch("fastapi.UploadFile.read") as mock_read:
@@ -253,7 +254,9 @@ def test_deanery_upload_window_expiration(monkeypatch, auth_headers):
     data = {"academic_year": 2026}
 
     for _ in range(5):
-        assert client.post("/api/v1/deanery-documents", files=files, data=data, headers=headers).status_code == 202
+        upload = client.post("/api/v1/deanery-documents", files=files, data=data, headers=headers)
+        assert upload.status_code == 202
+        assert client.delete(upload.headers["Location"], headers=headers).status_code == 204
 
     assert client.post("/api/v1/deanery-documents", files=files, data=data, headers=headers).status_code == 429
 

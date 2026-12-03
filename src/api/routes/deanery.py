@@ -30,7 +30,7 @@ from ...db.models.admin import SyncJob
 from ...db.models.catalog import Course
 from ...db.models.deanery import DeaneryPlanDocument, NormativeCourseEntry
 from ...db.models.history import AcademicRecord
-from ...db.models.users import StudentProfile
+from ...db.models.users import StudentProfile, User
 from ...db.session import get_db, session_factory
 from ...services.deanery_parser import DocumentError, extract_document
 from ...services.plan_workload import semester_credits
@@ -325,11 +325,13 @@ def _to_response(doc: DeaneryPlanDocument) -> DeaneryDocumentResponse:
         202: {"description": "Документ прийнято на обробку"},
         **error_responses(
             401,
+            409,
             413,
             415,
             422,
             429,
             overrides={
+                409: ("DOCUMENT_ALREADY_EXISTS", "За цей навчальний рік уже є документ"),
                 413: ("FILE_TOO_LARGE", "Файл більший за 10 МБ"),
                 415: ("UNSUPPORTED_FILE_TYPE", "Не PDF і не DOCX"),
                 429: ("RATE_LIMITED", "Забагато завантажень, спробуйте пізніше"),
@@ -397,7 +399,21 @@ async def upload_document(
         uploaded_at=utcnow(),
         parse_deadline=utcnow() + PARSE_TIMEOUT,
     )
-    db.get(StudentProfile, student_id, with_for_update=True)
+    # Serialize uploads by owner, including the first upload when no document row exists.
+    if db.get_bind().dialect.name == "sqlite":
+        db.execute(update(User).where(User.id == student_id).values(id=User.id))
+    elif db.get(StudentProfile, student_id, with_for_update=True) is None:
+        db.execute(select(User.id).where(User.id == student_id).with_for_update())
+    existing = db.scalar(
+        select(DeaneryPlanDocument.id)
+        .where(
+            DeaneryPlanDocument.student_id == student_id,
+            DeaneryPlanDocument.academic_year == academic_year,
+        )
+        .limit(1)
+    )
+    if existing is not None:
+        raise ApiError(409, "DOCUMENT_ALREADY_EXISTS", "Видаліть документ за цей рік перед завантаженням нового")
     db.add(doc)
     db.commit()
     db.refresh(doc)

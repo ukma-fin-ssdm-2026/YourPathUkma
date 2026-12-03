@@ -2923,6 +2923,22 @@
               }
             }
           },
+          "409": {
+            "description": "Конфлікт: дія неможлива в поточному стані ресурсу",
+            "content": {
+              "application/json": {
+                "example": {
+                  "code": "DOCUMENT_ALREADY_EXISTS",
+                  "message": "За цей навчальний рік уже є документ",
+                  "details": [],
+                  "request_id": "req_3f9a1c7e2b4d4a6e"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "413": {
             "description": "Файл завеликий",
             "content": {

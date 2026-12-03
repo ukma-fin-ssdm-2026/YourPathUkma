@@ -135,8 +135,10 @@ describe("видалення документа", () => {
     db.documents.push(parsedDoc());
     renderPage();
     const dialog = await openDialog();
+    expect(screen.queryByRole("button", { name: "Обрати файл" })).not.toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Видалити" }));
     await waitFor(() => expect(screen.queryByTestId("doc-7")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Обрати файл" })).toBeEnabled();
     expect(screen.getByText(/Після розпізнавання тут з'являться нормативні/)).toBeInTheDocument();
   });
 

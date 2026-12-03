@@ -960,7 +960,9 @@ Query-параметри: `limit`, `offset` (§1.5), `status` (`PlanStatus`), `a
 }
 ```
 
-Помилки: `401`, `413 FILE_TOO_LARGE`, `415 UNSUPPORTED_FILE_TYPE`, `422`, `429 RATE_LIMITED`.
+Помилки: `401`, `409 DOCUMENT_ALREADY_EXISTS`, `413 FILE_TOO_LARGE`, `415 UNSUPPORTED_FILE_TYPE`, `422`, `429 RATE_LIMITED`.
+
+Студент може завантажити один документ на навчальний рік. Щоб замінити файл, спершу видаліть наявний документ. Повторна спроба розпізнавання використовує той самий файл.
 
 Фронтенд опитує `GET /deanery-documents/{id}` кожні 2 с, доки `parse_status` не стане `parsed` або `failed`.
 

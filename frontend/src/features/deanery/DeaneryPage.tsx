@@ -27,6 +27,7 @@ import {
 const DEFAULT_MAX_BYTES = 10_485_760;
 
 function uploadMessage(error: ApiError): string {
+  if (error.code === "DOCUMENT_ALREADY_EXISTS") return "Спершу видаліть документ за цей рік.";
   if (error.status === 413) return "Файл завеликий: максимум 10 МБ";
   if (error.status === 415) return "Підтримуються лише PDF і DOCX";
   if (error.status === 429) {
@@ -80,7 +81,7 @@ export function DeaneryPage({ pollMs, archive = false }: { pollMs?: number; arch
     uploadedId !== null && !latestUpload.isError && (!uploaded || uploaded.parse_status === "pending");
 
   function handleFile(file: File) {
-    if (documentList.isPending || documentList.isError) return;
+    if (documentList.isPending || documentList.isError || documents.length) return;
     setUploadError(null);
     setUploadedId(null);
     upload.mutate(
@@ -170,19 +171,25 @@ export function DeaneryPage({ pollMs, archive = false }: { pollMs?: number; arch
           </button>
         </div>
       )}
-      <div className={`grid items-start gap-5 ${archive ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "lg:grid-cols-[1fr_320px]"}`}>
+      <div className={`grid items-start gap-5 ${archive ? "grid-cols-[minmax(0,1fr)]" : "lg:grid-cols-[1fr_320px]"}`}>
         <div className={archive ? "contents" : "grid gap-4"}>
           <Card>
-            <h2 className="font-display text-base">Завантажте документ</h2>
-            <p className="mt-1 mb-4 text-ink-2">
-              Додайте документ за вибраний навчальний рік. PDF або DOCX, до 10 МБ.
-            </p>
-            <Dropzone
-              maxBytes={limits?.max_upload_bytes ?? DEFAULT_MAX_BYTES}
-              disabled={upload.isPending || documentList.isPending || documentList.isError}
-              onFile={handleFile}
-              error={uploadError}
-            />
+            <h2 className="font-display text-base">
+              {documents.length ? "Документ за рік" : "Завантажте документ"}
+            </h2>
+            {documents.length > 0 ? (
+              <p className="mt-1 text-sm text-ink-2">Щоб замінити файл, спершу видаліть поточний документ.</p>
+            ) : (
+              <>
+                <p className="mt-1 mb-4 text-ink-2">PDF або DOCX за вибраний навчальний рік, до 10 МБ.</p>
+                <Dropzone
+                  maxBytes={limits?.max_upload_bytes ?? DEFAULT_MAX_BYTES}
+                  disabled={upload.isPending || documentList.isPending || documentList.isError}
+                  onFile={handleFile}
+                  error={uploadError}
+                />
+              </>
+            )}
             {recognizing && (
               <p role="status" className="mt-3 text-ok">
                 Завантажено, розпізнаємо…
@@ -216,7 +223,7 @@ export function DeaneryPage({ pollMs, archive = false }: { pollMs?: number; arch
             ))}
           </div>
         </div>
-        <div className={archive ? "min-w-0 lg:col-span-2" : "min-w-0"}>
+        <div className="min-w-0">
           {active.data?.parse_rows?.length ? (
             <Reconciliation rows={active.data.parse_rows} />
           ) : (
