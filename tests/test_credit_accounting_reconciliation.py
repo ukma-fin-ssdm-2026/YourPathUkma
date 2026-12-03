@@ -164,7 +164,7 @@ def test_reproduced_audit_scenario_240_credits_and_25_free_rejected(clean_studen
             db.commit()
 
 
-def test_boundary_exact_240_and_25_credits_allowed(clean_student_42_records):
+def test_boundary_exact_240_and_25_credits_allowed(clean_student_42_records, verified_deanery_document):
     """Граничні рівно 240 кредитів за програму та 25 кредитів вільного вибору успішно проходять."""
     student_id = clean_student_42_records
 
@@ -199,6 +199,7 @@ def test_boundary_exact_240_and_25_credits_allowed(clean_student_42_records):
     created_id = create_res.json()["id"]
 
     try:
+        verified_deanery_document(YEAR, student_id)
         # Подання також проходить успішно
         submit_res = client.post(f"/api/v1/plans/{created_id}/submit", headers=AUTH_STUDENT_42)
         assert submit_res.status_code == 200, submit_res.text

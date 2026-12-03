@@ -1,9 +1,12 @@
-// Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: documents.test.tsx.
+// Використання ШІ: Codex додав скачування, діагностику та повторну обробку для #290.
+import { useMutation } from "@tanstack/react-query";
+import { requestBlob } from "../../api/client";
 import type { DeaneryDocument } from "../../api/types";
 import { formatBytes } from "../../lib/bytes";
+import { saveBlob } from "../../lib/download";
 import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
-import { useDeaneryDocument } from "./useDeanery";
+import { useDeaneryDocument, useRetryDocument } from "./useDeanery";
 
 const STATUS = {
   pending: { tone: "warn", label: "Розпізнаємо…" },
@@ -27,6 +30,13 @@ export function DocumentCard({
   // Поки документ розпізнається, цей хук опитує сервер; готовий статус береться з нього.
   const live = useDeaneryDocument(doc.parse_status === "pending" ? doc.id : null, { pollMs });
   const current = live.data ?? doc;
+  const retry = useRetryDocument(doc.id);
+  const download = useMutation({
+    mutationFn: async () => {
+      const { blob, filename } = await requestBlob(`/deanery-documents/${doc.id}/file`);
+      saveBlob(blob, filename ?? doc.original_filename);
+    },
+  });
   const status = STATUS[current.parse_status];
   return (
     <div
@@ -58,18 +68,37 @@ export function DocumentCard({
             <i className="block h-2.5 w-2/5 shimmer rounded-full bg-rule" />
           </div>
         )}
-        {current.parse_status === "failed" && current.parse_error && (
-          <p className="mt-1 text-sm text-bad">{current.parse_error}</p>
+        {current.parse_status === "failed" && (
+          <div className="mt-1 grid gap-2">
+            <p className="text-sm text-bad">{current.parse_error}</p>
+            {current.parse_rows?.map((row, index) =>
+              row.error ? (
+                <p key={index} className="break-words text-sm">
+                  {row.raw_title || row.raw_row} · {row.error}
+                </p>
+              ) : null,
+            )}
+            <Button size="sm" disabled={retry.isPending} onClick={() => retry.mutate()}>
+              Повторити розпізнавання
+            </Button>
+            {retry.isError && <p role="alert">Не вдалося запустити розпізнавання повторно.</p>}
+          </div>
         )}
       </div>
-      <Button
-        variant="danger"
-        size="sm"
-        disabled={current.parse_status === "pending"}
-        onClick={() => onDelete(current)}
-      >
-        Видалити
-      </Button>
+      <div className="grid gap-2">
+        <Button size="sm" disabled={download.isPending} onClick={() => download.mutate()}>
+          Скачати
+        </Button>
+        {download.isError && <p role="alert">Не вдалося скачати файл.</p>}
+        <Button
+          variant="danger"
+          size="sm"
+          disabled={current.parse_status === "pending"}
+          onClick={() => onDelete(current)}
+        >
+          Видалити
+        </Button>
+      </div>
     </div>
   );
 }

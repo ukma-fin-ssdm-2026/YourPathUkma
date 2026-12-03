@@ -88,13 +88,13 @@ export function BuilderPage() {
   const directions = useDirections();
   const history = useAcademicHistory();
   const documents = useDeaneryDocuments(year);
-  const latestParsed = [...(documents.data?.deanery_documents ?? [])]
-    .reverse()
-    .find((doc) => doc.parse_status === "parsed");
-  const document = useDeaneryDocument(latestParsed?.id ?? null);
+  const newestDocument = [...(documents.data?.deanery_documents ?? [])].sort(
+    (a, b) => b.uploaded_at.localeCompare(a.uploaded_at) || b.id - a.id,
+  )[0];
+  const document = useDeaneryDocument(newestDocument?.id ?? null);
 
   const student = me.data?.student ?? null;
-  const auxiliary = [history, documents, directions, ...(latestParsed ? [document] : [])];
+  const auxiliary = [history, documents, directions, ...(newestDocument ? [document] : [])];
   const auxiliaryReady = auxiliary.every((query) => !query.isPending && !query.isError);
   const aiEnabled =
     auxiliaryReady && config?.features.ai_generation === true && student?.can_create_plan === true;
@@ -424,6 +424,9 @@ export function BuilderPage() {
           </p>
         )}
       </div>
+      {documents.isSuccess && document.data?.parse_status !== "parsed" && (
+        <p role="status">Чернетку можна зберегти. Для подання потрібен успішно звірений документ деканату.</p>
+      )}
       {errors.form.length > 0 && (
         <ul role="alert" className="grid gap-1 rounded-[10px] bg-bad-bg px-4 py-3 text-bad">
           {errors.form.map((message) => (

@@ -72,7 +72,10 @@ def two_draft_plans():
         db.commit()
 
 
-def test_parallel_submissions_cannot_exceed_the_free_elective_limit(two_draft_plans, monkeypatch):
+def test_parallel_submissions_cannot_exceed_the_free_elective_limit(
+    two_draft_plans, monkeypatch, verified_deanery_document
+):
+    verified_deanery_document(YEAR, STUDENT)
     first, second = two_draft_plans
     with session_factory()() as db:
         baseline = free_elective_used_in_other_plans(db, STUDENT)

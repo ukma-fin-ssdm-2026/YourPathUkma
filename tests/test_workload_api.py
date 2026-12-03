@@ -74,7 +74,8 @@ def test_validate_draft_submit_share_workload(api, hours, submit_code):
     client, db = api
     c = course(db, "api-submit", hours=hours)
     c.directions = list(db.get(Course, 101).directions)
-    document(db)
+    doc = document(db, [(course(db, "api-submit-normative", hours=0), 4)])
+    doc.parse_rows = [{"course_id": doc.normative_courses[0].course_id}]
     db.flush()
     body = payload(c)
     validation = client.post("/api/v1/plans/validate", json=body).json()

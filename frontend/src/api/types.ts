@@ -151,6 +151,7 @@ export interface DeaneryDocument {
   size_bytes: number;
   parse_status: ParseStatus;
   parse_error: string | null;
+  parse_rows?: components["schemas"]["DocumentRowResponse"][] | null;
   uploaded_at: string;
   normative_courses: NormativeCourse[];
 }

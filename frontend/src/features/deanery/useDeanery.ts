@@ -63,3 +63,14 @@ export function useDeleteDocument() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: LIST_KEY }),
   });
 }
+
+export function useRetryDocument(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => request<DeaneryDocument>(`/deanery-documents/${id}/retry`, { method: "POST" }),
+    onSuccess: (doc) => {
+      queryClient.setQueryData(["deanery-document", id], doc);
+      void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+    },
+  });
+}

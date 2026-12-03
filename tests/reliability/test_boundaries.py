@@ -71,14 +71,14 @@ def test_content_not_matching_declared_type_is_rejected(filename, content_type, 
 
 
 @pytest.mark.parametrize(
-    "content_type,content",
+    "content_type,content,expected",
     [
-        ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", DOCX),
-        ("application/msword", b"\xd0\xcf\x11\xe0 legacy doc OLE"),
+        ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", DOCX, 202),
+        ("application/msword", b"\xd0\xcf\x11\xe0 legacy doc OLE", 415),
     ],
 )
-def test_word_documents_with_valid_signature_are_accepted(content_type, content):
-    assert _upload(content, filename="plan.docx", content_type=content_type).status_code == 202
+def test_word_document_formats(content_type, content, expected):
+    assert _upload(content, filename="plan.docx", content_type=content_type).status_code == expected
 
 
 def test_unknown_extension_is_rejected_with_415():

@@ -13,14 +13,14 @@ Antigravity (Gemini 4 Hydrogen) додав обмеження частоти з�
 import hashlib
 import logging
 import re
-from dataclasses import dataclass
-from datetime import date, datetime
+from dataclasses import asdict
+from datetime import date, datetime, timedelta
 from typing import List, Optional
 from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Path, Query, Response, UploadFile, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from ...db import enums as db_enums
@@ -31,6 +31,8 @@ from ...db.models.deanery import DeaneryPlanDocument, NormativeCourseEntry
 from ...db.models.history import AcademicRecord
 from ...db.models.users import StudentProfile
 from ...db.session import get_db, session_factory
+from ...services.deanery_parser import DocumentError, extract_document
+from ...services.plan_workload import semester_credits
 from ..common import MAX_DATABASE_ID, ApiError, error_responses, get_current_student_id
 from ..rate_limiter import deanery_upload_limiter
 
@@ -48,9 +50,9 @@ def _safe_filename(filename: str) -> str:
     return name if name not in {"", ".", ".."} else "document"
 
 
-# Магічні байти: PDF, DOCX (zip-контейнер) і старий DOC (OLE), який приходить з MIME application/msword
+# Магічні байти PDF та DOCX (ZIP).
 _PDF_SIGNATURE = b"%PDF"
-_DOCX_SIGNATURES = (b"PK\x03\x04", b"\xd0\xcf\x11\xe0")
+_DOCX_SIGNATURES = (b"PK\x03\x04",)
 
 
 def _matches_signature(content: bytes, mime: db_enums.DocumentMimeType) -> bool:
@@ -67,6 +69,16 @@ class NormativeCourseResponse(BaseModel):
     credits: float
 
 
+class DocumentRowResponse(BaseModel):
+    raw_title: str
+    trimester: int | None
+    credits: float | None
+    weekly_hours: float | None
+    raw_row: str
+    error: str | None
+    course_id: int | None = None
+
+
 class DeaneryDocumentResponse(BaseModel):
     id: int
     academic_year: int
@@ -75,6 +87,7 @@ class DeaneryDocumentResponse(BaseModel):
     size_bytes: int
     parse_status: str
     parse_error: Optional[str] = None
+    parse_rows: list[DocumentRowResponse] | None = None
     uploaded_at: datetime
     normative_courses: Optional[List[NormativeCourseResponse]] = None
 
@@ -83,16 +96,8 @@ class DeaneryDocumentsListResponse(BaseModel):
     deanery_documents: List[DeaneryDocumentResponse]
 
 
-@dataclass(frozen=True)
-class ParsedCourse:
-    raw_title: str
-    trimester: int  # 1–3
-    credits: float  # > 0
-
-
-def extract_courses(content: bytes, mime_type: db_enums.DocumentMimeType) -> List[ParsedCourse]:
-    """Витягує нормативні дисципліни з PDF/DOCX. Повертає список; для нерозпізнаного файлу кидає виняток."""
-    raise NotImplementedError("Розпізнавання документа деканату ще не реалізовано")
+PARSE_TIMEOUT = timedelta(minutes=5)
+INTERRUPTED = "Обробку перервано. Спробуйте розпізнати документ повторно."
 
 
 def current_academic_year(today: Optional[date] = None) -> int:
@@ -100,102 +105,150 @@ def current_academic_year(today: Optional[date] = None) -> int:
     return today.year if today.month >= 9 else today.year - 1
 
 
-def _mark_failed(db: Session, document_id: int, message: str) -> None:
-    document = db.get(DeaneryPlanDocument, document_id)
-    if document is not None:
-        document.parse_status = db_enums.DocumentParseStatus.FAILED
-        document.parse_error = message[:1000]
-        db.commit()
+def expire_pending(db: Session, student_id: int | None = None) -> None:
+    query = update(DeaneryPlanDocument).where(
+        DeaneryPlanDocument.parse_status == db_enums.DocumentParseStatus.PENDING,
+        or_(DeaneryPlanDocument.parse_deadline.is_(None), DeaneryPlanDocument.parse_deadline <= utcnow()),
+    )
+    if student_id is not None:
+        query = query.where(DeaneryPlanDocument.student_id == student_id)
+    db.execute(query.values(parse_status=db_enums.DocumentParseStatus.FAILED, parse_error=INTERRUPTED))
+    db.commit()
 
 
-def _store_courses(db: Session, document: DeaneryPlanDocument, parsed: List[ParsedCourse]) -> None:
-    valid = [p for p in parsed if p.raw_title.strip() and 1 <= p.trimester <= 3 and p.credits > 0]
+def expire_pending_documents() -> None:
+    with session_factory()() as db:
+        expire_pending(db)
 
-    titles = {normalize_text(p.raw_title) for p in valid}
+
+def _match_rows(db, rows):
+    titles = {normalize_text(row.raw_title) for row in rows if not row.error}
     catalog = {}
-    if titles:
-        for course in db.scalars(
-            select(Course)
-            .where(
-                Course.title_normalized.in_(titles),
-                Course.publication_status == db_enums.PublicationStatus.PUBLISHED,
-            )
-            .order_by(Course.id)
-        ):
-            catalog.setdefault(course.title_normalized, course)
+    for course in db.scalars(
+        select(Course).where(
+            Course.title_normalized.in_(titles),
+            Course.publication_status == db_enums.PublicationStatus.PUBLISHED,
+        )
+    ):
+        catalog.setdefault(course.title_normalized, []).append(course)
+    results, seen = [], set()
+    for row in rows:
+        result = asdict(row)
+        if not row.error:
+            candidates = [
+                course
+                for course in catalog.get(normalize_text(row.raw_title), [])
+                if semester_credits(course, row.trimester) is not None
+            ]
+            if len(candidates) != 1:
+                result["error"] = (
+                    "Не знайдено в каталозі для цього триместру" if not candidates else "Кілька збігів у каталозі"
+                )
+            else:
+                course = candidates[0]
+                key = (course.id, row.trimester)
+                if key in seen:
+                    result["error"] = "Дисципліна повторюється в цьому триместрі"
+                else:
+                    result["course_id"] = course.id
+                    seen.add(key)
+        results.append(result)
+    return results
 
+
+def _store_courses(db, document, rows):
     document.normative_courses = [
         NormativeCourseEntry(
-            course_id=(catalog[normalize_text(p.raw_title)].id if normalize_text(p.raw_title) in catalog else None),
-            raw_title=p.raw_title.strip()[:300],
-            credits=p.credits,
-            trimester=db_enums.Trimester.from_number(p.trimester),
+            course_id=row["course_id"],
+            raw_title=row["raw_title"],
+            credits=row["credits"],
+            weekly_hours=row["weekly_hours"],
+            trimester=db_enums.Trimester.from_number(row["trimester"]),
         )
-        for p in valid
+        for row in rows
     ]
-    document.parse_status = db_enums.DocumentParseStatus.PARSED
-    document.parse_error = None
-
-    _add_history(db, document, valid, catalog)
-
-
-def _add_history(db: Session, document: DeaneryPlanDocument, parsed: List[ParsedCourse], catalog: dict) -> None:
-    this_year = current_academic_year()
-    if document.academic_year >= this_year:
+    academic_year = current_academic_year()
+    if document.academic_year >= academic_year:
         return
-    profile = db.get(StudentProfile, document.student_id)
+    profile = db.get(StudentProfile, document.student_id, with_for_update=True)
     if profile is None or profile.course_year is None:
         return
-    course_year = profile.course_year - (this_year - document.academic_year)
+    course_year = profile.course_year - (academic_year - document.academic_year)
     if not 1 <= course_year <= 4:
         return
-
-    taken = set(
-        db.scalars(
-            select(AcademicRecord.course_id).where(
-                AcademicRecord.student_id == document.student_id, AcademicRecord.course_id.is_not(None)
-            )
+    db.execute(
+        delete(AcademicRecord).where(
+            AcademicRecord.student_id == document.student_id,
+            AcademicRecord.academic_year == document.academic_year,
+            AcademicRecord.source == db_enums.RecordSource.DEANERY_DOCUMENT,
+            AcademicRecord.verified.is_(False),
         )
     )
-    for p in parsed:
-        course = catalog.get(normalize_text(p.raw_title))
-        if course is not None:
-            if course.id in taken:
-                continue
-            taken.add(course.id)
-        db.add(
-            AcademicRecord(
-                student_id=document.student_id,
-                academic_year=document.academic_year,
-                course_year=course_year,
-                course_id=course.id if course is not None else None,
-                title=(course.title if course is not None else p.raw_title.strip())[:300],
-                credits=p.credits,
-                trimester=db_enums.Trimester.from_number(p.trimester),
-                category=db_enums.AcademicCategory.NORMATIVE,
-                source=db_enums.RecordSource.DEANERY_DOCUMENT,
-                verified=False,
-                document_id=document.id,
+    taken = set(
+        db.execute(
+            select(AcademicRecord.course_id, AcademicRecord.trimester).where(
+                AcademicRecord.student_id == document.student_id
             )
-        )
+        ).all()
+    )
+    for entry in document.normative_courses:
+        key = (entry.course_id, entry.trimester)
+        if key not in taken:
+            db.add(
+                AcademicRecord(
+                    student_id=document.student_id,
+                    academic_year=document.academic_year,
+                    course_year=course_year,
+                    course_id=entry.course_id,
+                    title=entry.raw_title,
+                    credits=entry.credits,
+                    trimester=entry.trimester,
+                    category=db_enums.AcademicCategory.NORMATIVE,
+                    source=db_enums.RecordSource.DEANERY_DOCUMENT,
+                    verified=False,
+                    document_id=document.id,
+                )
+            )
+            taken.add(key)
 
 
-def process_document(document_id: int) -> None:
+def process_document(document_id: int, deadline: datetime) -> None:
     with session_factory()() as db:
         document = db.get(DeaneryPlanDocument, document_id)
-        if document is None:
+        if document is None or document.parse_deadline != deadline:
             return
+        content, mime, expected_year = document.content, document.mime_type, document.academic_year
+        student_id = document.student_id
+        db.rollback()
+        error, rows = None, []
         try:
-            parsed = extract_courses(document.content, document.mime_type)
-            _store_courses(db, document, parsed)
-            db.commit()
-        except NotImplementedError as exc:
-            db.rollback()
-            _mark_failed(db, document_id, str(exc))
+            year, rows = extract_document(content, mime)
+            if year != expected_year:
+                error = "Навчальний рік документа не збігається з вибраним роком або його не знайдено"
+            elif not rows:
+                error = "У документі не знайдено нормативних дисциплін"
+        except DocumentError as exc:
+            error = str(exc)
         except Exception:
-            logger.exception("Не вдалося опрацювати документ деканату %s", document_id)
-            db.rollback()
-            _mark_failed(db, document_id, "Не вдалося розпізнати документ")
+            logger.warning("Не вдалося прочитати документ деканату %s", document_id)
+            error = "Файл пошкоджений або має непідтримувану структуру"
+        db.get(StudentProfile, student_id, with_for_update=True)
+        document = db.get(DeaneryPlanDocument, document_id, with_for_update=True, populate_existing=True)
+        if (
+            document is None
+            or document.parse_status != db_enums.DocumentParseStatus.PENDING
+            or document.parse_deadline != deadline
+            or utcnow() >= deadline
+        ):
+            return
+        document.parse_rows = _match_rows(db, rows)
+        if not error and any(row["error"] for row in document.parse_rows):
+            error = "Не всі дисципліни вдалося звірити з каталогом"
+        if not error:
+            _store_courses(db, document, document.parse_rows)
+        document.parse_error = error
+        document.parse_status = db_enums.DocumentParseStatus.FAILED if error else db_enums.DocumentParseStatus.PARSED
+        db.commit()
 
 
 def _to_response(doc: DeaneryPlanDocument) -> DeaneryDocumentResponse:
@@ -219,6 +272,7 @@ def _to_response(doc: DeaneryPlanDocument) -> DeaneryDocumentResponse:
         parse_status=doc.parse_status.value,
         parse_error=doc.parse_error,
         uploaded_at=doc.uploaded_at,
+        parse_rows=doc.parse_rows,
         normative_courses=courses,
     )
 
@@ -279,7 +333,6 @@ async def upload_document(
     mime_map = {
         "application/pdf": db_enums.DocumentMimeType.PDF,
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": db_enums.DocumentMimeType.DOCX,
-        "application/msword": db_enums.DocumentMimeType.DOCX,
     }
 
     doc_mime = mime_map.get(file.content_type)
@@ -304,12 +357,14 @@ async def upload_document(
         sha256=hashlib.sha256(content).hexdigest(),
         parse_status=db_enums.DocumentParseStatus.PENDING,
         uploaded_at=utcnow(),
+        parse_deadline=utcnow() + PARSE_TIMEOUT,
     )
+    db.get(StudentProfile, student_id, with_for_update=True)
     db.add(doc)
     db.commit()
     db.refresh(doc)
 
-    background_tasks.add_task(process_document, doc.id)
+    background_tasks.add_task(process_document, doc.id, doc.parse_deadline)
 
     response.headers["Location"] = f"/api/v1/deanery-documents/{doc.id}"
     return _to_response(doc)
@@ -327,6 +382,7 @@ def list_documents(
     student_id: int = Depends(get_current_student_id),
     db: Session = Depends(get_db),
 ):
+    expire_pending(db, student_id)
     query = (
         select(DeaneryPlanDocument)
         .options(selectinload(DeaneryPlanDocument.normative_courses))
@@ -355,9 +411,36 @@ def get_document(
     student_id: int = Depends(get_current_student_id),
     db: Session = Depends(get_db),
 ):
+    expire_pending(db, student_id)
     doc = db.get(DeaneryPlanDocument, document_id)
     if not doc or doc.student_id != student_id:
         raise ApiError(404, "DOCUMENT_NOT_FOUND", "Документ не знайдено")
+    return _to_response(doc)
+
+
+@router.post(
+    "/{document_id}/retry",
+    response_model=DeaneryDocumentResponse,
+    status_code=202,
+    responses=error_responses(401, 404, 409, 422),
+)
+def retry_document(
+    background_tasks: BackgroundTasks,
+    document_id: int = Path(..., gt=0, le=MAX_DATABASE_ID),
+    student_id: int = Depends(get_current_student_id),
+    db: Session = Depends(get_db),
+):
+    expire_pending(db, student_id)
+    doc = db.get(DeaneryPlanDocument, document_id, with_for_update=True)
+    if doc is None or doc.student_id != student_id:
+        raise ApiError(404, "DOCUMENT_NOT_FOUND", "Документ не знайдено")
+    if doc.parse_status != db_enums.DocumentParseStatus.FAILED:
+        raise ApiError(409, "DOCUMENT_NOT_RETRYABLE", "Повторити можна лише невдалу обробку")
+    doc.parse_status = db_enums.DocumentParseStatus.PENDING
+    doc.parse_error = None
+    doc.parse_deadline = utcnow() + PARSE_TIMEOUT
+    db.commit()
+    background_tasks.add_task(process_document, doc.id, doc.parse_deadline)
     return _to_response(doc)
 
 
@@ -408,6 +491,7 @@ def delete_document(
     if not doc or doc.student_id != student_id:
         raise ApiError(404, "DOCUMENT_NOT_FOUND", "Документ не знайдено")
 
+    db.get(StudentProfile, student_id, with_for_update=True)
     # Перевіряємо, чи документ не прив'язаний до активних/використовуваних планів (DOCUMENT_IN_USE)
     used_in_plans = db.scalar(
         select(IndividualPlan.id).where(IndividualPlan.deanery_document_id == document_id).limit(1)

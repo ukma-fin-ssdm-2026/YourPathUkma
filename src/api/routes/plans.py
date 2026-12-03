@@ -179,7 +179,16 @@ class CreatePlanRequest(PlanPayload):
     """Тіло POST/PUT /plans. Бізнес-правила перевіряє enforce_plan_rules, щоб повернути всі порушення разом."""
 
 
+class PlanNormativeCourse(BaseModel):
+    course_id: int | None
+    raw_title: str
+    trimester: int
+    credits: float
+
+
 class PlanResponse(BaseModel):
+    deanery_document_id: int | None = None
+    normative_courses: list[PlanNormativeCourse] = Field(default_factory=list)
     id: int = Field(..., description="Унікальний ідентифікатор індивідуального плану", examples=[1])
     student_id: int = Field(..., description="ID студента-власника", examples=[42])
     academic_year: int = Field(..., description="Навчальний рік", examples=[2026])
@@ -319,6 +328,16 @@ def _to_response(plan: IndividualPlan) -> PlanResponse:
     items = _plan_items(plan)
     return PlanResponse(
         id=plan.id,
+        deanery_document_id=plan.deanery_document_id,
+        normative_courses=[
+            PlanNormativeCourse(
+                course_id=entry.course_id,
+                raw_title=entry.raw_title,
+                trimester=entry.trimester.number,
+                credits=entry.credits,
+            )
+            for entry in (plan.deanery_document.normative_courses if plan.deanery_document else [])
+        ],
         student_id=plan.student_id,
         academic_year=plan.academic_year,
         course=plan.course_year,
@@ -741,6 +760,13 @@ def validate_plan(
     for v in plan_rules.check_total_program_credits(new_total, credit_summary.total_used):
         errors.append(RuleIssue(code=v.code, message=v.message, field=v.field))
 
+    from ..plan_checks import normative_course_ids
+
+    conflicts = plan_rules.check_deanery_conflicts(
+        [(index, item.course_id) for index, item in enumerate(normalized)],
+        normative_course_ids(db, student_id, payload.academic_year),
+    )
+    errors.extend(RuleIssue(code=v.code, message=v.message, field=v.field) for v in conflicts)
     evaluation = evaluate_plan_workload(
         db, student_id, payload.academic_year, normalized, payload.load_levels.model_dump()
     )
@@ -800,8 +826,22 @@ def submit_plan(
     items = _plan_items(plan)
     courses = _check_catalog(db, items)  # дисципліну могли заархівувати чи змінити після створення чернетки
     _ensure_credits_up_to_date(plan, items, courses)
-    enforce_submit_rules(db, plan, items, courses)
+    from ...services.plan_workload import latest_document
 
+    enforce_submit_rules(db, plan, items, courses)
+    document = latest_document(db, student_id, plan.academic_year, lock=True)
+    if (
+        document is None
+        or document.parse_status != db_enums.DocumentParseStatus.PARSED
+        or not document.normative_courses
+        or not document.parse_rows
+    ):
+        raise ApiError(
+            422,
+            "DEANERY_DOCUMENT_REQUIRED",
+            "Для подання потрібен останній успішно звірений документ деканату за цей рік",
+        )
+    plan.deanery_document = document
     plan.status = db_enums.PlanStatus.SUBMITTED
     db.commit()
     return _to_response(plan)

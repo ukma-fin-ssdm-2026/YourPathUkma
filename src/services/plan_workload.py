@@ -50,17 +50,23 @@ class WorkloadEvaluation:
     complete: bool
 
 
-def latest_parsed_document(db, student_id, academic_year):
-    return db.scalar(
+def latest_document(db, student_id, academic_year, *, lock=False):
+    query = (
         select(DeaneryPlanDocument)
         .where(
             DeaneryPlanDocument.student_id == student_id,
             DeaneryPlanDocument.academic_year == academic_year,
-            DeaneryPlanDocument.parse_status == enums.DocumentParseStatus.PARSED,
         )
         .order_by(DeaneryPlanDocument.uploaded_at.desc(), DeaneryPlanDocument.id.desc())
         .limit(1)
     )
+
+    return db.scalar(query.with_for_update() if lock else query)
+
+
+def latest_parsed_document(db, student_id, academic_year):
+    doc = latest_document(db, student_id, academic_year)
+    return doc if doc and doc.parse_status == enums.DocumentParseStatus.PARSED else None
 
 
 def evaluate_plan_workload(db, student_id, academic_year, items, load_levels=None):
@@ -91,7 +97,7 @@ def evaluate_plan_workload(db, student_id, academic_year, items, load_levels=Non
     missing_credits = False
     seen = set()
 
-    def add(course_id, title, trimester, value, source):
+    def add(course_id, title, trimester, value, source, document_hours=None):
         nonlocal missing_credits
         normalized_title = " ".join(title.casefold().split())
         matches = aliases.get(normalized_title, set())
@@ -106,7 +112,7 @@ def evaluate_plan_workload(db, student_id, academic_year, items, load_levels=Non
             missing_credits = True
         else:
             credits[tri] += Decimal(str(value))
-        weekly = weekly_hours(courses.get(course_id), trimester)
+        weekly = weekly_hours(courses.get(course_id), trimester) if document_hours is None else document_hours
         if weekly is None or value is None:
             missing[tri].append({"course_id": course_id, "title": title, "source": source})
         if weekly is not None:
@@ -117,7 +123,7 @@ def evaluate_plan_workload(db, student_id, academic_year, items, load_levels=Non
         value = semester_credits(course, item.trimester) if course else item.credits
         add(item.course_id, item.title, item.trimester, value, "plan")
     for entry in normative:
-        add(entry.course_id, entry.raw_title, entry.trimester.number, entry.credits, "deanery")
+        add(entry.course_id, entry.raw_title, entry.trimester.number, entry.credits, "deanery", entry.weekly_hours)
     for record in history:
         if record.document_id is not None and (doc is None or record.document_id != doc.id):
             continue

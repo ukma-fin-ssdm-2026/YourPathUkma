@@ -2191,6 +2191,92 @@ paths:
               description: Ідентифікатор запиту
               schema:
                 type: string
+  /api/v1/deanery-documents/{document_id}/retry:
+    post:
+      tags:
+      - Deanery documents
+      summary: Retry Document
+      operationId: retry_document_api_v1_deanery_documents__document_id__retry_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Document Id
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeaneryDocumentResponse'
+        '401':
+          description: 'Неавторизований доступ: відсутній або некоректний JWT-токен'
+          content:
+            application/json:
+              example:
+                code: UNAUTHORIZED
+                message: Відсутній або некоректний токен авторизації
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Ресурс не знайдено
+          content:
+            application/json:
+              example:
+                code: NOT_FOUND
+                message: Ресурс не знайдено
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 'Конфлікт: дія неможлива в поточному стані ресурсу'
+          content:
+            application/json:
+              example:
+                code: CONFLICT
+                message: Дія неможлива в поточному стані ресурсу
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Помилка валідації вхідних даних
+          content:
+            application/json:
+              example:
+                code: VALIDATION_ERROR
+                message: Невалідні вхідні дані
+                details:
+                - field: items.0.credits
+                  message: Input should be greater than 0
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Забагато запитів
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          headers:
+            Retry-After:
+              description: Секунди до повторної спроби
+              schema:
+                type: integer
+                minimum: 1
+            X-Request-ID:
+              description: Ідентифікатор запиту
+              schema:
+                type: string
   /api/v1/deanery-documents/{document_id}/file:
     get:
       tags:
@@ -6052,6 +6138,13 @@ components:
           - type: string
           - type: 'null'
           title: Parse Error
+        parse_rows:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/DocumentRowResponse'
+            type: array
+          - type: 'null'
+          title: Parse Rows
         uploaded_at:
           type: string
           format: date-time
@@ -6299,6 +6392,48 @@ components:
       - normative
       - elective
       title: DisciplineType
+    DocumentRowResponse:
+      properties:
+        raw_title:
+          type: string
+          title: Raw Title
+        trimester:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Trimester
+        credits:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Credits
+        weekly_hours:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Weekly Hours
+        raw_row:
+          type: string
+          title: Raw Row
+        error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error
+        course_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Course Id
+      type: object
+      required:
+      - raw_title
+      - trimester
+      - credits
+      - weekly_hours
+      - raw_row
+      - error
+      title: DocumentRowResponse
     ErrorDetail:
       properties:
         field:
@@ -7120,6 +7255,29 @@ components:
       - trimester
       - credits
       title: PlanItem
+    PlanNormativeCourse:
+      properties:
+        course_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Course Id
+        raw_title:
+          type: string
+          title: Raw Title
+        trimester:
+          type: integer
+          title: Trimester
+        credits:
+          type: number
+          title: Credits
+      type: object
+      required:
+      - course_id
+      - raw_title
+      - trimester
+      - credits
+      title: PlanNormativeCourse
     PlanPayload:
       properties:
         academic_year:
@@ -7159,6 +7317,16 @@ components:
         який має повертати 200.'
     PlanResponse:
       properties:
+        deanery_document_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Deanery Document Id
+        normative_courses:
+          items:
+            $ref: '#/components/schemas/PlanNormativeCourse'
+          type: array
+          title: Normative Courses
         id:
           type: integer
           title: Id

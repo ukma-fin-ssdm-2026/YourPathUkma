@@ -55,11 +55,12 @@ export function DeaneryPage({ pollMs }: { pollMs?: number }) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [target, setTarget] = useState<DeaneryDocument | null>(null);
 
-  // За замовчуванням у панелі найновіший розпізнаний документ.
-  const latestParsed = [...documents].reverse().find((doc) => doc.parse_status === "parsed");
+  const latestDocument = [...documents].sort(
+    (a, b) => b.uploaded_at.localeCompare(a.uploaded_at) || b.id - a.id,
+  )[0];
   const activeId = documents.some((doc) => doc.id === selectedId)
     ? selectedId
-    : (latestParsed?.id ?? null);
+    : (latestDocument?.id ?? null);
   const active = useDeaneryDocument(activeId, { pollMs });
   const courses = active.data?.parse_status === "parsed" ? active.data.normative_courses : null;
 
@@ -101,7 +102,7 @@ export function DeaneryPage({ pollMs }: { pollMs?: number }) {
           Документ деканату на {year}/{year + 1}
         </h1>
         <Link
-          to="/path/create"
+          to={`/path/create?year=${year}`}
           className="rounded-[10px] px-4 py-2.5 font-semibold text-ink ring-1 ring-inset ring-rule transition-[transform,background-color] duration-150 ease-out hover:bg-surface active:scale-[.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
         >
           Пропустити зараз

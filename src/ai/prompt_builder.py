@@ -201,7 +201,9 @@ def build_context(
             row = normative_load[entry.trimester.value]
             row["credits"] += float(entry.credits)
             course = db.get(Course, entry.course_id) if entry.course_id else None
-            hours = weekly_hours(course, entry.trimester.number)
+            hours = entry.weekly_hours
+            if hours is None:
+                hours = weekly_hours(course, entry.trimester.number)
             if hours is None:
                 row["complete"] = False
             else:
