@@ -79,11 +79,16 @@ export function ModerationPage() {
     setPage(1);
   };
 
-  const decide = (id: number, decision: Decision, reason?: string) => {
+  const decide = (
+    id: number,
+    decision: Decision,
+    reason?: string,
+    semesterMode?: "unknown" | "alternatives" | "continuation",
+  ) => {
     setError(null);
     setSummary(null);
     review.mutate(
-      { id, decision, reason },
+      { id, decision, reason, semesterMode },
       {
         onSuccess: () => {
           setSelected((prev) => new Set([...prev].filter((x) => x !== id)));
@@ -204,7 +209,7 @@ export function ModerationPage() {
             busy={busy}
             selected={selected.has(item.id)}
             onSelect={selectable ? (checked) => toggle(item.id, checked) : undefined}
-            onApprove={() => decide(item.id, "approve")}
+            onApprove={(semesterMode) => decide(item.id, "approve", undefined, semesterMode)}
             onReject={(reason) => decide(item.id, "reject", reason || undefined)}
           />
         ))}

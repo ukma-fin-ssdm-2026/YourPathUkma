@@ -42,7 +42,8 @@ export function canAdd(
   if (discipline.discipline_type === "normative") return { ok: false, reason: "normative" };
   if (plan.items.some((item) => item.course_id === discipline.id))
     return { ok: false, reason: "duplicate" };
-  if (plan.items.length >= MAX_ITEMS) return { ok: false, reason: "limit" };
+  const itemCount = discipline.semester_mode === "continuation" ? (discipline.offerings?.length ?? 1) : 1;
+  if (plan.items.length + itemCount > MAX_ITEMS) return { ok: false, reason: "limit" };
   return { ok: true };
 }
 
@@ -64,6 +65,20 @@ export function addDiscipline(
   studentDirections: string[],
 ): BuilderPlan {
   if (!canAdd(plan, discipline).ok) return plan;
+  if (discipline.semester_mode === "continuation" && discipline.offerings?.length) {
+    if (plan.items.length + discipline.offerings.length > MAX_ITEMS) return plan;
+    return {
+      ...plan,
+      items: [
+        ...plan.items,
+        ...discipline.offerings.map((offering) => ({
+          ...toPlanItem(discipline, studentDirections),
+          trimester: offering.trimester,
+          credits: offering.credits,
+        })),
+      ],
+    };
+  }
   return { ...plan, items: [...plan.items, toPlanItem(discipline, studentDirections)] };
 }
 
@@ -76,16 +91,30 @@ export function replaceWithAlternative(
   courseId: number,
   alternative: PlanAlternative,
 ): BuilderPlan {
-  const original = plan.items.find((item) => item.course_id === courseId);
+  const originals = plan.items.filter((item) => item.course_id === courseId);
+  const original = originals.find((item) => item.trimester === alternative.trimester);
   if (
     !original ||
     original.trimester !== alternative.trimester ||
     plan.items.some((item) => item.course_id === alternative.course_id)
-  ) return plan;
-
-  const { course_id, title, trimester, credits, is_free_elective, ai_explanation } = alternative;
-  const replacement: PlanItem = { course_id, title, trimester, credits, is_free_elective, ai_explanation };
-  return { ...plan, items: plan.items.map((item) => item === original ? replacement : item) };
+  )
+    return plan;
+  const replacements = originals.map((item) =>
+    item === original
+      ? alternative
+      : item.alternatives?.find((option) => option.course_id === alternative.course_id),
+  );
+  if (replacements.some((item) => !item)) return plan;
+  return {
+    ...plan,
+    items: plan.items.map((item) => {
+      const index = originals.indexOf(item);
+      if (index < 0) return item;
+      const { course_id, title, trimester, credits, is_free_elective, ai_explanation } =
+        replacements[index]!;
+      return { course_id, title, trimester, credits, is_free_elective, ai_explanation };
+    }),
+  };
 }
 
 export function setLoad(

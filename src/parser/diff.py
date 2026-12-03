@@ -40,6 +40,7 @@ class ExistingCourse:
     synced: bool = True  # курс створений синхронізацією (`last_sync_job_id` не порожній)
     instructors: Tuple[str, ...] = ()
     semesters: list = field(default_factory=list)
+    semester_mode: str = "unknown"
 
 
 @dataclass
@@ -109,6 +110,8 @@ def build_changes(
             for name in _COMPARED
             if name in payload and not _same(name, getattr(course, name), payload[name])
         }
+        if course.semester_mode == "unknown" and len(payload.get("semesters", [])) > 1:
+            diff.setdefault("semesters", {"old": course.semesters, "new": payload["semesters"]})
         if diff:
             update = {name: change["new"] for name, change in diff.items()}
             extras = {k: v for k, v in payload.items() if k not in _COMPARED}

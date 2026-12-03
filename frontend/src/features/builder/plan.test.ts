@@ -70,6 +70,22 @@ describe("toPlanItem", () => {
 });
 
 describe("canAdd / addDiscipline", () => {
+  it("додає всі семестри обов’язкового продовження з власними кредитами", () => {
+    const d = disciplineFixture({
+      id: 101,
+      semester_mode: "continuation",
+      offerings: [
+        { trimester: 1, credits: 3, weekly_hours: 2 },
+        { trimester: 2, credits: 4, weekly_hours: 5 },
+      ],
+    });
+    expect(
+      addDiscipline(emptyPlan(), d, []).items.map((item) => [item.trimester, item.credits]),
+    ).toEqual([
+      [1, 3],
+      [2, 4],
+    ]);
+  });
   it("додає дисципліну, але не дубль", () => {
     const d = disciplineFixture({ id: 101 });
     const once = addDiscipline(emptyPlan(), d, ["Software Engineering"]);

@@ -1,4 +1,5 @@
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
+# Використання ШІ: Codex додав класифікацію семестрів; перевірка: pytest і міграція.
 """
 Каталог: courses, instructors, course_instructors, directions, course_directions,
 certificate_programs, certificate_program_courses.
@@ -81,6 +82,7 @@ class Course(Base):
     description: Mapped[str] = mapped_column(Text, default="")  # недовірений вміст із САЗ
     credits: Mapped[float] = mapped_column(Credits)
     semesters: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    semester_mode: Mapped[str] = mapped_column(String(16), default="unknown", server_default="unknown")
     trimester: Mapped[Trimester] = mapped_column(db_enum(Trimester, "trimester"))
     recommended_year: Mapped[int] = mapped_column(SmallInteger)
     kind: Mapped[CourseKind] = mapped_column(db_enum(CourseKind, "course_kind"))

@@ -33,7 +33,7 @@ def weekly_hours(course, trimester):
 def semester_credits(course, trimester):
     """Use legacy credits only for courses with no semester metadata."""
     if not course.semesters:
-        return float(course.credits)
+        return float(course.credits) if course.trimester.number == trimester else None
     matches = [s for s in course.semesters if SEASONS.get(s.get("season")) == trimester]
     if len(matches) != 1 or matches[0].get("credits") is None:
         return None

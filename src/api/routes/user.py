@@ -29,6 +29,7 @@ from ...db.models.catalog import Course
 from ...db.models.history import AcademicRecord
 from ...db.models.users import StudentProfile, User
 from ...db.session import get_db
+from ...services.plan_workload import semester_credits
 from ..common import ApiError, ErrorDetail, error_responses, get_current_student_id
 from ..onboarding import get_onboarded_student
 from ..plan_checks import get_student_credit_summary, lock_student_for_credits
@@ -47,6 +48,7 @@ class CreditsInfo(BaseModel):
     free_choice_limit: int = Field(..., description="Ліміт вільного вибору", examples=[25])
     professional_used: float = Field(..., description="Профорієнтовні кредити", examples=[27.0])
     professional_limit: int = Field(..., description="Орієнтир профорієнтовних кредитів", examples=[54])
+    complete: Optional[bool] = Field(None, description="Чи відомі кредити всіх зобов’язань")
 
 
 class StudentInfo(BaseModel):
@@ -132,6 +134,7 @@ def _credits(db: Session, student_id: int) -> CreditsInfo:
         free_choice_limit=limits.free_choice_credits,
         professional_used=summary.professional_used,
         professional_limit=limits.professional_credits,
+        complete=summary.complete,
     )
 
 
@@ -290,15 +293,18 @@ def add_academic_history(
     ids = [r.course_id for r in payload.records if r.course_id is not None]
     courses: Dict[int, Course] = {}
     already_taken: set = set()
+    already_taken_courses: set = set()
+    known_categories = {}
+    known_years = {}
     if ids:
         courses = {c.id: c for c in db.scalars(select(Course).where(Course.id.in_(ids)))}
-        already_taken = set(
-            db.scalars(
-                select(AcademicRecord.course_id).where(
-                    AcademicRecord.student_id == student_id, AcademicRecord.course_id.in_(ids)
-                )
-            )
-        )
+        records = db.scalars(
+            select(AcademicRecord).where(AcademicRecord.student_id == student_id, AcademicRecord.course_id.in_(ids))
+        ).all()
+        already_taken = {(r.course_id, r.academic_year, r.trimester.number) for r in records}
+        already_taken_courses = {r.course_id for r in records}
+        known_categories = {r.course_id: r.category for r in records}
+        known_years = {r.course_id: r.academic_year for r in records}
 
     details: List[ErrorDetail] = []
     seen: set = set()
@@ -324,7 +330,13 @@ def add_academic_history(
                     )
                 )
                 continue
-            if rec.course_id in seen or rec.course_id in already_taken:
+            key = (rec.course_id, rec.academic_year, rec.trimester)
+            duplicate = any(k[0] == rec.course_id and k[2] == rec.trimester for k in seen | already_taken)
+            if course.semester_mode != "continuation":
+                duplicate = (
+                    duplicate or rec.course_id in already_taken_courses or any(k[0] == rec.course_id for k in seen)
+                )
+            if duplicate:
                 details.append(
                     ErrorDetail(
                         field=f"{prefix}.course_id",
@@ -332,8 +344,38 @@ def add_academic_history(
                     )
                 )
                 continue
-            seen.add(rec.course_id)
-            title, credits = course.title, course.credits
+            if (
+                course.semester_mode == "continuation"
+                and rec.course_id in known_years
+                and known_years[rec.course_id] != rec.academic_year
+            ):
+                details.append(
+                    ErrorDetail(
+                        field=f"{prefix}.academic_year",
+                        message="COURSE_YEAR_MISMATCH: семестри продовження мають належати одному навчальному року",
+                    )
+                )
+                continue
+            if rec.course_id in known_categories and known_categories[rec.course_id] != rec.category:
+                details.append(
+                    ErrorDetail(
+                        field=f"{prefix}.category",
+                        message="COURSE_CATEGORY_MISMATCH: категорія дисципліни не збігається з історією",
+                    )
+                )
+                continue
+            known_categories[rec.course_id] = rec.category
+            known_years[rec.course_id] = rec.academic_year
+            seen.add(key)
+            credits = semester_credits(course, rec.trimester)
+            if credits is None:
+                details.append(
+                    ErrorDetail(
+                        field=f"{prefix}.credits", message="SEMESTER_CREDITS_UNKNOWN: кредити семестру невідомі"
+                    )
+                )
+                continue
+            title = course.title
         else:
             if not rec.title:
                 details.append(
@@ -364,8 +406,19 @@ def add_academic_history(
     if not details:
         limits = Limits()
         credit_summary = get_student_credit_summary(db, student_id)
+        if not credit_summary.complete:
+            details.append(
+                ErrorDetail(field="records", message="CREDITS_DATA_INCOMPLETE: бракує кредитів у зобов’язаннях")
+            )
 
-        new_free = sum(r.credits for r in rows if r.category == db_enums.AcademicCategory.FREE_CHOICE)
+        adjustments = [
+            (r, credit_summary.counted_credits.get((r.course_id, r.academic_year, r.trimester.number), (0, False)))
+            for r in rows
+        ]
+        new_free = sum(
+            (r.credits if r.category == db_enums.AcademicCategory.FREE_CHOICE else 0) - (old if was_free else 0)
+            for r, (old, was_free) in adjustments
+        )
         free_total = round(credit_summary.free_choice_used + new_free, 1)
         if free_total > limits.free_choice_credits:
             msg = (
@@ -374,7 +427,7 @@ def add_academic_history(
             )
             details.append(ErrorDetail(field="records", message=msg))
 
-        new_total = sum(r.credits for r in rows)
+        new_total = sum(r.credits - old for r, (old, _) in adjustments)
         if credit_summary.total_used + new_total > limits.total_credits:
             details.append(
                 ErrorDetail(

@@ -24,8 +24,10 @@ from sqlalchemy.orm import Session
 from ..db import enums as db_enums
 from ..db.models import Course, IndividualPlan
 from ..db.models.history import AcademicRecord
+from ..db.models.preferences import PlanPreferences
 from ..db.models.users import StudentProfile
 from ..services import plan_rules
+from ..services.plan_workload import semester_credits
 from .common import ApiError, ErrorDetail
 
 _COUNTED_STATUSES = (
@@ -50,6 +52,9 @@ class StudentCreditSummary:
     professional_used: float
     recorded_course_ids: Set[int]
     seen_committed_course_ids: Set[int]
+    counted_offerings: set
+    counted_credits: dict
+    complete: bool
 
 
 def get_student_credit_summary(
@@ -71,7 +76,9 @@ def get_student_credit_summary(
     history_free = 0.0
     history_prof = 0.0
     recorded_course_ids: Set[int] = set()
-    recorded_plan_ids: Set[int] = set()
+    recorded_offerings = set()
+    counted_credits = {}
+    complete = True
 
     for r in records:
         history_total += r.credits
@@ -81,8 +88,11 @@ def get_student_credit_summary(
             history_prof += r.credits
         if r.course_id is not None:
             recorded_course_ids.add(r.course_id)
-        if r.plan_id is not None:
-            recorded_plan_ids.add(r.plan_id)
+            recorded_offerings.add((r.course_id, r.academic_year, r.trimester.number))
+            counted_credits[(r.course_id, r.academic_year, r.trimester.number)] = (
+                float(r.credits),
+                r.category == db_enums.AcademicCategory.FREE_CHOICE,
+            )
 
     query = select(IndividualPlan).where(
         IndividualPlan.student_id == student_id,
@@ -93,19 +103,43 @@ def get_student_credit_summary(
     if exclude_academic_year is not None:
         query = query.where(IndividualPlan.academic_year != exclude_academic_year)
 
-    committed_plans = db.scalars(query).all()
+    committed_plans = db.scalars(query.order_by(IndividualPlan.id)).all()
 
     committed_total = 0.0
     committed_free = 0.0
     committed_prof = 0.0
 
+    seen_offerings = set(recorded_offerings)
+    seen_terms = {(course_id, trimester) for course_id, _, trimester in recorded_offerings}
+    seen_choices = {}
     for plan in committed_plans:
-        if plan.id in recorded_plan_ids:
-            continue
         for item in plan.items:
-            if item.course_id in recorded_course_ids:
+            key = (item.course_id, plan.academic_year, item.trimester.number)
+            if item.course.semester_mode == "continuation":
+                if any(
+                    cid == item.course_id and was_free != (item.category == db_enums.PlanItemCategory.FREE_CHOICE)
+                    for (cid, _, _), (_, was_free) in counted_credits.items()
+                ):
+                    complete = False
+                if (item.course_id, item.trimester.number) in seen_terms:
+                    continue
+            elif item.course_id in recorded_course_ids:
                 continue
-            credits = float(item.course.credits if item.course else item.credits)
+            elif item.course.semester_mode == "alternatives" and item.course_id in seen_choices:
+                if seen_choices[item.course_id] != (plan.academic_year, item.trimester.number, item.category):
+                    complete = False
+                continue
+            elif item.course.semester_mode == "alternatives":
+                seen_choices[item.course_id] = (plan.academic_year, item.trimester.number, item.category)
+            elif key in seen_offerings:
+                continue
+            seen_offerings.add(key)
+            seen_terms.add((item.course_id, item.trimester.number))
+            credits = semester_credits(item.course, item.trimester.number) if item.course else None
+            if credits is None:
+                complete = False
+            credits = float(credits or 0)
+            counted_credits[key] = (credits, item.category == db_enums.PlanItemCategory.FREE_CHOICE)
             committed_total += credits
             if item.category == db_enums.PlanItemCategory.FREE_CHOICE:
                 committed_free += credits
@@ -127,7 +161,10 @@ def get_student_credit_summary(
         free_choice_used=free_choice_used,
         professional_used=professional_used,
         recorded_course_ids=recorded_course_ids,
-        seen_committed_course_ids=set(),
+        seen_committed_course_ids={key[0] for key in seen_offerings - recorded_offerings},
+        counted_offerings=seen_offerings,
+        counted_credits=counted_credits,
+        complete=complete,
     )
 
 
@@ -169,6 +206,53 @@ def collect_catalog_flag_violations(items: Sequence, courses: Dict[int, Course])
     return plan_rules.check_free_elective_flags(flags)
 
 
+def student_category_violations(db, student_id, academic_year, items, courses):
+    prefs = db.scalar(
+        select(PlanPreferences).where(
+            PlanPreferences.student_id == student_id, PlanPreferences.academic_year == academic_year
+        )
+    )
+    selected = {direction.direction_id for direction in prefs.directions} if prefs else set()
+    if not selected:
+        return collect_catalog_flag_violations(items, courses)
+    violations = []
+    for index, item in enumerate(items):
+        expected_free = not bool({direction.id for direction in courses[item.course_id].directions} & selected)
+        if item.is_free_elective != expected_free:
+            violations.append(
+                plan_rules.Violation(
+                    "FREE_ELECTIVE_FLAG_MISMATCH",
+                    "Категорія не відповідає напрямкам студента",
+                    f"items.{index}.is_free_elective",
+                )
+            )
+    return violations
+
+
+def already_counted(summary, course, academic_year, trimester):
+    if course.semester_mode == "continuation":
+        return any(cid == course.id and term == trimester for cid, _, term in summary.counted_offerings)
+    if course.semester_mode == "alternatives":
+        return any(cid == course.id for cid, _, _ in summary.counted_offerings)
+    return (
+        course.id in summary.recorded_course_ids or (course.id, academic_year, trimester) in summary.counted_offerings
+    )
+
+
+def conflicting_offering(summary, course, academic_year, trimester, is_free_elective):
+    if course.semester_mode not in {"alternatives", "continuation"}:
+        return False
+    category_conflict = any(
+        cid == course.id and was_free != is_free_elective
+        for (cid, _, _), (_, was_free) in summary.counted_credits.items()
+    )
+    return category_conflict or (
+        course.semester_mode != "continuation"
+        and course.id in summary.seen_committed_course_ids
+        and (course.id, academic_year, trimester) not in summary.counted_offerings
+    )
+
+
 def _collect_violations(
     db: Session,
     student_id: int,
@@ -177,18 +261,48 @@ def _collect_violations(
     courses: Dict[int, Course],
     exclude_plan_id: Optional[int] = None,
 ) -> List[plan_rules.Violation]:
-    violations = plan_rules.check_duplicate_courses([item.course_id for item in items])
+    violations = plan_rules.check_duplicate_courses([(item.course_id, item.trimester) for item in items])
     violations += plan_rules.check_not_only_free_electives([item.is_free_elective for item in items])
-    violations += collect_catalog_flag_violations(items, courses)
+    violations += student_category_violations(db, student_id, academic_year, items, courses)
 
+    credit_summary = get_student_credit_summary(db, student_id, exclude_plan_id)
+    if not credit_summary.complete:
+        violations.append(plan_rules.Violation("CREDITS_DATA_INCOMPLETE", "Бракує кредитів у зобов’язаннях", "items"))
+    for index, item in enumerate(items):
+        if conflicting_offering(
+            credit_summary, courses[item.course_id], academic_year, item.trimester, item.is_free_elective
+        ):
+            violations.append(
+                plan_rules.Violation(
+                    "COURSE_OFFERING_CONFLICT", "Інший варіант курсу вже є в активному плані", f"items.{index}"
+                )
+            )
+    # Вже зарахований семестр або активне зобов'язання не резервує кредити вдруге.
+    uncounted = [
+        item
+        for item in items
+        if not already_counted(credit_summary, courses[item.course_id], academic_year, item.trimester)
+    ]
     # Кредити рахуються за каталогом дисциплін
     current_free = round(
-        sum(courses[item.course_id].credits for item in items if getattr(item, "is_free_elective", False)), 1
+        sum(
+            semester_credits(courses[item.course_id], item.trimester) or 0
+            for item in uncounted
+            if getattr(item, "is_free_elective", False)
+        ),
+        1,
     )
-    current_total = round(sum(courses[item.course_id].credits for item in items), 1)
+    current_total = round(sum(semester_credits(courses[item.course_id], item.trimester) or 0 for item in uncounted), 1)
 
-    violations += plan_rules.check_free_elective_in_plan(current_free)
-    credit_summary = get_student_credit_summary(db, student_id, exclude_plan_id)
+    plan_free = round(
+        sum(
+            semester_credits(courses[item.course_id], item.trimester) or 0
+            for item in items
+            if getattr(item, "is_free_elective", False)
+        ),
+        1,
+    )
+    violations += plan_rules.check_free_elective_in_plan(plan_free)
     violations += plan_rules.check_free_elective_total(current_free, credit_summary.free_choice_used)
     violations += plan_rules.check_total_program_credits(current_total, credit_summary.total_used)
 

@@ -38,8 +38,20 @@ export function DisciplineCard({
       </div>
       <h2 className="break-words font-display text-[15px] leading-snug">{discipline.title}</h2>
       <p className="break-words text-[13px] text-ink-2">
-        {discipline.instructor} · {discipline.recommended_year} курс · {trimester}
+        {discipline.instructor} · {discipline.recommended_year} курс ·{" "}
+        {discipline.offerings?.length === 0 ? "Семестри потребують уточнення" : trimester}
       </p>
+      {discipline.offerings && discipline.offerings.length > 1 && (
+        <p className="break-words text-[13px] text-ink-2">
+          {discipline.semester_mode === "continuation" ? "Обов’язкове продовження" : "Варіанти"}:{" "}
+          {discipline.offerings
+            .map(
+              (o) =>
+                `${trimesterLabel(o.trimester as Trimester)} — ${formatCredits(o.credits)} кр.`,
+            )
+            .join(", ")}
+        </p>
+      )}
       {(discipline.certificate_programs ?? []).length > 0 && (
         <p className="break-words text-[13px] text-ink-2">
           Входить у сертифікат:{" "}
@@ -58,8 +70,14 @@ export function DisciplineCard({
       )}
       <div className="mt-auto flex items-center justify-between pt-1">
         <span className="font-display text-xl">
-          <b className="font-medium">{formatCredits(discipline.credits)}</b>{" "}
-          <small className="font-sans text-xs text-ink-2">{creditsWord(discipline.credits)}</small>
+          {discipline.offerings && discipline.offerings.length !== 1 ? null : (
+            <>
+              <b className="font-medium">{formatCredits(discipline.credits)}</b>{" "}
+              <small className="font-sans text-xs text-ink-2">
+                {creditsWord(discipline.credits)}
+              </small>
+            </>
+          )}
         </span>
         {reviewsUrl && (
           <a

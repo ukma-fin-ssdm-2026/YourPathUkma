@@ -25,7 +25,7 @@ class AcademicRecord(Base):
 
     __tablename__ = "academic_records"
     __table_args__ = (
-        UniqueConstraint("student_id", "course_id"),
+        UniqueConstraint("student_id", "course_id", "trimester", name="uq_record_offering"),
         CheckConstraint("course_year BETWEEN 1 AND 4", name="course_year_range"),
         CheckConstraint("credits > 0", name="credits_positive"),
     )

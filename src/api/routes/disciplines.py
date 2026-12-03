@@ -9,7 +9,7 @@
 
 from collections import defaultdict
 from enum import Enum
-from typing import Dict, List, Optional
+from typing import Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
@@ -17,11 +17,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from ...db.base import normalize_text
-from ...db.enums import CourseKind, PublicationStatus, Trimester
+from ...db.enums import CourseKind, PublicationStatus
 from ...db.models import Course, CourseDirection, CourseInstructor, Direction, Instructor
 from ...db.models.catalog import CertificateProgram, CertificateProgramCourse
 from ...db.session import get_db
 from ...parser.bundle import SemesterFields
+from ...services.semester_offerings import available_offerings
 from ..common import (
     ApiError,
     ErrorDetail,
@@ -54,6 +55,8 @@ class Discipline(BaseModel):
     semesters: List[SemesterFields] = Field(
         default_factory=list, description="Семестрові кредити й контактні години на тиждень із САЗ"
     )
+    semester_mode: Optional[Literal["unknown", "alternatives", "continuation"]] = None
+    offerings: List["SemesterOffering"] = Field(default_factory=list)
     directions: List[str] = Field(
         default_factory=list,
         description="Напрямки, для яких дисципліна профорієнтовна. Порожньо — дисципліна вільного вибору",
@@ -82,6 +85,12 @@ class Discipline(BaseModel):
     )
 
 
+class SemesterOffering(BaseModel):
+    trimester: int = Field(ge=1, le=3)
+    credits: float = Field(gt=0)
+    weekly_hours: Optional[float] = None
+
+
 class PaginatedDisciplinesResponse(BaseModel):
     disciplines: List[Discipline] = Field(..., description="Список дисциплін")
     pagination: PaginationInfo = Field(..., description="Метадані пагінації")
@@ -99,6 +108,11 @@ def to_discipline(course: Course, certificate_programs: Optional[List[str]] = No
         trimester=course.trimester.number,
         credits=course.credits,
         semesters=course.semesters,
+        semester_mode=getattr(course, "semester_mode", None) or "unknown",
+        offerings=[
+            SemesterOffering(trimester=o.trimester, credits=o.credits, weekly_hours=o.weekly_hours)
+            for o in available_offerings(course)
+        ],
         directions=[direction.name for direction in course.directions],
         certificate_programs=certificate_programs or [],
     )
@@ -150,8 +164,6 @@ def list_disciplines(
                 .where(Direction.name_normalized == normalize_text(direction))
             )
         )
-    if trimester:
-        query = query.where(Course.trimester == Trimester.from_number(trimester))
     if instructor:
         query = query.where(
             Course.id.in_(
@@ -160,22 +172,27 @@ def list_disciplines(
                 .where(Instructor.full_name_normalized.contains(normalize_text(instructor), autoescape=True))
             )
         )
-    if min_credits is not None:
-        query = query.where(Course.credits >= min_credits)
-    if max_credits is not None:
-        query = query.where(Course.credits <= max_credits)
     if recommended_year:
         query = query.where(Course.recommended_year == recommended_year)
     if discipline_type:
         query = query.where(Course.kind == CourseKind(discipline_type.value))
 
-    total = db.scalar(select(func.count()).select_from(query.subquery()))
-    courses = db.scalars(
-        query.options(selectinload(Course.course_instructors), selectinload(Course.directions))
-        .order_by(Course.id)
-        .offset(offset)
-        .limit(limit)
-    ).all()
+    query = query.options(selectinload(Course.course_instructors), selectinload(Course.directions)).order_by(Course.id)
+    if trimester is not None or min_credits is not None or max_credits is not None:
+        matching = [
+            course
+            for course in db.scalars(query).all()
+            if any(
+                (trimester is None or offering.trimester == trimester)
+                and (min_credits is None or offering.credits >= min_credits)
+                and (max_credits is None or offering.credits <= max_credits)
+                for offering in available_offerings(course)
+            )
+        ]
+        total, courses = len(matching), matching[offset : offset + limit]
+    else:
+        total = db.scalar(select(func.count()).select_from(query.order_by(None).subquery()))
+        courses = db.scalars(query.offset(offset).limit(limit)).all()
 
     course_ids = [c.id for c in courses]
     cert_map: Dict[int, List[str]] = defaultdict(list)

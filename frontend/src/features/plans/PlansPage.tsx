@@ -169,6 +169,9 @@ function PlansList({ mode }: { mode: "all" | "saved" }) {
                   </td>
                   <td className="px-3.5 py-3 text-right tabular-nums">
                     {formatCredits(plan.total_credits)}
+                    {plan.items.some((item) => item.credits_complete === false) && (
+                      <small className="block">неповні дані</small>
+                    )}
                   </td>
                   <td className="px-3.5 py-3 text-right tabular-nums">
                     {formatCredits(plan.free_elective_credits)}

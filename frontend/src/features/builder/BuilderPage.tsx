@@ -99,7 +99,10 @@ export function BuilderPage() {
   const aiEnabled =
     auxiliaryReady && config?.features.ai_generation === true && student?.can_create_plan === true;
   const generationUserId = useSession((state) => state.user?.id);
-  const generation = usePlanGeneration(`${generationUserId ?? "anonymous"}:${year}`, aiEnabled && !!generationUserId);
+  const generation = usePlanGeneration(
+    `${generationUserId ?? "anonymous"}:${year}`,
+    aiEnabled && !!generationUserId,
+  );
   const [pendingDraft, setPendingDraft] = useState<number | null>(null);
   const normative = document.data?.parse_status === "parsed" ? document.data.normative_courses : [];
 
@@ -169,6 +172,14 @@ export function BuilderPage() {
     .flatMap((y) => y.records)
     .map((record) => record.course_id)
     .filter((id): id is number => id !== null);
+  const takenTerms = (history.data?.years ?? [])
+    .flatMap((year) => year.records)
+    .filter((record) => record.course_id != null)
+    .map((record) => ({
+      course_id: record.course_id!,
+      academic_year: record.academic_year,
+      trimester: record.trimester,
+    }));
   const normativeIds = normative
     .map((course) => course.course_id)
     .filter((id): id is number => id !== null);
@@ -478,6 +489,7 @@ export function BuilderPage() {
             studentDirections={studentDirections}
             normativeIds={normativeIds}
             takenIds={takenIds}
+            takenTerms={takenTerms}
             onAdd={handleAdd}
             draggable
           />
