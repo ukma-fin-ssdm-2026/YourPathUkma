@@ -4467,6 +4467,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PlanGenerationResponse'
+        '503':
+          description: AI не налаштовано або вимкнено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: 'Неавторизований доступ: відсутній або некоректний JWT-токен'
           content:
@@ -6977,7 +6983,13 @@ components:
           - type: string
           - type: 'null'
           title: Error
-          description: Помилка, якщо status=failed
+          description: Безпечне повідомлення, якщо status=failed
+        error_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error Code
+          description: Код помилки генерації
         created_at:
           type: string
           format: date-time

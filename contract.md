@@ -1011,30 +1011,27 @@ Query: `academic_year` (необов'язковий). Відповідь `200`: 
 ```json
 {
   "academic_year": 2026,
-  "course": 3,
   "load_levels": { "autumn": "low", "spring": "medium", "summer": "medium" },
   "direction_ids": [1, 2],
   "include_free_electives": true,
   "preferred_instructor_ids": [7],
   "unwanted_instructor_ids": [12],
   "wants_certificate": true,
-  "certificate_program_id": null,
-  "deanery_document_id": 15
+  "certificate_program_id": null
 }
 ```
 
 | Поле | Обов'язкове | Обмеження |
 |---|---|---|
-| `academic_year`, `course` | так | Як у `CreatePlanRequest` |
+| `academic_year` | так | Рік початку навчального року, 2024–2030 |
 | `load_levels` | ні | Ігнорується для 4 курсу |
-| `direction_ids` | так | **1–3** елементи (FR-007); 4 → 422 |
+| `direction_ids` | ні | 0–3 напрямки; 4 → 422 |
 | `include_free_electives` | ні, `true` | `false` = лише профорієнтовні |
 | `preferred_instructor_ids`, `unwanted_instructor_ids` | ні | Списки не перетинаються |
 | `wants_certificate` | ні, `false` | |
 | `certificate_program_id` | ні | Конкретна програма, якщо обрана |
-| `deanery_document_id` | ні | Документ у статусі `parsed` для цього року |
 
-Тіло збігається з `Preferences` (§3.2.3) плюс `course` і `deanery_document_id`. Фронтенд перед генерацією зберігає побажання через `PUT /preferences/{academic_year}`, щоб вони не загубились, якщо генерація не вдасться.
+Тіло відповідає `Preferences` (§3.2.3). Сервер валідує його й зберігає версійний знімок у задачі; курс і останній розпізнаний документ беруться для власника задачі. Для четвертого курсу рівні розраховує сервер.
 
 Відповідь `202` + `Location: /api/v1/plan-generations/{id}`:
 
@@ -1042,11 +1039,11 @@ Query: `academic_year` (необов'язковий). Відповідь `200`: 
 { "id": 77, "status": "pending", "plan_id": null, "notices": [], "error": null, "created_at": "2026-10-08T10:00:00Z", "finished_at": null }
 ```
 
-Помилки: `401`, `409 COURSE_NOT_ELIGIBLE / GENERATION_IN_PROGRESS`, `422`, `429 RATE_LIMITED`.
+Помилки: `401`, `409 GENERATION_IN_PROGRESS`, `422`, `429 RATE_LIMITED`, `503 AI_DISABLED`. Задача має абсолютний дедлайн 300 секунд від створення.
 
 #### `GET /plan-generations/{generation_id}`
 
-Фронтенд опитує кожні 3 с. Відповідь `200`:
+Фронтенд опитує кожні 3 с лише активну задачу у видимій вкладці; ID зберігається для поточного студента та року. Відповідь `200`:
 
 ```json
 {
@@ -1057,13 +1054,14 @@ Query: `academic_year` (необов'язковий). Відповідь `200`: 
     { "code": "UNWANTED_INSTRUCTOR_UNAVOIDABLE", "message": "Дисципліну X за напрямком Data Science викладає лише обраний вами небажаний викладач", "course_id": 140 }
   ],
   "error": null,
+  "error_code": null,
   "created_at": "2026-10-08T10:00:00Z",
   "finished_at": "2026-10-08T10:01:12Z"
 }
 ```
 
 - `succeeded`: план збережено як `draft` з `origin: "ai_generated"`. Фронтенд завантажує `GET /plans/{plan_id}` (з `ai_explanation` і `alternatives` у `items`).
-- `failed`: `error` — рядок або `null`. Для помилок попереднього відбору рядок починається з `INSUFFICIENT_COURSE_CANDIDATES:` (недостатньо курсів для альтернатив) або `AI_CONTEXT_TOO_LARGE:` (перевищено бюджет контексту). Такі помилки завершують задачу до звернення до LLM. Конструктор далі працює вручну, без AI (R11).
+- `failed`: `error` — безпечне повідомлення, `error_code` — код, зокрема `AI_TIMEOUT`, `AI_UNAVAILABLE`, `INSUFFICIENT_COURSE_CANDIDATES` або `AI_CONTEXT_TOO_LARGE`. Відповіді провайдера не повертаються клієнту.
 - `notices`: повідомлення для студента, напр. про неможливість уникнути небажаного викладача (FR-006).
 
 ---
@@ -1697,3 +1695,7 @@ User stories US-001…US-010 відповідають тим самим FR і п
 ### Використання ШІ — відбір кандидатів
 
 Codex уточнив чинний формат `error` генерації та коди попередньої перевірки. Перевірка: API-регресії, TypeScript і ручна звірка маршруту.
+
+### Використання ШІ — відновлення AI-планувальника
+
+Codex уточнив контракт знімка, дедлайну, коду помилки і доступності AI. Перевірка: pytest та генерація OpenAPI.
