@@ -163,11 +163,13 @@ def test_moderation_preserves_hours_for_all_semesters(api):
         recommended_year=3,
         kind=enums.CourseKind.ELECTIVE,
         semesters=semesters,
+        semester_mode="alternatives",
     )
     pending = SimpleNamespace(change_type=enums.ModerationChangeType.ADD, sync_job_id=None, course_id=None)
     _apply_change(db, pending, None, data)
     c = db.get(Course, pending.course_id)
     assert c.semesters == semesters
+    assert c.semester_mode == "alternatives"
     _apply_change(
         db,
         SimpleNamespace(change_type=enums.ModerationChangeType.UPDATE, sync_job_id=None),
@@ -177,6 +179,59 @@ def test_moderation_preserves_hours_for_all_semesters(api):
     db.flush()
     db.expire(c)
     assert c.semesters[0]["weekly_hours"] == 0
+    assert c.semester_mode == "unknown"
+
+
+def test_ai_saves_continuation_alternatives_for_each_semester(api):
+    from src.ai.adapter import _validate_and_save
+    from src.ai.prompt_builder import build_context
+    from src.ai.response_parser import LLMResponse
+    from src.db.models.ai import PlanGeneration
+
+    _, db = api
+    courses = [course(db, f"ai-continuation-{i}") for i in range(3)]
+    for c in courses:
+        c.directions = list(db.get(Course, 101).directions)
+        c.semester_mode = "continuation"
+        c.semesters = [
+            {"number": 5, "season": "Осінь", "credits": 3, "weekly_hours": 2},
+            {"number": 6, "season": "Весна", "credits": 4, "weekly_hours": 4},
+        ]
+    document(db)
+    snapshot = {
+        "direction_ids": [3],
+        "load_levels": {"autumn": "medium", "spring": "medium", "summer": "medium"},
+        "unwanted_instructor_ids": [],
+        "preferred_instructor_ids": [],
+        "include_free_electives": True,
+        "wants_certificate": False,
+        "certificate_program_id": None,
+    }
+    gen = PlanGeneration(
+        student_id=42, academic_year=2029, preferences_snapshot={"version": 1, "preferences": snapshot}
+    )
+    db.add(gen)
+    db.flush()
+    response = LLMResponse.model_validate(
+        {
+            "plan": [
+                {"course_id": courses[0].id, "trimester": season, "category": "professional", "explanation": "test"}
+                for season in ("autumn", "spring")
+            ],
+            "alternatives": [
+                {
+                    "for_course_id": courses[0].id,
+                    "alternatives": [{"course_id": c.id, "explanation": "test"} for c in courses[1:]],
+                }
+            ],
+        }
+    )
+    ctx = build_context(db, 42, 2029, preferences_snapshot=snapshot)
+    plan = _validate_and_save(db, gen, response, ctx, 1)
+    assert plan.total_credits == 7
+    assert {item.trimester.value for item in plan.items} == {"autumn", "spring"}
+    assert all(len(item.alternatives) == 2 for item in plan.items)
+    assert all(alt.trimester == item.trimester for item in plan.items for alt in item.alternatives)
 
 
 # Використання ШІ: Codex перевірив нормативні кредити й години у зібраному контексті; перевірка: pytest.

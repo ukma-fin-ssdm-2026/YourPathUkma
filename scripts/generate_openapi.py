@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав примітку до згенерованої схеми; перевірка: генерація та pytest.
 import json
 import sys
 from pathlib import Path
@@ -15,6 +16,10 @@ OUT_DIR = ROOT / "docs" / "api"
 
 def main() -> None:
     schema = app.openapi()
+    schema["x-ai-use"] = {
+        "Використання ШІ": "Codex оновив схему семестрових пропозицій.",
+        "Перевірка": "Повторна генерація OpenAPI, API-тести та перевірка типів клієнта.",
+    }
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
     (OUT_DIR / "openapi-generated.yaml").write_text(

@@ -15,7 +15,7 @@ def validate_ai_items(db, generation, ctx, items, course_map, exclude_plan_id=No
     from ..api.common import ApiError
     from ..api.plan_checks import enforce_plan_rules, lock_student_for_credits
     from ..api.routes.plans import PlanItem, _check_catalog
-    from ..services.plan_workload import evaluate_plan_workload
+    from ..services.plan_workload import evaluate_plan_workload, semester_credits
 
     lock_student_for_credits(db, generation.student_id)
     already_taken = set(ctx.history_professional_ids) | set(ctx.history_free_choice_ids)
@@ -30,11 +30,14 @@ def validate_ai_items(db, generation, ctx, items, course_map, exclude_plan_id=No
         free = is_free_choice(course, ctx.direction_ids)
         if free and not ctx.include_free_electives:
             raise ValueError("Дисципліна не відповідає обраним напрямкам")
+        credits = semester_credits(course, item.trimester)
+        if credits is None:
+            raise ValueError("Не визначено кредити семестру дисципліни")
         normalized.append(
             PlanItem(
                 course_id=course.id,
                 title=course.title,
-                credits=float(course.credits),
+                credits=credits,
                 trimester=item.trimester,
                 is_free_elective=free,
                 ai_explanation=getattr(item, "ai_explanation", None),

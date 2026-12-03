@@ -38,14 +38,14 @@ class CatalogFlag:
     is_free_elective: bool
 
 
-def check_duplicate_courses(course_ids: Sequence[int]) -> List[Violation]:
-    """Одна дисципліна не може бути в плані двічі (UNIQUE plan_id, course_id)."""
+def check_duplicate_courses(course_ids: Sequence) -> List[Violation]:
+    """Не дозволяє повторення ідентичних дисциплін або семестрових слотів."""
     if len(course_ids) == len(set(course_ids)):
         return []
     return [
         Violation(
             code="DUPLICATE_COURSE",
-            message="Дисципліни в плані не повинні повторюватись (course_id має бути унікальним)",
+            message="Дисципліна не може повторюватись в одному триместрі",
         )
     ]
 

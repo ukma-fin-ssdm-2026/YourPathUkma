@@ -1,10 +1,8 @@
 # Використання ШІ: Codex додав перевірку міграції старих задач; перевірка: pytest.
 from alembic import command
 from sqlalchemy import create_engine, text
-from sqlalchemy.orm import Session
 
 from src.db.migrate import alembic_config
-from src.db.seed import seed_demo_data
 
 
 def test_snapshot_migration_preserves_completed_and_fails_pending(tmp_path):
@@ -12,11 +10,14 @@ def test_snapshot_migration_preserves_completed_and_fails_pending(tmp_path):
     config = alembic_config(url)
     command.upgrade(config, "0010")
     engine = create_engine(url)
-    with Session(engine) as db:
-        seed_demo_data(db)
-        db.commit()
     with engine.begin() as db:
-        student_id = db.scalar(text("SELECT user_id FROM student_profiles LIMIT 1"))
+        db.execute(
+            text(
+                "INSERT INTO users (id, ms_oid, email, full_name, role, created_at) "
+                "VALUES (42, 'test', 'test@example.test', 'Test', 'student', CURRENT_TIMESTAMP)"
+            )
+        )
+        student_id = 42
         db.execute(
             text(
                 "INSERT INTO plan_generations (student_id, academic_year, status, attempts, created_at) "

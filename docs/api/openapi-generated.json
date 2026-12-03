@@ -5791,6 +5791,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ApproveRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Зміну схвалено й застосовано",
@@ -8478,6 +8495,22 @@
         "type": "object",
         "title": "AdminUserPatch"
       },
+      "ApproveRequest": {
+        "properties": {
+          "semester_mode": {
+            "type": "string",
+            "enum": [
+              "unknown",
+              "alternatives",
+              "continuation"
+            ],
+            "title": "Semester Mode",
+            "default": "unknown"
+          }
+        },
+        "type": "object",
+        "title": "ApproveRequest"
+      },
       "AuditLogEntry": {
         "properties": {
           "id": {
@@ -9193,6 +9226,18 @@
             "examples": [
               54
             ]
+          },
+          "complete": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complete",
+            "description": "Чи відомі кредити всіх зобов’язань"
           }
         },
         "type": "object",
@@ -9505,6 +9550,29 @@
             "type": "array",
             "title": "Semesters",
             "description": "Семестрові кредити й контактні години на тиждень із САЗ"
+          },
+          "semester_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "unknown",
+                  "alternatives",
+                  "continuation"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Semester Mode"
+          },
+          "offerings": {
+            "items": {
+              "$ref": "#/components/schemas/SemesterOffering"
+            },
+            "type": "array",
+            "title": "Offerings"
           },
           "directions": {
             "items": {
@@ -10421,9 +10489,21 @@
           "credits": {
             "type": "number",
             "maximum": 30.0,
-            "exclusiveMinimum": 0.0,
+            "minimum": 0.0,
             "title": "Credits",
-            "description": "Кількість кредитів"
+            "description": "Кількість відомих кредитів; 0, якщо дані неповні"
+          },
+          "credits_complete": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Complete",
+            "description": "Чи відомі кредити цього семестру"
           },
           "is_free_elective": {
             "type": "boolean",
@@ -10668,12 +10748,24 @@
           "credits": {
             "type": "number",
             "maximum": 30.0,
-            "exclusiveMinimum": 0.0,
+            "minimum": 0.0,
             "title": "Credits",
-            "description": "Кількість кредитів ECTS",
+            "description": "Кредити ECTS; 0, якщо дані неповні",
             "examples": [
               5.0
             ]
+          },
+          "credits_complete": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Complete",
+            "description": "Чи відомі кредити цього семестру"
           },
           "is_free_elective": {
             "type": "boolean",
@@ -11290,6 +11382,38 @@
         ],
         "title": "SemesterFields"
       },
+      "SemesterOffering": {
+        "properties": {
+          "trimester": {
+            "type": "integer",
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Trimester"
+          },
+          "credits": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Credits"
+          },
+          "weekly_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekly Hours"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trimester",
+          "credits"
+        ],
+        "title": "SemesterOffering"
+      },
       "SessionStatus": {
         "properties": {
           "connected": {
@@ -11752,5 +11876,9 @@
       "name": "Certificates",
       "description": "Сертифікатні програми факультету"
     }
-  ]
+  ],
+  "x-ai-use": {
+    "Використання ШІ": "Codex оновив схему семестрових пропозицій.",
+    "Перевірка": "Повторна генерація OpenAPI, API-тести та перевірка типів клієнта."
+  }
 }

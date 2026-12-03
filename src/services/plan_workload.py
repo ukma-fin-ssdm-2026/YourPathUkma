@@ -1,6 +1,7 @@
 """One authoritative annual-credit and contact-hour evaluation for API and AI.
 
 Використання ШІ: Codex реалізував #291; перевірка: pytest, PostgreSQL.
+Використання ШІ: Codex виправив вибір семестрових кредитів; перевірка: pytest.
 ECTS never becomes contact hours. Legacy unknown values stay unknown.
 """
 
@@ -27,6 +28,16 @@ def weekly_hours(course, trimester):
     if len(matches) != 1:
         return None
     return matches[0].get("weekly_hours")
+
+
+def semester_credits(course, trimester):
+    """Use legacy credits only for courses with no semester metadata."""
+    if not course.semesters:
+        return float(course.credits) if course.trimester.number == trimester else None
+    matches = [s for s in course.semesters if SEASONS.get(s.get("season")) == trimester]
+    if len(matches) != 1 or matches[0].get("credits") is None:
+        return None
+    return float(matches[0]["credits"])
 
 
 @dataclass
@@ -77,9 +88,11 @@ def evaluate_plan_workload(db, student_id, academic_year, items, load_levels=Non
     credits = {str(t): Decimal(0) for t in (1, 2, 3)}
     hours = {str(t): Decimal(0) for t in (1, 2, 3)}
     missing = {str(t): [] for t in (1, 2, 3)}
+    missing_credits = False
     seen = set()
 
     def add(course_id, title, trimester, value, source):
+        nonlocal missing_credits
         normalized_title = " ".join(title.casefold().split())
         matches = aliases.get(normalized_title, set())
         if course_id is None and len(matches) == 1:
@@ -89,16 +102,20 @@ def evaluate_plan_workload(db, student_id, academic_year, items, load_levels=Non
             return
         seen.add(key)
         tri = str(trimester)
-        credits[tri] += Decimal(str(value))
-        weekly = weekly_hours(courses.get(course_id), trimester)
-        if weekly is None:
-            missing[tri].append({"course_id": course_id, "title": title, "source": source})
+        if value is None:
+            missing_credits = True
         else:
+            credits[tri] += Decimal(str(value))
+        weekly = weekly_hours(courses.get(course_id), trimester)
+        if weekly is None or value is None:
+            missing[tri].append({"course_id": course_id, "title": title, "source": source})
+        if weekly is not None:
             hours[tri] += Decimal(str(weekly))
 
     for item in items:
         course = courses.get(item.course_id)
-        add(item.course_id, item.title, item.trimester, float(course.credits) if course else item.credits, "plan")
+        value = semester_credits(course, item.trimester) if course else item.credits
+        add(item.course_id, item.title, item.trimester, value, "plan")
     for entry in normative:
         add(entry.course_id, entry.raw_title, entry.trimester.number, entry.credits, "deanery")
     for record in history:
@@ -108,7 +125,7 @@ def evaluate_plan_workload(db, student_id, academic_year, items, load_levels=Non
 
     total = round(float(sum(credits.values())), 1)
     errors, warnings = [], []
-    complete = doc is not None and not any(missing.values())
+    complete = doc is not None and not any(missing.values()) and not missing_credits
     workload = {}
     for tri in ("1", "2", "3"):
         known = float(hours[tri])
@@ -130,12 +147,13 @@ def evaluate_plan_workload(db, student_id, academic_year, items, load_levels=Non
         warnings.append(
             Violation(
                 "WORKLOAD_DATA_INCOMPLETE",
-                "Перевірка годин неповна: потрібні години всіх дисциплін і розпізнаний документ деканату",
+                "Перевірка неповна: потрібні кредити й години всіх дисциплін і розпізнаний документ деканату",
                 "workload",
             )
         )
-    for violation in check_annual_minimum(total):
-        warnings.append(Violation("YEAR_CREDITS_BELOW_MIN", violation.message, "items"))
+    if not missing_credits:
+        for violation in check_annual_minimum(total):
+            warnings.append(Violation("YEAR_CREDITS_BELOW_MIN", violation.message, "items"))
     levels = load_levels or {}
     if total >= 57 and any(getattr(v, "value", v) == "low" for v in levels.values()):
         warnings.append(

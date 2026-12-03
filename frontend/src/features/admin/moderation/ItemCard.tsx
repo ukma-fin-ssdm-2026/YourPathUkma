@@ -1,4 +1,5 @@
 // Використання ШІ: Claude створив картку, Codex додав перегляд пропозиції САЗ. Перевірка: moderation.test.tsx.
+// Використання ШІ: Codex додав класифікацію семестрів; перевірка: Vitest.
 import { useState } from "react";
 import type { ModerationItem } from "../../../api/types";
 import { Badge } from "../../../ui/Badge";
@@ -25,12 +26,17 @@ export function ItemCard({
   selected: boolean;
   /** Є лише для записів у черзі. */
   onSelect?: (checked: boolean) => void;
-  onApprove: () => void;
+  onApprove: (semesterMode?: "unknown" | "alternatives" | "continuation") => void;
   onReject: (reason: string) => void;
   busy: boolean;
 }) {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
+  const [semesterMode, setSemesterMode] = useState<"unknown" | "alternatives" | "continuation">(
+    "unknown",
+  );
+  const multipleSemesters =
+    Array.isArray(item.payload.semesters) && item.payload.semesters.length > 1;
   const view = TYPE_VIEW[item.change_type];
   const title = typeof item.payload.title === "string" ? item.payload.title : null;
   const pending = item.status === "pending";
@@ -91,6 +97,19 @@ export function ItemCard({
             </Button>
           </div>
         )}
+        {pending && multipleSemesters && !rejecting && (
+          <label className="mt-3 flex flex-col gap-1 text-sm">
+            Зв’язок між семестрами
+            <select
+              value={semesterMode}
+              onChange={(event) => setSemesterMode(event.target.value as typeof semesterMode)}
+            >
+              <option value="unknown">Не визначено</option>
+              <option value="alternatives">Незалежні варіанти</option>
+              <option value="continuation">Обов’язкове продовження</option>
+            </select>
+          </label>
+        )}
       </div>
       {pending && !rejecting && (
         <div
@@ -98,7 +117,11 @@ export function ItemCard({
             item.change_type === "add" ? "justify-end" : "sm:w-auto"
           }`}
         >
-          <Button size="sm" disabled={busy} onClick={onApprove}>
+          <Button
+            size="sm"
+            disabled={busy}
+            onClick={() => onApprove(multipleSemesters ? semesterMode : undefined)}
+          >
             Схвалити
           </Button>
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => setRejecting(true)}>

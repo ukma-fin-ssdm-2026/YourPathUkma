@@ -20,7 +20,11 @@ class SelectionError(ValueError):
 
 
 def seasons(course):
+    if any(s.get("credits") is None or s.get("credits") <= 0 for s in course.semesters):
+        return set()
     explicit = {SEASONS[s.get("season")] for s in course.semesters if s.get("season") in SEASONS}
+    if len(course.semesters) > 1 and course.semester_mode == "unknown":
+        return set()
     return explicit or {course.trimester}
 
 
@@ -42,6 +46,7 @@ def select_courses(ctx):
         c.id: c
         for c in ctx.available_courses
         if c.id not in excluded
+        and seasons(c)
         and (free_allowed or not c.direction_ids or bool(set(c.direction_ids) & set(ctx.direction_ids)))
     }
     ordered = sorted(eligible.values(), key=lambda c: rank(c, ctx))

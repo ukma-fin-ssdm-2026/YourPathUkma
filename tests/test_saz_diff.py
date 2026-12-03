@@ -47,6 +47,18 @@ def test_unchanged_course_produces_nothing():
     assert result.changes == []
 
 
+def test_unknown_multisemester_course_returns_to_moderation():
+    semesters = [{"season": "Осінь", "credits": 3}, {"season": "Весна", "credits": 4}]
+    payload = _payload("1", semesters=semesters)
+    unknown = build_changes({"1": payload}, [_existing("1", semesters=semesters)], complete=False)
+    assert len(unknown.changes) == 1
+    assert unknown.changes[0].payload["semesters"] == semesters
+    resolved = build_changes(
+        {"1": payload}, [_existing("1", semesters=semesters, semester_mode="alternatives")], complete=False
+    )
+    assert resolved.changes == []
+
+
 def test_changed_fields_become_update_with_diff():
     result = build_changes({"1": _payload("1", title="Нова назва", credits=3.5)}, [_existing("1")], complete=True)
     (change,) = result.changes

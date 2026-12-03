@@ -39,7 +39,9 @@ export function PlanItemCard({
     >
       <div className="flex items-start justify-between gap-2">
         <span className="break-words font-medium">{item.title}</span>
-        <b className="font-display text-sm">{formatCredits(item.credits)}</b>
+        <b className="font-display text-sm">
+          {item.credits_complete === false ? "Кредити невідомі" : formatCredits(item.credits)}
+        </b>
       </div>
       <div className="flex items-center justify-between gap-2 text-xs">
         {item.is_free_elective ? <span className="text-violet-text">вільний вибір</span> : <span />}
@@ -59,7 +61,9 @@ export function PlanItemCard({
       )}
       {item.ai_explanation && (
         <details className="border-t border-rule pt-2 text-xs">
-          <summary className="cursor-pointer font-semibold text-cobalt-d">Чому запропоновано</summary>
+          <summary className="cursor-pointer font-semibold text-cobalt-d">
+            Чому запропоновано
+          </summary>
           <p className="mt-1 wrap-break-word text-ink-2">{item.ai_explanation}</p>
         </details>
       )}
@@ -69,9 +73,15 @@ export function PlanItemCard({
           <ul className="mt-1 grid gap-2">
             {item.alternatives.map((alternative) => (
               <li key={alternative.course_id} className="grid gap-1">
-                <span className="wrap-break-word">{alternative.title} · {formatCredits(alternative.credits)} кр.</span>
+                <span className="wrap-break-word">
+                  {alternative.title} ·{" "}
+                  {alternative.credits_complete === false
+                    ? "кредити невідомі"
+                    : `${formatCredits(alternative.credits)} кр.`}
+                </span>
                 <button
                   type="button"
+                  disabled={alternative.credits_complete === false}
                   className="justify-self-start rounded-md px-1 py-1 text-cobalt-d hover:underline focus-visible:outline-2"
                   aria-label={`Замінити на ${alternative.title}`}
                   onClick={() => onAlternative(item.course_id, alternative)}

@@ -131,6 +131,9 @@ export function PlanViewPage() {
         </p>
       )}
 
+      {plan.items.some((item) => item.credits_complete === false) && (
+        <p role="status">Підсумок неповний: кредити деяких семестрів невідомі.</p>
+      )}
       <div className="grid divide-rule overflow-hidden rounded-2xl border border-rule bg-surface sm:grid-cols-3 sm:divide-x">
         <Metric title="Кредитів у плані" value={plan.total_credits} />
         <Metric title="Вільний вибір" value={plan.free_elective_credits} />
@@ -174,7 +177,11 @@ export function PlanViewPage() {
                           <small className="block text-xs text-violet-text">вільний вибір</small>
                         )}
                       </div>
-                      <b className="font-display text-sm">{formatCredits(item.credits)}</b>
+                      <b className="font-display text-sm">
+                        {item.credits_complete === false
+                          ? "Кредити невідомі"
+                          : formatCredits(item.credits)}
+                      </b>
                     </li>
                   ))}
                 </ul>

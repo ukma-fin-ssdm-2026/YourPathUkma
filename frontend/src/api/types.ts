@@ -60,6 +60,7 @@ export interface AuthResponse {
 }
 
 export interface Credits {
+  complete?: boolean | null;
   total_used: number;
   total_limit: number;
   free_choice_used: number;

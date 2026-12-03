@@ -42,7 +42,8 @@ def plans():
         with session_factory()() as db:
             plan = IndividualPlan(student_id=student_id, academic_year=year, course_year=3, status=status)
             plan.items = [
-                PlanItem(course_id=cid, trimester=db_enums.Trimester.AUTUMN, category=category) for cid in course_ids
+                PlanItem(course_id=cid, trimester=db.get(Course, cid).trimester, category=category)
+                for cid in course_ids
             ]
             db.add(plan)
             db.commit()
@@ -113,8 +114,11 @@ def test_new_plan_of_the_same_year_hits_the_total_limit(plans, courses, baseline
     # Ліміт на 1 кредит більший за вже використане, а новий план просить 2
     monkeypatch.setattr("src.services.plan_rules.FREE_ELECTIVE_LIMIT", already_used + 1.0)
 
-    item = SimpleNamespace(course_id=courses[1].id, credits=2.0, is_free_elective=True, trimester=1)
-    payload = SimpleNamespace(academic_year=YEAR, course=3, items=[item], model_fields_set=set())
     with session_factory()() as db, pytest.raises(ApiError) as caught:
-        enforce_plan_rules(db, STUDENT, payload, {courses[1].id: db.get(Course, courses[1].id)})
+        course = db.get(Course, courses[1].id)
+        item = SimpleNamespace(
+            course_id=course.id, credits=2.0, is_free_elective=True, trimester=course.trimester.number
+        )
+        payload = SimpleNamespace(academic_year=YEAR, course=3, items=[item], model_fields_set=set())
+        enforce_plan_rules(db, STUDENT, payload, {course.id: course})
     assert any(detail.message.startswith("FREE_ELECTIVE_TOTAL_EXCEEDED") for detail in caught.value.details)

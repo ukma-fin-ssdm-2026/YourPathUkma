@@ -42,16 +42,28 @@ export function useModerationItems({
 
 export function useReviewItem() {
   const queryClient = useQueryClient();
-  return useMutation<ModerationItem, ApiError, { id: number; decision: Decision; reason?: string }>(
+  return useMutation<
+    ModerationItem,
+    ApiError,
     {
-      mutationFn: ({ id, decision, reason }) =>
-        request<ModerationItem>(`/admin/moderation-items/${id}/${decision}`, {
-          method: "POST",
-          body: decision === "reject" && reason ? { reason } : undefined,
-        }),
-      onSettled: () => queryClient.invalidateQueries({ queryKey: ["admin", "moderation"] }),
-    },
-  );
+      id: number;
+      decision: Decision;
+      reason?: string;
+      semesterMode?: "unknown" | "alternatives" | "continuation";
+    }
+  >({
+    mutationFn: ({ id, decision, reason, semesterMode }) =>
+      request<ModerationItem>(`/admin/moderation-items/${id}/${decision}`, {
+        method: "POST",
+        body:
+          decision === "reject" && reason
+            ? { reason }
+            : semesterMode
+              ? { semester_mode: semesterMode }
+              : undefined,
+      }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["admin", "moderation"] }),
+  });
 }
 
 export function useBulkReview() {

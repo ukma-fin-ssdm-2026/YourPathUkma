@@ -56,6 +56,7 @@ class CourseContext:
     direction_ids: list[int]
     instructor_ids: list[int]  # для серверної фільтрації небажаних (не передається в LLM як текст)
     semesters: list = field(default_factory=list)
+    semester_mode: str = "unknown"
 
 
 @dataclass
@@ -175,6 +176,7 @@ def build_context(
                 description=course.description[:500] if course.description else "",
                 credits=course.credits,
                 semesters=course.semesters,
+                semester_mode=course.semester_mode,
                 trimester=course.trimester.value,
                 recommended_year=course.recommended_year,
                 direction_ids=[d.id for d in course.directions],
@@ -212,14 +214,33 @@ def build_context(
     history_free_choice_ids: list[int] = []
     history_free_choice_credits = 0.0
 
+    from ..services.semester_offerings import available_offerings
+
+    by_course = {course.id: course for course in all_elective_courses}
+    records_by_course = {}
+    for rec in history_records:
+        if rec.course_id is not None:
+            records_by_course.setdefault(rec.course_id, []).append(rec)
+    partial_continuations = set()
+    for course_id, records in records_by_course.items():
+        course = by_course.get(course_id)
+        if course is None or course.semester_mode != "continuation":
+            continue
+        expected = {offering.trimester for offering in available_offerings(course)}
+        completed = {record.trimester.number for record in records}
+        if expected and all(record.academic_year == academic_year for record in records) and completed < expected:
+            partial_continuations.add(course_id)
+
     for rec in history_records:
         if rec.course_id is None:
             continue
         if rec.category == db_enums.AcademicCategory.FREE_CHOICE:
-            history_free_choice_ids.append(rec.course_id)
+            if rec.course_id not in partial_continuations:
+                history_free_choice_ids.append(rec.course_id)
             history_free_choice_credits += rec.credits
         elif rec.category in (db_enums.AcademicCategory.PROFESSIONAL, db_enums.AcademicCategory.NORMATIVE):
-            history_professional_ids.append(rec.course_id)
+            if rec.course_id not in partial_continuations:
+                history_professional_ids.append(rec.course_id)
 
     # --- Плани попередніх років ---
     past_plans = db.scalars(
@@ -298,6 +319,7 @@ def build_prompt_parts(ctx: PromptContext) -> tuple[str, str]:
             "description": c.description,
             "credits": c.credits,
             "semesters": c.semesters,
+            "semester_mode": c.semester_mode,
             "trimester": c.trimester,
             "recommended_year": c.recommended_year,
             "direction_ids": c.direction_ids,
@@ -320,9 +342,10 @@ def build_prompt_parts(ctx: PromptContext) -> tuple[str, str]:
         "academic history, and available elective courses.\n\n"
         "RULES:\n"
         "1. Only use courses from the provided catalog (available_courses). Do not invent course IDs.\n"
-        "2. Each course can appear at most once in the plan.\n"
+        "2. For alternatives choose one semester; for continuation include every listed semester. "
+        "Never repeat a course in the same trimester.\n"
         "3. Assign each course to its correct trimester as listed in the catalog.\n"
-        "4. For each plan slot, provide exactly 2-3 alternative courses from the same trimester.\n"
+        "4. For each course provide 2-3 alternatives available in all of its chosen trimesters.\n"
         "5. Write explanations in Ukrainian.\n"
         "6. Consider the student's load level preferences per trimester.\n"
         "7. Prioritize courses matching the student's direction_ids.\n"

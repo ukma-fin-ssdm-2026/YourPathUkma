@@ -37,7 +37,7 @@ class PlanItem(Base):
     """
 
     __tablename__ = "plan_items"
-    __table_args__ = (UniqueConstraint("plan_id", "course_id"),)
+    __table_args__ = (UniqueConstraint("plan_id", "course_id", "trimester"),)
 
     id: Mapped[int] = mapped_column(BigIntId, Identity(), primary_key=True)
     plan_id: Mapped[int] = mapped_column(BigIntId, ForeignKey("individual_plans.id", ondelete="CASCADE"))
