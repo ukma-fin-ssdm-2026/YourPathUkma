@@ -303,7 +303,7 @@ function Reconciliation({
                   {!!row.candidates && row.candidates.length > 1 && (
                     <select
                       aria-label={`Обрати дисципліну: ${row.raw_title}, триместр ${row.trimester}`}
-                      className="mt-2 max-w-full rounded-lg border border-rule bg-surface px-2 py-1 text-sm"
+                      className="mt-2 block h-9 w-48 max-w-full truncate rounded-lg border border-rule bg-surface px-2 text-sm"
                       disabled={resolve.isPending}
                       value={row.course_id ?? ""}
                       onChange={(event) => resolve.mutate({ index, courseId: Number(event.target.value) })}
