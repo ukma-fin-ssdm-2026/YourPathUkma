@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.14.0] - 2026-12-03
+
+### Features
+
+- Add certificates item to main navigation
+  ([#321](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/321),
+  [`8f2c178`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/8f2c178cc0ec460e95af028a5d7b7be7eee8b065))
+
+
 ## [0.13.3] - 2026-12-03
 
 ### Bug Fixes
