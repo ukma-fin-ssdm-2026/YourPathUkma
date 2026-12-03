@@ -70,6 +70,18 @@ class NormativeCourseResponse(BaseModel):
     credits: float
 
 
+class CatalogCandidateResponse(BaseModel):
+    course_id: int
+    saz_code: str
+    title: str
+    credits: float
+    instructors: list[str]
+
+
+class ResolveDocumentRowRequest(BaseModel):
+    course_id: int = Field(gt=0, le=MAX_DATABASE_ID)
+
+
 class DocumentRowResponse(BaseModel):
     raw_title: str
     trimester: int | None
@@ -80,6 +92,9 @@ class DocumentRowResponse(BaseModel):
     course_id: int | None = None
     component: str = "normative"
     saz_code: str | None = None
+    catalog_credits: float | None = None
+    warning: str | None = None
+    candidates: list[CatalogCandidateResponse] = Field(default_factory=list)
 
 
 class DeaneryDocumentResponse(BaseModel):
@@ -124,11 +139,24 @@ def expire_pending_documents() -> None:
         expire_pending(db)
 
 
-def _match_rows(db, rows, *, historical=False):
+def _assign_match(row, candidate):
+    row["course_id"] = candidate["course_id"]
+    row["category"] = candidate["category"]
+    row["catalog_credits"] = candidate["credits"]
+    row["error"] = None
+    row["warning"] = (
+        "У каталозі САЗ інша кількість кредитів. Збережено кредити з документа."
+        if candidate["credits"] != row["credits"]
+        else None
+    )
+
+
+def _match_rows(db, rows, *, historical=False, previous_rows=()):
     titles = {normalize_text(row.raw_title) for row in rows if not row.error and not row.saz_code}
     codes = {row.saz_code for row in rows if not row.error and row.saz_code}
     query = (
         select(Course)
+        .options(selectinload(Course.course_instructors))
         .join(SyncJob, Course.last_sync_job_id == SyncJob.id)
         .where(
             SyncJob.source == db_enums.SyncSource.SAZ_CATALOG,
@@ -138,43 +166,61 @@ def _match_rows(db, rows, *, historical=False):
     if not historical:
         query = query.where(Course.publication_status == db_enums.PublicationStatus.PUBLISHED)
     catalog = list(db.scalars(query))
+    overrides = {
+        (row["raw_row"], row["trimester"]): row["course_id"]
+        for row in previous_rows
+        if row.get("manually_matched") and row.get("course_id")
+    }
     results, seen = [], set()
     for row in rows:
         result = asdict(row)
         if not row.error:
-            candidates = [
-                (course, semester_credits(course, row.trimester))
-                for course in catalog
-                if (
+            candidates = []
+            for course in catalog:
+                same_course = (
                     course.saz_code == row.saz_code
                     if row.saz_code
                     else course.title_normalized == normalize_text(row.raw_title)
                 )
-            ]
-            offered = [(course, credits) for course, credits in candidates if credits is not None]
-            matched = [course for course, credits in offered if credits == row.credits]
-            if not offered:
+                credits = semester_credits(course, row.trimester) if same_course else None
+                if credits is None:
+                    continue
+                category = (
+                    db_enums.AcademicCategory.NORMATIVE
+                    if row.component == "normative"
+                    else (
+                        db_enums.AcademicCategory.PROFESSIONAL
+                        if course.directions
+                        else db_enums.AcademicCategory.FREE_CHOICE
+                    )
+                )
+                candidates.append(
+                    {
+                        "course_id": course.id,
+                        "saz_code": course.saz_code,
+                        "title": course.title,
+                        "credits": credits,
+                        "category": category.value,
+                        "instructors": [link.instructor.full_name for link in course.course_instructors],
+                    }
+                )
+            result["candidates"] = candidates
+            override = overrides.get((row.raw_row, row.trimester))
+            chosen = next((candidate for candidate in candidates if candidate["course_id"] == override), None)
+            if chosen:
+                result["manually_matched"] = True
+            elif len(candidates) == 1:
+                chosen = candidates[0]
+            if not candidates:
                 result["error"] = "Не знайдено в каталозі САЗ для цього триместру"
-            elif not matched:
-                result["error"] = "Кредити документа відрізняються від даних САЗ"
-            elif len(matched) > 1:
+            elif chosen is None:
                 result["error"] = "Кілька збігів у каталозі САЗ"
             else:
-                course = matched[0]
-                key = (course.id, row.trimester)
+                key = (chosen["course_id"], row.trimester)
                 if key in seen:
                     result["error"] = "Дисципліна повторюється в цьому триместрі"
                 else:
-                    result["course_id"] = course.id
-                    result["category"] = (
-                        db_enums.AcademicCategory.NORMATIVE.value
-                        if row.component == "normative"
-                        else (
-                            db_enums.AcademicCategory.PROFESSIONAL.value
-                            if course.directions
-                            else db_enums.AcademicCategory.FREE_CHOICE.value
-                        )
-                    )
+                    _assign_match(result, chosen)
                     seen.add(key)
         results.append(result)
     return results
@@ -278,15 +324,30 @@ def process_document(document_id: int, deadline: datetime) -> None:
             or utcnow() >= deadline
         ):
             return
-        document.parse_rows = _match_rows(db, rows, historical=expected_year < current_academic_year())
-        if not error:
-            matched = [row for row in document.parse_rows if not row["error"]]
-            _store_courses(db, document, matched)
-            if len(matched) != len(document.parse_rows):
-                error = "Не всі дисципліни вдалося звірити з каталогом САЗ"
-        document.parse_error = error
-        document.parse_status = db_enums.DocumentParseStatus.FAILED if error else db_enums.DocumentParseStatus.PARSED
+        if error:
+            document.parse_rows = [{**asdict(row), "error": row.error or error} for row in rows]
+            document.parse_error = error
+            document.parse_status = db_enums.DocumentParseStatus.FAILED
+        else:
+            document.parse_rows = _match_rows(
+                db,
+                rows,
+                historical=expected_year < current_academic_year(),
+                previous_rows=document.parse_rows or [],
+            )
+            _apply_reconciliation(db, document)
         db.commit()
+
+
+def _apply_reconciliation(db, document):
+    rows = document.parse_rows
+    matched = [row for row in rows if row.get("course_id") is not None and not row["error"]]
+    _store_courses(db, document, matched)
+    has_unresolved = len(matched) != len(rows)
+    document.parse_error = "Не всі дисципліни вдалося звірити з каталогом САЗ" if has_unresolved else None
+    document.parse_status = (
+        db_enums.DocumentParseStatus.FAILED if has_unresolved else db_enums.DocumentParseStatus.PARSED
+    )
 
 
 def _to_response(doc: DeaneryPlanDocument) -> DeaneryDocumentResponse:
@@ -496,6 +557,62 @@ def retry_document(
     doc.parse_deadline = utcnow() + PARSE_TIMEOUT
     db.commit()
     background_tasks.add_task(process_document, doc.id, doc.parse_deadline)
+    return _to_response(doc)
+
+
+@router.put(
+    "/{document_id}/rows/{row_index}/match",
+    response_model=DeaneryDocumentResponse,
+    responses=error_responses(401, 404, 409, 422),
+)
+def resolve_document_row(
+    payload: ResolveDocumentRowRequest,
+    document_id: int = Path(..., gt=0, le=MAX_DATABASE_ID),
+    row_index: int = Path(..., ge=0),
+    student_id: int = Depends(get_current_student_id),
+    db: Session = Depends(get_db),
+):
+    db.get(StudentProfile, student_id, with_for_update=True)
+    doc = db.get(DeaneryPlanDocument, document_id, with_for_update=True)
+    if doc is None or doc.student_id != student_id:
+        raise ApiError(404, "DOCUMENT_NOT_FOUND", "Документ не знайдено")
+    if (
+        doc.parse_status == db_enums.DocumentParseStatus.PENDING
+        or db.scalar(select(IndividualPlan.id).where(IndividualPlan.deanery_document_id == document_id).limit(1))
+        is not None
+    ):
+        raise ApiError(409, "DOCUMENT_MATCH_LOCKED", "Документ обробляється або використовується в поданому плані")
+    rows = [row.copy() for row in doc.parse_rows or []]
+    if row_index >= len(rows):
+        raise ApiError(404, "DOCUMENT_ROW_NOT_FOUND", "Рядок документа не знайдено")
+    row = rows[row_index]
+    candidate = next((item for item in row.get("candidates", []) if item["course_id"] == payload.course_id), None)
+    if candidate is None:
+        raise ApiError(422, "INVALID_DOCUMENT_MATCH", "Оберіть дисципліну зі списку збігів")
+    course = db.get(Course, payload.course_id)
+    credits = semester_credits(course, row["trimester"]) if course else None
+    if (
+        credits is None
+        or course.last_sync_job_id is None
+        or course.saz_code != candidate["saz_code"]
+        or (not row.get("saz_code") and course.title_normalized != normalize_text(row["raw_title"]))
+        or (
+            doc.academic_year >= current_academic_year()
+            and course.publication_status != db_enums.PublicationStatus.PUBLISHED
+        )
+    ):
+        raise ApiError(409, "DOCUMENT_MATCH_OUTDATED", "Каталог змінився. Повторіть розпізнавання")
+    if any(
+        other.get("course_id") == payload.course_id and other["trimester"] == row["trimester"]
+        for index, other in enumerate(rows)
+        if index != row_index
+    ):
+        raise ApiError(409, "DOCUMENT_DUPLICATE_MATCH", "Цю дисципліну вже зіставлено в цьому триместрі")
+    _assign_match(row, {**candidate, "credits": credits})
+    row["manually_matched"] = True
+    doc.parse_rows = rows
+    _apply_reconciliation(db, doc)
+    db.commit()
     return _to_response(doc)
 
 

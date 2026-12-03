@@ -63,6 +63,25 @@ describe("formatBytes", () => {
 });
 
 describe("стани документа", () => {
+  it("зберігає вибір студента й показує кредити з обох джерел", async () => {
+    const candidates = [
+      { course_id: 101, saz_code: "A", title: "Алгебра", credits: 6, instructors: [] },
+      { course_id: 102, saz_code: "B", title: "Алгебра", credits: 5, instructors: [] },
+    ];
+    const row = { component: "normative", raw_title: "Алгебра", raw_row: "Алгебра", trimester: 1,
+      credits: 4, weekly_hours: null, error: "Кілька збігів", candidates };
+    db.documents.push(parsedDoc({ parse_status: "failed", parse_rows: [row] }));
+    server.use(http.put("*/api/v1/deanery-documents/7/rows/0/match", async ({ request }) => {
+      expect(await request.json()).toEqual({ course_id: 101 });
+      return HttpResponse.json(parsedDoc({ parse_rows: [{
+        ...row, course_id: 101, error: null, warning: "Різні кредити", catalog_credits: 6,
+      }] }));
+    }));
+    renderPage();
+    await user().selectOptions(await screen.findByRole("combobox", { name: /Обрати дисципліну: Алгебра/ }), "101");
+    expect(await screen.findByText(/У документі: 4 ЄКТС/)).toHaveTextContent("У каталозі: 6 ЄКТС");
+  });
+
   it("показує збіг тільки для рядка, прив’язаного до дисципліни каталогу", async () => {
     const row = { component: "normative", raw_row: "", trimester: 1, credits: 4, weekly_hours: null, error: null };
     db.documents.push(parsedDoc({

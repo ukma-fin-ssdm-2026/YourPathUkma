@@ -42,6 +42,9 @@ def test_match_rows_reports_unknown_and_duplicate_offerings(fake_session):
         trimester=Trimester.from_number(1),
         credits=3,
         directions=[],
+        title="Дисципліна",
+        saz_code="D1",
+        course_instructors=[],
     )
     fake_session.scalars.return_value = [course]
     rows = [
@@ -53,3 +56,23 @@ def test_match_rows_reports_unknown_and_duplicate_offerings(fake_session):
     assert results[0]["course_id"] == 1
     assert results[1]["error"] == "Дисципліна повторюється в цьому триместрі"
     assert results[2]["error"] == "Не знайдено в каталозі САЗ для цього триместру"
+
+
+def test_catalog_credit_mismatch_keeps_document_credits_and_unique_link(fake_session):
+    course = SimpleNamespace(
+        id=1,
+        title="Дисципліна",
+        title_normalized="дисципліна",
+        saz_code="D1",
+        semesters=None,
+        trimester=Trimester.from_number(1),
+        credits=6,
+        directions=[],
+        course_instructors=[],
+    )
+    fake_session.scalars.return_value = [course]
+    (result,) = deanery._match_rows(fake_session, [ParsedRow("Дисципліна", 1, 5, 0, "row")])
+    assert result["course_id"] == 1
+    assert result["credits"] == 5
+    assert result["catalog_credits"] == 6
+    assert result["warning"] and not result["error"]

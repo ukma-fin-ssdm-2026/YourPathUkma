@@ -112,8 +112,22 @@ def test_real_pdf_template_through_api():
             )
             for index, (title, entries) in enumerate(groups.items())
         ]
-        db.add_all(courses)
+        first = courses[0]
+        duplicate = Course(
+            saz_code="deanery-test-duplicate",
+            title=first.title,
+            title_normalized=first.title_normalized,
+            recommended_year=first.recommended_year,
+            kind=first.kind,
+            credits=first.credits,
+            trimester=first.trimester,
+            semesters=first.semesters,
+            last_sync_job_id=job_id,
+        )
+        db.add_all([*courses, duplicate])
         db.flush()
+        preferred_id = first.id
+        duplicate_id = duplicate.id
         course_ids = {course.id for course in courses}
         db.commit()
     client = TestClient(app)
@@ -126,7 +140,17 @@ def test_real_pdf_template_through_api():
         )
         assert upload.status_code == 202
         document_id = upload.json()["id"]
-        doc = client.get(upload.headers["Location"]).json()
+        location = upload.headers["Location"]
+        doc = client.get(location).json()
+        assert doc["parse_status"] == "failed"
+        for index, row in enumerate(doc["parse_rows"]):
+            if len(row["candidates"]) > 1:
+                assert {candidate["course_id"] for candidate in row["candidates"]} == {preferred_id, duplicate_id}
+                invalid = client.put(f"{location}/rows/{index}/match", json={"course_id": 101})
+                assert invalid.status_code == 422
+                choice = client.put(f"{location}/rows/{index}/match", json={"course_id": preferred_id})
+                assert choice.status_code == 200, choice.text
+        doc = client.get(location).json()
         assert doc["parse_status"] == "parsed", doc["parse_error"]
         normative = doc["normative_courses"]
         assert len(normative) == 16
@@ -144,6 +168,6 @@ def test_real_pdf_template_through_api():
         if document_id is not None:
             client.delete(f"/api/v1/deanery-documents/{document_id}")
         with session_factory()() as db:
-            db.execute(delete(Course).where(Course.id.in_(course_ids)))
+            db.execute(delete(Course).where(Course.id.in_(course_ids | {duplicate_id})))
             db.execute(delete(SyncJob).where(SyncJob.id == job_id))
             db.commit()

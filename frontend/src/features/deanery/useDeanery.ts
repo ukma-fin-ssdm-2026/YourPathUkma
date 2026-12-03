@@ -8,7 +8,7 @@ import type { DeaneryDocument } from "../../api/types";
 
 const LIST_KEY = ["deanery-documents"] as const;
 
-export function useDeaneryDocuments(academicYear: number) {
+export function useDeaneryDocuments(academicYear?: number) {
   return useQuery({
     queryKey: [...LIST_KEY, academicYear],
     queryFn: ({ signal }) =>
@@ -68,6 +68,20 @@ export function useRetryDocument(id: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => request<DeaneryDocument>(`/deanery-documents/${id}/retry`, { method: "POST" }),
+    onSuccess: (doc) => {
+      queryClient.setQueryData(["deanery-document", id], doc);
+      void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+    },
+  });
+}
+
+export function useResolveDocumentRow(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation<DeaneryDocument, ApiError, { index: number; courseId: number }>({
+    mutationFn: ({ index, courseId }) =>
+      request<DeaneryDocument>(`/deanery-documents/${id}/rows/${index}/match`, {
+        method: "PUT", body: { course_id: courseId },
+      }),
     onSuccess: (doc) => {
       queryClient.setQueryData(["deanery-document", id], doc);
       void queryClient.invalidateQueries({ queryKey: LIST_KEY });

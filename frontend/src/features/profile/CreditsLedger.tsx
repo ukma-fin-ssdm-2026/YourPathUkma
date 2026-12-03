@@ -72,18 +72,6 @@ export function CreditsLedger({ years }: { years: AcademicYear[] }) {
           />
         ))}
       </div>
-      {years.some((year) => year.records.some(isDocumentOnly)) && (
-        <section className="mt-5">
-          <h3 className="font-semibold">З документа деканату</h3>
-          {years.map((year) => (
-            <ul key={year.academic_year}>
-              {year.records.filter(isDocumentOnly).map((record) => (
-                <li key={record.id}>{academicYearLabel(year.academic_year)} · {record.title} · {formatCredits(record.credits)} ЄКТС</li>
-              ))}
-            </ul>
-          ))}
-        </section>
-      )}
       <ul className="mt-6 flex flex-wrap gap-7 border-t border-rule pt-5">
         {legend.map((item) => (
           <li key={item.label} className="flex items-center gap-2.5">

@@ -21,6 +21,7 @@ import {
   useDeaneryDocument,
   useDeaneryDocuments,
   useDeleteDocument,
+  useResolveDocumentRow,
   useUploadDocument,
 } from "./useDeanery";
 
@@ -225,7 +226,7 @@ export function DeaneryPage({ pollMs, archive = false }: { pollMs?: number; arch
         </div>
         <div className="min-w-0">
           {active.data?.parse_rows?.length ? (
-            <Reconciliation rows={active.data.parse_rows} />
+            <Reconciliation documentId={active.data.id} rows={active.data.parse_rows} />
           ) : (
             (!archive || courses) && <NormativePanel courses={courses} year={year} showNext={!archive} />
           )}
@@ -246,7 +247,10 @@ export function DeaneryPage({ pollMs, archive = false }: { pollMs?: number; arch
 }
 
 
-function Reconciliation({ rows }: { rows: NonNullable<DeaneryDocument["parse_rows"]> }) {
+function Reconciliation({
+  documentId, rows,
+}: { documentId: number; rows: NonNullable<DeaneryDocument["parse_rows"]> }) {
+  const resolve = useResolveDocumentRow(documentId);
   const isMatched = (row: (typeof rows)[number]) => row.course_id != null && !row.error;
   const matched = rows.filter(isMatched).length;
   return (
@@ -258,6 +262,7 @@ function Reconciliation({ rows }: { rows: NonNullable<DeaneryDocument["parse_row
           {matched < rows.length && <Badge tone="warn">Потребують перевірки: {rows.length - matched}</Badge>}
         </div>
       </div>
+      {resolve.error && <p role="alert" className="px-4 py-2 text-sm text-bad">{resolve.error.message}</p>}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[470px] border-collapse text-left text-sm">
           <caption className="sr-only">Результати звірки рядків документа</caption>
@@ -291,6 +296,27 @@ function Reconciliation({ rows }: { rows: NonNullable<DeaneryDocument["parse_row
                 <td className="px-4 py-3">
                   <Badge tone={isMatched(row) ? "ok" : "warn"}>{isMatched(row) ? "Зіставлено" : "Без збігу"}</Badge>
                   {row.error && <small className="mt-1 block text-ink-2">{row.error}</small>}
+                  {row.warning && row.catalog_credits != null && (
+                    <small className="mt-1 block text-warn">У документі: {formatCredits(row.credits ?? 0)} ЄКТС.
+                      У каталозі: {formatCredits(row.catalog_credits)} ЄКТС.</small>
+                  )}
+                  {!!row.candidates && row.candidates.length > 1 && (
+                    <select
+                      aria-label={`Обрати дисципліну: ${row.raw_title}, триместр ${row.trimester}`}
+                      className="mt-2 max-w-full rounded-lg border border-rule bg-surface px-2 py-1 text-sm"
+                      disabled={resolve.isPending}
+                      value={row.course_id ?? ""}
+                      onChange={(event) => resolve.mutate({ index, courseId: Number(event.target.value) })}
+                    >
+                      <option value="" disabled>Обрати дисципліну</option>
+                      {row.candidates.map((candidate) => (
+                        <option key={candidate.course_id} value={candidate.course_id}>
+                          {candidate.title} · {candidate.saz_code} · {formatCredits(candidate.credits)} ЄКТС
+                          {candidate.instructors.length ? ` · ${candidate.instructors.join(", ")}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </td>
               </tr>
             ))}

@@ -2288,6 +2288,105 @@ paths:
               description: Ідентифікатор запиту
               schema:
                 type: string
+  /api/v1/deanery-documents/{document_id}/rows/{row_index}/match:
+    put:
+      tags:
+      - Deanery documents
+      summary: Resolve Document Row
+      operationId: resolve_document_row_api_v1_deanery_documents__document_id__rows__row_index__match_put
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Document Id
+      - name: row_index
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+          title: Row Index
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveDocumentRowRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeaneryDocumentResponse'
+        '401':
+          description: 'Неавторизований доступ: відсутній або некоректний JWT-токен'
+          content:
+            application/json:
+              example:
+                code: UNAUTHORIZED
+                message: Відсутній або некоректний токен авторизації
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Ресурс не знайдено
+          content:
+            application/json:
+              example:
+                code: NOT_FOUND
+                message: Ресурс не знайдено
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 'Конфлікт: дія неможлива в поточному стані ресурсу'
+          content:
+            application/json:
+              example:
+                code: CONFLICT
+                message: Дія неможлива в поточному стані ресурсу
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Помилка валідації вхідних даних
+          content:
+            application/json:
+              example:
+                code: VALIDATION_ERROR
+                message: Невалідні вхідні дані
+                details:
+                - field: items.0.credits
+                  message: Input should be greater than 0
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Забагато запитів
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          headers:
+            Retry-After:
+              description: Секунди до повторної спроби
+              schema:
+                type: integer
+                minimum: 1
+            X-Request-ID:
+              description: Ідентифікатор запиту
+              schema:
+                type: string
   /api/v1/deanery-documents/{document_id}/file:
     get:
       tags:
@@ -5843,6 +5942,33 @@ components:
       - rejected
       - skipped
       title: BulkReviewResponse
+    CatalogCandidateResponse:
+      properties:
+        course_id:
+          type: integer
+          title: Course Id
+        saz_code:
+          type: string
+          title: Saz Code
+        title:
+          type: string
+          title: Title
+        credits:
+          type: number
+          title: Credits
+        instructors:
+          items:
+            type: string
+          type: array
+          title: Instructors
+      type: object
+      required:
+      - course_id
+      - saz_code
+      - title
+      - credits
+      - instructors
+      title: CatalogCandidateResponse
     CertificateAvailability:
       type: string
       enum:
@@ -6445,6 +6571,21 @@ components:
           - type: string
           - type: 'null'
           title: Saz Code
+        catalog_credits:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Catalog Credits
+        warning:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Warning
+        candidates:
+          items:
+            $ref: '#/components/schemas/CatalogCandidateResponse'
+          type: array
+          title: Candidates
       type: object
       required:
       - raw_title
@@ -7665,6 +7806,17 @@ components:
           description: Необов'язкова причина відхилення
       type: object
       title: RejectRequest
+    ResolveDocumentRowRequest:
+      properties:
+        course_id:
+          type: integer
+          maximum: 9.223372036854776e+18
+          exclusiveMinimum: 0.0
+          title: Course Id
+      type: object
+      required:
+      - course_id
+      title: ResolveDocumentRowRequest
     RuleIssue:
       properties:
         code:
