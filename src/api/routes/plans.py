@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав повторну перевірку змін AI-плану; перевірка: pytest.
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
 """
 Ресурс «Індивідуальні плани» (Plans): CRUD, перевірка, подання, експорт.
@@ -260,6 +261,21 @@ class PlanValidationResponse(BaseModel):
 
 
 def _plan_items(plan: IndividualPlan) -> List[PlanItem]:
+    from sqlalchemy.orm import object_session
+
+    from ...ai.validation import is_free_choice
+    from ...db.models.ai import PlanGeneration
+
+    direction_ids = None
+    db = object_session(plan)
+    if db is not None and plan.origin == db_enums.PlanOrigin.AI_GENERATED:
+        generation = db.scalar(
+            select(PlanGeneration)
+            .where(PlanGeneration.plan_id == plan.id, PlanGeneration.student_id == plan.student_id)
+            .order_by(PlanGeneration.id.desc())
+        )
+        if generation and generation.preferences_snapshot:
+            direction_ids = generation.preferences_snapshot["preferences"]["direction_ids"]
     return [
         PlanItem(
             course_id=item.course_id,
@@ -274,7 +290,11 @@ def _plan_items(plan: IndividualPlan) -> List[PlanItem]:
                     title=alt.course.title,
                     trimester=alt.trimester.number,
                     credits=alt.course.credits,
-                    is_free_elective=alt.course.kind == db_enums.CourseKind.ELECTIVE and not alt.course.directions,
+                    is_free_elective=(
+                        is_free_choice(alt.course, direction_ids)
+                        if direction_ids is not None
+                        else alt.course.kind == db_enums.CourseKind.ELECTIVE and not alt.course.directions
+                    ),
                     rank=alt.rank,
                     ai_explanation=alt.explanation,
                 )
@@ -583,6 +603,23 @@ def update_plan(
         raise ApiError(409, "PLAN_NOT_EDITABLE", "Редагувати можна лише план у статусі draft")
     _check_course_year(payload.course, profile)
     courses = _check_catalog(db, payload.items)
+    if plan.origin == db_enums.PlanOrigin.AI_GENERATED:
+        from ...ai.prompt_builder import build_context
+        from ...ai.validation import validate_ai_items
+        from ...db.models.ai import PlanGeneration
+
+        generation = db.scalar(
+            select(PlanGeneration)
+            .where(PlanGeneration.plan_id == plan.id, PlanGeneration.student_id == student_id)
+            .order_by(PlanGeneration.id.desc())
+        )
+        if generation and generation.preferences_snapshot:
+            ctx = build_context(db, student_id, plan.academic_year, generation.preferences_snapshot["preferences"])
+            try:
+                items = validate_ai_items(db, generation, ctx, payload.items, courses, exclude_plan_id=plan.id)
+            except ValueError as exc:
+                raise ApiError(422, "VALIDATION_ERROR", str(exc)) from exc
+            payload = payload.model_copy(update={"items": items})
     enforce_plan_rules(db, student_id, payload, courses, exclude_plan_id=plan.id)
     plan.items.clear()
     db.flush()

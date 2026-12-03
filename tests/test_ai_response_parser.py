@@ -216,11 +216,9 @@ def test_parse_raises_on_too_many_alternatives():
 # ---------------------------------------------------------------------------
 
 
-def test_parse_empty_plan_is_valid():
-    """Порожній план — LLM може повернути порожній список (edge case)."""
-    data = {"plan": [], "alternatives": [], "notices": []}
-    result = parse(json.dumps(data))
-    assert result.plan == []
+def test_parse_empty_plan_is_rejected():
+    with pytest.raises(ParseError):
+        parse(json.dumps({"plan": [], "alternatives": [], "notices": []}))
 
 
 def test_parse_explanation_defaults_to_empty_string():
@@ -234,6 +232,25 @@ def test_parse_explanation_defaults_to_empty_string():
         ],
         "notices": [],
     }
-    result = parse(json.dumps(data))
-    assert result.plan[0].explanation == ""
-    assert result.alternatives[0].alternatives[0].explanation == ""
+    with pytest.raises(ParseError):
+        parse(json.dumps(data))
+
+
+# Використання ШІ: Codex додав перевірку повноти пояснень та унікальності альтернатив; перевірка: pytest.
+@pytest.mark.parametrize(
+    "mutation", ["empty_explanation", "duplicate_alternative", "duplicate_slot", "self_alternative"]
+)
+def test_parse_rejects_incomplete_or_duplicate_alternatives(mutation):
+    from copy import deepcopy
+
+    data = deepcopy(VALID_RESPONSE)
+    if mutation == "empty_explanation":
+        data["alternatives"][0]["alternatives"][0]["explanation"] = "   "
+    elif mutation == "duplicate_alternative":
+        data["alternatives"][0]["alternatives"][1]["course_id"] = 201
+    elif mutation == "duplicate_slot":
+        data["alternatives"].append(deepcopy(data["alternatives"][0]))
+    else:
+        data["alternatives"][0]["alternatives"][0]["course_id"] = 101
+    with pytest.raises(ParseError):
+        parse(json.dumps(data))

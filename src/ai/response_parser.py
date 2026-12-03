@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав перевірку унікальності й пояснень; перевірка: pytest.
 """
 Парсинг та валідація JSON-відповіді LLM (FR-009, FR-010).
 
@@ -125,6 +126,22 @@ def parse(raw_text: str) -> LLMResponse:
         response = LLMResponse.model_validate(data)
     except Exception as exc:
         raise ParseError(f"Відповідь LLM не відповідає очікуваній схемі: {exc}") from exc
+
+    if not response.plan or any(not item.explanation.strip() for item in response.plan):
+        raise ParseError("План має містити дисципліни з непорожніми поясненнями")
+    plan_ids_list = [item.course_id for item in response.plan]
+    slot_ids = [slot.for_course_id for slot in response.alternatives]
+    if len(set(plan_ids_list)) != len(plan_ids_list) or len(set(slot_ids)) != len(slot_ids):
+        raise ParseError("Дисципліни та слоти альтернатив не можуть повторюватися")
+    for slot in response.alternatives:
+        ids = [alt.course_id for alt in slot.alternatives]
+        if (
+            slot.for_course_id not in plan_ids_list
+            or slot.for_course_id in ids
+            or len(ids) != len(set(ids))
+            or any(not alt.explanation.strip() for alt in slot.alternatives)
+        ):
+            raise ParseError("Альтернативи мають бути різними та містити пояснення")
 
     # FR-009: кожен слот плану повинен мати 2–3 альтернативи
     plan_ids = {item.course_id for item in response.plan}

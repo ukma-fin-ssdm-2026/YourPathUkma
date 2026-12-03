@@ -87,6 +87,9 @@ def cleanup_ai_data():
                         kind=db_enums.CourseKind.ELECTIVE,
                         publication_status=db_enums.PublicationStatus.PUBLISHED,
                     )
+                    from src.db.models.catalog import Direction
+
+                    course.directions = [db.get(Direction, 3)]
                     db.add(course)
         db.commit()
     yield
@@ -116,6 +119,7 @@ def elective_courses() -> list[int]:
                 .where(
                     Course.kind == db_enums.CourseKind.ELECTIVE,
                     Course.publication_status == db_enums.PublicationStatus.PUBLISHED,
+                    Course.trimester == db_enums.Trimester.AUTUMN,
                 )
                 .order_by(Course.id)
                 .limit(3)
@@ -136,7 +140,7 @@ def generation(student_id: int) -> int:
             preferences_snapshot={
                 "version": 1,
                 "preferences": {
-                    "direction_ids": [],
+                    "direction_ids": [3],
                     "load_levels": {"autumn": "medium", "spring": "medium", "summer": "medium"},
                     "unwanted_instructor_ids": [],
                     "preferred_instructor_ids": [],
@@ -258,8 +262,8 @@ def test_run_plan_item_category_professional(generation: int, elective_courses: 
                 {
                     "for_course_id": main_id,
                     "alternatives": [
-                        {"course_id": alt1_id, "explanation": ""},
-                        {"course_id": alt2_id, "explanation": ""},
+                        {"course_id": alt1_id, "explanation": "Пояснення"},
+                        {"course_id": alt2_id, "explanation": "Пояснення"},
                     ],
                 }
             ],
@@ -328,13 +332,15 @@ def test_run_fails_on_nonexistent_course_id(generation: int):
     """LLM повернув неіснуючий course_id → validation error."""
     llm_text = json.dumps(
         {
-            "plan": [{"trimester": "autumn", "course_id": 999999, "category": "professional", "explanation": ""}],
+            "plan": [
+                {"trimester": "autumn", "course_id": 999999, "category": "professional", "explanation": "Пояснення"}
+            ],
             "alternatives": [
                 {
                     "for_course_id": 999999,
                     "alternatives": [
-                        {"course_id": 999998, "explanation": ""},
-                        {"course_id": 999997, "explanation": ""},
+                        {"course_id": 999998, "explanation": "Пояснення"},
+                        {"course_id": 999997, "explanation": "Пояснення"},
                     ],
                 }
             ],
@@ -368,7 +374,7 @@ def test_run_skips_already_pending(student_id: int, generation: int, elective_co
 # ---------------------------------------------------------------------------
 
 
-def test_run_fails_when_free_elective_limit_exceeded(generation: int, elective_courses: list[int]):
+def test_llm_free_category_does_not_override_server_classification(generation: int, elective_courses: list[int]):
     """FR-010: генерація fails якщо new free_choice credits перевищують ліміт."""
     from src.db.models.history import AcademicRecord
 
@@ -391,20 +397,17 @@ def test_run_fails_when_free_elective_limit_exceeded(generation: int, elective_c
         db.add(record)
         db.commit()
 
-    # LLM пропонує ще 4 кредити вільного вибору → 24+4=28 > 25
-    with session_factory()() as db:
-        course = db.get(Course, main_id)
-        course_credits = course.credits if course else 4.0
-
     llm_text = json.dumps(
         {
-            "plan": [{"trimester": "autumn", "course_id": main_id, "category": "free_choice", "explanation": ""}],
+            "plan": [
+                {"trimester": "autumn", "course_id": main_id, "category": "free_choice", "explanation": "Пояснення"}
+            ],
             "alternatives": [
                 {
                     "for_course_id": main_id,
                     "alternatives": [
-                        {"course_id": alt1_id, "explanation": ""},
-                        {"course_id": alt2_id, "explanation": ""},
+                        {"course_id": alt1_id, "explanation": "Пояснення"},
+                        {"course_id": alt2_id, "explanation": "Пояснення"},
                     ],
                 }
             ],
@@ -418,12 +421,9 @@ def test_run_fails_when_free_elective_limit_exceeded(generation: int, elective_c
 
         with session_factory()() as db:
             gen = db.get(PlanGeneration, generation)
-            # Якщо credits курсу ≤ 1 — ліміт може не порушитись, пропускаємо
-            if gen.status == db_enums.GenerationStatus.SUCCEEDED and course_credits <= 1.0:
-                pytest.skip("Кредити дисципліни замалі для порушення ліміту")
-            if course_credits > 1.0:
-                assert gen.status == db_enums.GenerationStatus.FAILED
-                assert gen.error_code == "VALIDATION_ERROR"
+            assert gen.status == db_enums.GenerationStatus.SUCCEEDED
+            plan = db.get(IndividualPlan, gen.plan_id)
+            assert plan.items[0].category == db_enums.PlanItemCategory.PROFESSIONAL
     finally:
         # Прибираємо тестовий запис
         with session_factory()() as db:
@@ -705,3 +705,152 @@ def test_unchanged_long_description_does_not_fail_revalidation(generation, elect
         with session_factory()() as db:
             db.get(Course, main).description = original
             db.commit()
+
+
+# Використання ШІ: Codex додав перевірку триместру основної дисципліни; перевірка: pytest.
+def test_wrong_trimester_main_course_is_not_saved(generation, elective_courses):
+    main, alt1, alt2 = elective_courses
+    data = json.loads(_make_valid_llm_response([main], [(main, [alt1, alt2])]))
+    with session_factory()() as db:
+        course = db.get(Course, main)
+        data["plan"][0]["trimester"] = "spring" if course.trimester.value != "spring" else "autumn"
+    with patch("src.ai.llm_client.generate", return_value=(json.dumps(data), 1)):
+        adapter.run(generation)
+    with session_factory()() as db:
+        task = db.get(PlanGeneration, generation)
+        assert task.status == db_enums.GenerationStatus.FAILED
+        assert task.plan_id is None
+
+
+# Використання ШІ: Codex додав перевірку триместру альтернативи; перевірка: pytest.
+def test_wrong_trimester_alternative_is_not_saved(generation):
+    response = _make_valid_llm_response([101], [(101, [102, 205])])
+    with patch("src.ai.llm_client.generate", return_value=(response, 1)):
+        adapter.run(generation)
+    with session_factory()() as db:
+        task = db.get(PlanGeneration, generation)
+        assert task.status == db_enums.GenerationStatus.FAILED
+        assert task.plan_id is None
+
+
+# Використання ШІ: Codex перевірив анонімність фактичного запиту до LLM; перевірка: pytest.
+def test_sent_prompt_excludes_student_identifiers(generation, student_id, elective_courses):
+    from src.db.models.users import User
+
+    main, alt1, alt2 = elective_courses
+    response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
+    with session_factory()() as db:
+        user = db.get(User, student_id)
+        email, name = user.email, user.full_name
+    with patch("src.ai.llm_client.generate", return_value=(response, 1)) as call:
+        adapter.run(generation)
+    sent = "\n".join(call.call_args.args[:2])
+    assert email not in sent
+    assert name not in sent
+    assert '"student_id"' not in sent
+
+
+# Використання ШІ: Codex перевірив альтернативу як повну заміну плану; перевірка: pytest.
+def test_alternative_is_checked_as_complete_replacement(generation, elective_courses):
+    main, alt1, alt2 = elective_courses
+    with session_factory()() as db:
+        course = db.get(Course, alt1)
+        course.directions.clear()
+        db.commit()
+    response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
+    with patch("src.ai.llm_client.generate", return_value=(response, 1)):
+        adapter.run(generation)
+    with session_factory()() as db:
+        task = db.get(PlanGeneration, generation)
+        assert task.status == db_enums.GenerationStatus.FAILED
+        assert task.plan_id is None
+
+
+# Використання ШІ: Codex перевірив серверну валідацію зміни AI-плану; перевірка: pytest.
+def test_ai_plan_update_rejects_newly_nonprofessional_alternative(generation, elective_courses, student_id):
+    from fastapi.testclient import TestClient
+
+    from src.api.common import get_current_student_id
+    from src.api.main import app
+    from src.api.onboarding import get_onboarded_student
+    from src.db.models.catalog import Direction
+
+    main, alt1, alt2 = elective_courses
+    response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
+    with patch("src.ai.llm_client.generate", return_value=(response, 1)):
+        adapter.run(generation)
+    with session_factory()() as db:
+        plan_id = db.get(PlanGeneration, generation).plan_id
+        course = db.get(Course, alt1)
+        course.directions = [db.get(Direction, 2)]
+        db.commit()
+        item = {
+            "course_id": alt1,
+            "title": course.title,
+            "trimester": course.trimester.number,
+            "credits": float(course.credits),
+            "is_free_elective": False,
+        }
+    app.dependency_overrides[get_current_student_id] = lambda: student_id
+    app.dependency_overrides[get_onboarded_student] = lambda: SimpleNamespace(user_id=student_id, course_year=3)
+    try:
+        body = {"academic_year": ACADEMIC_YEAR, "course": 3, "items": [item]}
+        result = TestClient(app).put(f"/api/v1/plans/{plan_id}", json=body)
+        assert result.status_code == 422
+    finally:
+        app.dependency_overrides.pop(get_current_student_id, None)
+        app.dependency_overrides.pop(get_onboarded_student, None)
+
+
+# Використання ШІ: Codex перевірив категорію альтернативи у відповіді API; перевірка: pytest.
+def test_alternative_response_uses_generation_directions(generation, elective_courses, student_id):
+    from fastapi.testclient import TestClient
+
+    from src.api.common import get_current_student_id
+    from src.api.main import app
+    from src.api.onboarding import get_onboarded_student
+    from src.db.models.catalog import Direction
+
+    main, second, free_alt = elective_courses
+    with session_factory()() as db:
+        fourth = db.scalar(select(Course.id).where(Course.saz_code == "selection-fixture-autumn-2"))
+        db.get(Course, free_alt).directions = [db.get(Direction, 2)]
+        db.commit()
+    response = _make_valid_llm_response([main, second], [(main, [free_alt, fourth]), (second, [free_alt, fourth])])
+    with patch("src.ai.llm_client.generate", return_value=(response, 1)):
+        adapter.run(generation)
+    with session_factory()() as db:
+        plan_id = db.get(PlanGeneration, generation).plan_id
+    assert plan_id is not None
+    app.dependency_overrides[get_current_student_id] = lambda: student_id
+    app.dependency_overrides[get_onboarded_student] = lambda: SimpleNamespace(user_id=student_id, course_year=3)
+    try:
+        result = TestClient(app).get(f"/api/v1/plans/{plan_id}")
+        alt = next(a for a in result.json()["items"][0]["alternatives"] if a["course_id"] == free_alt)
+        assert alt["is_free_elective"] is True
+    finally:
+        app.dependency_overrides.pop(get_current_student_id, None)
+        app.dependency_overrides.pop(get_onboarded_student, None)
+
+
+# Використання ШІ: Codex перевірив виключення небажаних практиків; перевірка: pytest.
+def test_unwanted_practical_instructor_excludes_alternative(generation, elective_courses):
+    from src.db.models.catalog import CourseInstructor
+
+    main, alt1, alt2 = elective_courses
+    with session_factory()() as db:
+        task = db.get(PlanGeneration, generation)
+        snapshot = dict(task.preferences_snapshot)
+        prefs = dict(snapshot["preferences"])
+        prefs["unwanted_instructor_ids"] = [8]
+        snapshot["preferences"] = prefs
+        task.preferences_snapshot = snapshot
+        db.add(CourseInstructor(course_id=alt1, instructor_id=8, role=db_enums.InstructorRole.PRACTICE))
+        db.commit()
+    response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
+    with patch("src.ai.llm_client.generate", return_value=(response, 1)):
+        adapter.run(generation)
+    with session_factory()() as db:
+        task = db.get(PlanGeneration, generation)
+        assert task.status == db_enums.GenerationStatus.FAILED
+        assert task.plan_id is None

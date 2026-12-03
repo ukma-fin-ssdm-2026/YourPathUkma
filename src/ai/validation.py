@@ -1,0 +1,57 @@
+"""Shared validation support for AI-generated plans.
+
+Використання ШІ: Codex додав серверне визначення категорії; перевірка: pytest.
+"""
+
+
+def is_free_choice(course, direction_ids: list[int]) -> bool:
+    return not bool({direction.id for direction in course.directions} & set(direction_ids))
+
+
+def validate_ai_items(db, generation, ctx, items, course_map, exclude_plan_id=None):
+    """Run constructor and workload rules on a complete candidate plan."""
+    from types import SimpleNamespace
+
+    from ..api.common import ApiError
+    from ..api.plan_checks import enforce_plan_rules, lock_student_for_credits
+    from ..api.routes.plans import PlanItem, _check_catalog
+    from ..services.plan_workload import evaluate_plan_workload
+
+    lock_student_for_credits(db, generation.student_id)
+    already_taken = set(ctx.history_professional_ids) | set(ctx.history_free_choice_ids)
+    blocked = set(ctx.excluded_course_ids) | set(ctx.normative_course_ids) | already_taken
+    normalized = []
+    for item in items:
+        course = course_map[item.course_id]
+        if item.course_id in blocked:
+            raise ValueError("Дисципліна недоступна через викладача, нормативний план або історію")
+        if course.recommended_year > ctx.student_course_year:
+            raise ValueError("Дисципліна недоступна для курсу студента")
+        free = is_free_choice(course, ctx.direction_ids)
+        if free and not ctx.include_free_electives:
+            raise ValueError("Дисципліна не відповідає обраним напрямкам")
+        normalized.append(
+            PlanItem(
+                course_id=course.id,
+                title=course.title,
+                credits=float(course.credits),
+                trimester=item.trimester,
+                is_free_elective=free,
+                ai_explanation=getattr(item, "ai_explanation", None),
+            )
+        )
+    try:
+        courses = _check_catalog(db, normalized)
+        payload = SimpleNamespace(
+            academic_year=generation.academic_year,
+            course=ctx.student_course_year,
+            items=normalized,
+            model_fields_set=set(),
+        )
+        enforce_plan_rules(db, generation.student_id, payload, courses, exclude_plan_id=exclude_plan_id)
+    except ApiError as exc:
+        raise ValueError("План не відповідає правилам конструктора") from exc
+    workload = evaluate_plan_workload(db, generation.student_id, generation.academic_year, normalized, ctx.load_levels)
+    if workload.errors:
+        raise ValueError("; ".join(error.message for error in workload.errors))
+    return normalized

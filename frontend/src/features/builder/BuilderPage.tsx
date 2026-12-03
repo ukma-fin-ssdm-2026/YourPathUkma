@@ -1,3 +1,4 @@
+// Використання ШІ: Codex підключив серверну перевірку заміни; перевірка: Vitest.
 // Використання ШІ: Codex виправив #220; перевірка: регресії Vitest, ESLint і TypeScript.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: page.test.tsx.
 // Codex додав мобільну навігацію. Перевірка — браузер.
@@ -265,7 +266,12 @@ export function BuilderPage() {
     edit(addDiscipline(plan!, discipline, studentDirections));
   }
 
-  function handleAlternative(courseId: number, alternative: PlanAlternative) {
+  async function handleAlternative(courseId: number, alternative: PlanAlternative) {
+    if (busy) return;
+    if (dirty) {
+      setNotice("Спершу збережіть поточні зміни плану.");
+      return;
+    }
     if (takenIds.includes(alternative.course_id) || normativeIds.includes(alternative.course_id)) {
       setNotice("Ця дисципліна вже є в академічній історії або в документі деканату.");
       return;
@@ -275,8 +281,20 @@ export function BuilderPage() {
       setNotice("Ця заміна недоступна. Перевірте триместр і дисципліни в плані.");
       return;
     }
-    setNotice(null);
-    edit(next);
+    if (planId === null) {
+      setNotice("Спершу збережіть план.");
+      return;
+    }
+    try {
+      await save.mutateAsync({ id: planId, plan: next });
+      setDraft(null);
+      setErrors(NO_ERRORS);
+      setChecked(false);
+      setNotice(null);
+    } catch (error) {
+      setErrors(describeSaveError(error as ApiError, next.items));
+      setNotice("Не вдалося застосувати заміну. Перевірте актуальність дисципліни.");
+    }
   }
 
   function openGeneratedDraft(id: number) {

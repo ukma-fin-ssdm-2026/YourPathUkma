@@ -1,3 +1,4 @@
+// Використання ШІ: Codex перевірив збереження заміни через API; перевірка: Vitest.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: npm test (тести спершу впали).
 // Codex додав регресії генерації й заміни. Перевірка: Vitest.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -128,6 +129,12 @@ describe("Генерація плану з ШІ", () => {
     const preferences = { ...defaultPreferences(2026), updated_at: "2026-10-08T10:00:00Z" };
     db.preferences[2026] = preferences;
     let posted: unknown;
+    const crud = plansCrudHandlers([
+      planFixture({ id: 88, items: [{
+        ...item(5, 2, "Машинне навчання"), ai_explanation: "Відповідає напряму.",
+        alternatives: [{ ...item(19, 2, "Аналіз даних на Python"), rank: 1 }],
+      } as PlanItem] }),
+    ]);
     server.use(
       http.post(generationUrl, async ({ request }) => {
         posted = await request.json();
@@ -141,18 +148,7 @@ describe("Генерація плану з ШІ", () => {
           notices: [{ code: "TEST", course_id: null, message: "Перевірте річне навантаження." }],
         }),
       ),
-      ...plansCrudHandlers([
-        planFixture({
-          id: 88,
-          items: [
-            {
-              ...item(5, 2, "Машинне навчання"),
-              ai_explanation: "Відповідає напряму.",
-              alternatives: [{ ...item(19, 2, "Аналіз даних на Python"), rank: 1 }],
-            } as PlanItem,
-          ],
-        }),
-      ]).handlers,
+      ...crud.handlers,
     );
     const router = renderPage();
     await userEvent.click(await screen.findByRole("button", { name: generateLabel }));
@@ -174,6 +170,7 @@ describe("Генерація плану з ШІ", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Замінити на Аналіз даних на Python" }),
     );
+    await waitFor(() => expect(crud.calls.put).toBe(1));
     expect(within(column("Весна")).getByText("Аналіз даних на Python")).toBeVisible();
     expect(within(column("Весна")).queryByText("Машинне навчання")).not.toBeInTheDocument();
   }, 10_000);
@@ -390,3 +387,22 @@ it.each(["me/academic-history", "deanery-documents"])(
     expect(await screen.findByRole("button", { name: "Зберегти чернетку" })).toBeInTheDocument();
   },
 );
+
+// Використання ШІ: Codex перевірив відхилену сервером заміну; перевірка: Vitest.
+it("зберігає початкову дисципліну, якщо сервер відхиляє заміну", async () => {
+  const crud = plansCrudHandlers([planFixture({
+    id: 88,
+    items: [{ ...item(5, 2, "Машинне навчання"),
+      alternatives: [{ ...item(19, 2, "Аналіз даних на Python"), rank: 1 }],
+    } as PlanItem],
+  })]);
+  server.use(...crud.handlers);
+  server.use(http.put("*/api/v1/plans/88", () => HttpResponse.json(
+    { code: "VALIDATION_ERROR", message: "Каталог змінився" }, { status: 422 },
+  )));
+  renderPage("/path/create?year=2026&plan=88");
+  await userEvent.click(await screen.findByText("Альтернативи"));
+  await userEvent.click(screen.getByRole("button", { name: "Замінити на Аналіз даних на Python" }));
+  expect(await screen.findByText("Не вдалося застосувати заміну. Перевірте актуальність дисципліни.")).toBeVisible();
+  expect(within(column("Весна")).getByText("Машинне навчання")).toBeVisible();
+});
