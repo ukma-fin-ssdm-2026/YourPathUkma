@@ -1173,7 +1173,7 @@
           "Disciplines"
         ],
         "summary": "Отримати каталог дисциплін",
-        "description": "Каталог дисциплін з фільтрами (напрямок, триместр, викладач, кредити, рік, тип) та offset-пагінацією.",
+        "description": "Каталог дисциплін із пошуком за назвою, фільтрами та offset-пагінацією.",
         "operationId": "list_disciplines_api_v1_disciplines_get",
         "security": [
           {
@@ -1207,6 +1207,25 @@
               "title": "Offset"
             },
             "description": "Кількість дисциплін, які треба пропустити"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Частина назви дисципліни",
+              "title": "Q"
+            },
+            "description": "Частина назви дисципліни"
           },
           {
             "name": "direction",

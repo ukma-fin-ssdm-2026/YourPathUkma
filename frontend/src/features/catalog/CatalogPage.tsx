@@ -8,7 +8,7 @@ import { Button } from "../../ui/Button";
 import { CatalogFilters } from "./CatalogFilters";
 import { DisciplineCard } from "./DisciplineCard";
 import { Pagination } from "./Pagination";
-import { PAGE_SIZE, filtersFromParams, paramsFromFilters, type DisciplineFilters } from "./filters";
+import { PAGE_SIZE, SEARCH_MAX_LENGTH, filtersFromParams, paramsFromFilters, type DisciplineFilters } from "./filters";
 import { useDirections, useDisciplines } from "./useDisciplines";
 
 function SkeletonGrid() {
@@ -29,32 +29,40 @@ export function CatalogPage() {
   const directions = useDirections();
   const config = useConfig();
 
-  // Викладач вводиться текстом: оновлюємо адресу лише після паузи, щоб не слати запит на кожну літеру.
+  // Текстові поля оновлюють каталог після короткої паузи.
   const [instructorEdit, setInstructorEdit] = useState<{
     locationKey: string;
     value: string;
   } | null>(null);
+  const [searchEdit, setSearchEdit] = useState<typeof instructorEdit>(null);
+  const pendingSearch =
+    searchEdit && (searchEdit.locationKey === locationKey || searchEdit.value.trim() === (filters.q ?? ""))
+      ? searchEdit.value
+      : null;
   const pendingInstructor =
     instructorEdit?.locationKey === locationKey ? instructorEdit.value : null;
   if (instructorEdit && pendingInstructor === null) setInstructorEdit(null);
+  if (searchEdit && pendingSearch === null) setSearchEdit(null);
 
   useEffect(() => {
-    if (pendingInstructor === null) return;
-    const instructor = pendingInstructor.trim() || undefined;
-    if (instructor === filters.instructor) return;
+    const instructor = pendingInstructor === null ? filters.instructor : pendingInstructor.trim() || undefined;
+    const q = pendingSearch === null ? filters.q : pendingSearch.trim() || undefined;
+    if (instructor === filters.instructor && q === filters.q) return;
     const timer = setTimeout(() => {
-      setParams(paramsFromFilters({ ...filters, instructor }, 1), { replace: true });
-    }, 500);
+      setParams(paramsFromFilters({ ...filters, instructor, q }, 1), { replace: true });
+    }, pendingSearch === null ? 500 : 300);
     return () => clearTimeout(timer);
-  }, [pendingInstructor, filters, setParams]);
+  }, [pendingInstructor, pendingSearch, filters, setParams]);
 
   function changeFilters(next: DisciplineFilters) {
     const instructor =
       pendingInstructor === null ? next.instructor : pendingInstructor.trim() || undefined;
-    setParams(paramsFromFilters({ ...next, instructor }, 1));
+    const q = pendingSearch === null ? next.q : pendingSearch.trim() || undefined;
+    setParams(paramsFromFilters({ ...next, instructor, q }, 1));
   }
   function reset() {
     setInstructorEdit(null);
+    setSearchEdit(null);
     setParams(new URLSearchParams());
   }
 
@@ -86,7 +94,7 @@ export function CatalogPage() {
     content = (
       <div className="grid justify-items-center gap-3 rounded-2xl border-2 border-dashed border-rule p-10 text-center">
         <p className="font-display text-base">Нічого не знайдено</p>
-        <p className="text-ink-2">Змініть фільтри або скиньте їх, щоб побачити всі дисципліни.</p>
+        <p className="text-ink-2">Змініть пошуковий запит або фільтри.</p>
         <Button onClick={reset}>Скинути фільтри</Button>
       </div>
     );
@@ -118,6 +126,20 @@ export function CatalogPage() {
       <div className="mb-5 flex flex-wrap items-baseline justify-between gap-3">
         <h1 className="font-display text-[22px]">Каталог вибіркових дисциплін</h1>
         {disciplines.data && <span className="text-ink-2">{total} дисциплін</span>}
+      </div>
+      <div className="mb-5">
+        <label htmlFor="catalog-search" className="mb-1.5 block text-sm font-semibold">
+          Пошук дисциплін
+        </label>
+        <input
+          id="catalog-search"
+          type="search"
+          maxLength={SEARCH_MAX_LENGTH}
+          placeholder="Введіть назву дисципліни"
+          value={pendingSearch ?? filters.q ?? ""}
+          onChange={(event) => setSearchEdit({ locationKey, value: event.target.value })}
+          className="w-full rounded-xl border border-rule bg-surface px-4 py-2.5 text-ink focus-visible:outline-2 focus-visible:outline-cobalt"
+        />
       </div>
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_270px]">
         <section aria-label="Дисципліни" className="min-w-0">

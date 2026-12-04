@@ -314,6 +314,7 @@ export const coreHandlers = [
     const get = (key: string) => url.searchParams.get(key);
     const found = DISCIPLINES.filter(
       (d) =>
+        (!get("q") || d.title.toLocaleLowerCase().includes(get("q")!.toLocaleLowerCase().trim())) &&
         (!get("direction") || d.directions?.includes(get("direction")!)) &&
         (!get("trimester") || d.trimester === Number(get("trimester"))) &&
         (!get("recommended_year") || d.recommended_year === Number(get("recommended_year"))) &&

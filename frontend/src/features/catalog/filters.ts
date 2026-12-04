@@ -1,7 +1,9 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: catalog-data.test.tsx.
 export const PAGE_SIZE = 12;
+export const SEARCH_MAX_LENGTH = 120;
 
 export interface DisciplineFilters {
+  q?: string;
   direction?: string;
   trimester?: 1 | 2 | 3;
   instructor?: string;
@@ -32,6 +34,8 @@ export function filtersFromParams(params: URLSearchParams): {
   page: number;
 } {
   const filters: DisciplineFilters = {};
+  const q = text(params.get("q"))?.slice(0, SEARCH_MAX_LENGTH);
+  if (q) filters.q = q;
   const direction = text(params.get("direction"));
   const instructor = text(params.get("instructor"));
   const trimester = oneOf(params.get("trimester"), [1, 2, 3] as const);
@@ -67,6 +71,7 @@ export function disciplinesQuery(
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
   };
+  if (filters.q) query.q = filters.q;
   if (filters.direction) query.direction = filters.direction;
   if (filters.trimester) query.trimester = filters.trimester;
   if (filters.recommended_year) query.recommended_year = filters.recommended_year;

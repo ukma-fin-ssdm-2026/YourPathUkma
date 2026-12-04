@@ -109,6 +109,17 @@ describe("CatalogPage", () => {
     server.use(configHandler(), directionsHandler(["Data Science", "Cybersecurity"]));
   });
 
+  it("шукає за назвою після введення, зберігає фільтр і скидає сторінку", async () => {
+    const urls: URL[] = [];
+    server.use(disciplinesHandler([disciplineFixture()], { total: 40, onRequest: (url) => urls.push(url) }));
+    const router = renderCatalog("/catalog?trimester=2&page=2");
+    await userEvent.type(screen.getByRole("searchbox", { name: "Пошук дисциплін" }), "Алгоритми");
+    await waitFor(() => expect(urls.at(-1)?.searchParams.get("q")).toBe("Алгоритми"));
+    expect(urls.at(-1)?.searchParams.get("trimester")).toBe("2");
+    expect(urls.at(-1)?.searchParams.get("offset")).toBe("0");
+    expect(new URLSearchParams(router.state.location.search).get("q")).toBe("Алгоритми");
+  });
+
   it("показує відгуки лише для налаштованої адреси", async () => {
     server.use(disciplinesHandler([disciplineFixture()]));
     const { unmount } = render(

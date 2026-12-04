@@ -122,13 +122,14 @@ def to_discipline(course: Course, certificate_programs: Optional[List[str]] = No
     "/disciplines",
     response_model=PaginatedDisciplinesResponse,
     summary="Отримати каталог дисциплін",
-    description="Каталог дисциплін з фільтрами (напрямок, триместр, викладач, кредити, рік, тип) та offset-пагінацією.",
+    description="Каталог дисциплін із пошуком за назвою, фільтрами та offset-пагінацією.",
     responses={200: {"description": "Каталог отримано"}, **error_responses(401, 422)},
 )
 def list_disciplines(
     db: Session = Depends(get_db),
     limit: int = Query(20, ge=1, le=100, description="Максимальна кількість дисциплін на сторінку"),
     offset: int = Query(0, ge=0, description="Кількість дисциплін, які треба пропустити"),
+    q: Optional[str] = Query(None, max_length=120, description="Частина назви дисципліни"),
     direction: Optional[str] = Query(
         None,
         min_length=2,
@@ -156,6 +157,8 @@ def list_disciplines(
         )
 
     query = select(Course).where(Course.publication_status == PublicationStatus.PUBLISHED)
+    if q and (title := normalize_text(q)):
+        query = query.where(Course.title_normalized.contains(title, autoescape=True))
     if direction:
         query = query.where(
             Course.id.in_(

@@ -38,6 +38,15 @@ def test_disciplines_list_ok():
     assert "disciplines" in body and "pagination" in body
 
 
+def test_disciplines_search_is_case_insensitive_and_combines_with_filters():
+    params = {"q": "  ПРОГРАМУВАННЯ  ", "discipline_type": "elective", "trimester": 1}
+    response = client.get("/api/v1/disciplines", params=params, headers=AUTH)
+    assert response.status_code == 200
+    assert [course["id"] for course in response.json()["disciplines"]] == [101]
+    literal = client.get("/api/v1/disciplines", params={"q": "%"}, headers=AUTH)
+    assert literal.json()["pagination"]["total"] == 0
+
+
 def test_unknown_plan_returns_404():
     assert client.get("/api/v1/plans/999999", headers=AUTH).status_code == 404
 
