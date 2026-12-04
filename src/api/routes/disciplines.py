@@ -17,11 +17,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from ...db.base import normalize_text
-from ...db.enums import CourseKind, PublicationStatus
+from ...db.enums import AcademicCategory, CourseKind, PublicationStatus
 from ...db.models import Course, CourseDirection, CourseInstructor, Direction, Instructor
 from ...db.models.catalog import CertificateProgram, CertificateProgramCourse
+from ...db.models.users import StudentProfile
 from ...db.session import get_db
 from ...parser.bundle import SemesterFields
+from ...services.course_classification import credit_category
 from ...services.semester_offerings import available_offerings
 from ..common import (
     ApiError,
@@ -47,6 +49,7 @@ class Discipline(BaseModel):
     id: int = Field(..., description="Унікальний ID дисципліни (як у каталозі САЗ)", examples=[101])
     title: str = Field(..., description="Назва дисципліни", examples=["Функціональне програмування"])
     description: str = Field(..., description="Короткий опис змісту")
+    credit_category: Optional[AcademicCategory] = Field(None, description="Категорія за освітньою програмою")
     faculty: Optional[str] = Field(None, description="Факультет із каталогу САЗ")
     discipline_type: DisciplineType = Field(..., description="Нормативна (від деканату) або вибіркова")
     instructor: str = Field(..., description="Викладач", examples=["Петренко І. М."])
@@ -60,7 +63,7 @@ class Discipline(BaseModel):
     offerings: List["SemesterOffering"] = Field(default_factory=list)
     directions: List[str] = Field(
         default_factory=list,
-        description="Напрямки, для яких дисципліна профорієнтовна. Порожньо — дисципліна вільного вибору",
+        description="Тематичні напрямки дисципліни",
     )
     certificate_programs: List[str] = Field(
         default_factory=list,
@@ -104,14 +107,16 @@ def _ordered_faculty(column):
     return column
 
 
-def to_discipline(course: Course, certificate_programs: Optional[List[str]] = None) -> Discipline:
+def to_discipline(course: Course, certificate_programs: Optional[List[str]] = None, specialty=None) -> Discipline:
     lecturers = [ci.instructor.full_name for ci in course.course_instructors]
+    category = credit_category(course, specialty)
     return Discipline(
         id=course.id,
+        credit_category=category,
         title=course.title,
         description=course.description,
         faculty=getattr(course, "faculty", None),
-        discipline_type=DisciplineType(course.kind.value),
+        discipline_type=DisciplineType.NORMATIVE if category == AcademicCategory.NORMATIVE else DisciplineType.ELECTIVE,
         instructor=", ".join(lecturers),
         recommended_year=course.recommended_year,
         trimester=course.trimester.number,
@@ -136,6 +141,7 @@ def to_discipline(course: Course, certificate_programs: Optional[List[str]] = No
 )
 def list_disciplines(
     db: Session = Depends(get_db),
+    student_id: int = Depends(get_current_student_id),
     limit: int = Query(20, ge=1, le=100, description="Максимальна кількість дисциплін на сторінку"),
     offset: int = Query(0, ge=0, description="Кількість дисциплін, які треба пропустити"),
     q: Optional[str] = Query(None, max_length=120, description="Частина назви дисципліни"),
@@ -228,8 +234,10 @@ def list_disciplines(
             if cid is not None:
                 cert_map[cid].append(title)
 
+    profile = db.get(StudentProfile, student_id)
+    specialty = profile.specialty if profile else None
     return PaginatedDisciplinesResponse(
-        disciplines=[to_discipline(course, cert_map.get(course.id)) for course in courses],
+        disciplines=[to_discipline(course, cert_map.get(course.id), specialty) for course in courses],
         pagination=PaginationInfo(
             limit=limit,
             offset=offset,
@@ -276,6 +284,7 @@ def list_catalog_faculties(db: Session = Depends(get_db)):
 def get_discipline(
     discipline_id: int = Path(..., gt=0, description="Унікальний ідентифікатор дисципліни", examples=[101]),
     db: Session = Depends(get_db),
+    student_id: int = Depends(get_current_student_id),
 ):
     query = (
         select(Course)
@@ -292,5 +301,6 @@ def get_discipline(
                 CertificateProgram.hidden.is_(False),
             )
         ).all()
-        return to_discipline(course, list(cert_rows))
+        profile = db.get(StudentProfile, student_id)
+        return to_discipline(course, list(cert_rows), profile.specialty if profile else None)
     raise ApiError(404, "DISCIPLINE_NOT_FOUND", f"Дисципліну з ID {discipline_id} не знайдено")

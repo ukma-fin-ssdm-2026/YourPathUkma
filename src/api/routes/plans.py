@@ -279,19 +279,12 @@ class PlanValidationResponse(BaseModel):
 def _plan_items(plan: IndividualPlan) -> List[PlanItem]:
     from sqlalchemy.orm import object_session
 
-    from ...ai.validation import is_free_choice
-    from ...db.models.ai import PlanGeneration
+    from ...services.course_classification import credit_category
 
-    direction_ids = None
     db = object_session(plan)
-    if db is not None and plan.origin == db_enums.PlanOrigin.AI_GENERATED:
-        generation = db.scalar(
-            select(PlanGeneration)
-            .where(PlanGeneration.plan_id == plan.id, PlanGeneration.student_id == plan.student_id)
-            .order_by(PlanGeneration.id.desc())
-        )
-        if generation and generation.preferences_snapshot:
-            direction_ids = generation.preferences_snapshot["preferences"]["direction_ids"]
+    has_alternatives = any(getattr(item, "alternatives", ()) for item in plan.items)
+    profile = db.get(StudentProfile, plan.student_id) if db is not None and has_alternatives else None
+    specialty = profile.specialty if profile else None
     return [
         PlanItem(
             course_id=item.course_id,
@@ -308,11 +301,7 @@ def _plan_items(plan: IndividualPlan) -> List[PlanItem]:
                     trimester=alt.trimester.number,
                     credits=semester_credits(alt.course, alt.trimester.number) or 0,
                     credits_complete=semester_credits(alt.course, alt.trimester.number) is not None,
-                    is_free_elective=(
-                        is_free_choice(alt.course, direction_ids)
-                        if direction_ids is not None
-                        else alt.course.kind == db_enums.CourseKind.ELECTIVE and not alt.course.directions
-                    ),
+                    is_free_elective=credit_category(alt.course, specialty) == db_enums.AcademicCategory.FREE_CHOICE,
                     rank=alt.rank,
                     ai_explanation=alt.explanation,
                 )

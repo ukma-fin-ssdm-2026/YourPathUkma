@@ -32,6 +32,7 @@ from ...db.models.deanery import DeaneryPlanDocument, NormativeCourseEntry
 from ...db.models.history import AcademicRecord
 from ...db.models.users import StudentProfile, User
 from ...db.session import get_db, session_factory
+from ...services.course_classification import credit_category
 from ...services.deanery_parser import DocumentError, extract_document
 from ...services.plan_workload import semester_credits
 from ..common import MAX_DATABASE_ID, ApiError, error_responses, get_current_student_id
@@ -151,7 +152,7 @@ def _assign_match(row, candidate):
     )
 
 
-def _match_rows(db, rows, *, historical=False, previous_rows=()):
+def _match_rows(db, rows, *, historical=False, previous_rows=(), specialty=None):
     titles = {normalize_text(row.raw_title) for row in rows if not row.error and not row.saz_code}
     codes = {row.saz_code for row in rows if not row.error and row.saz_code}
     query = (
@@ -188,11 +189,7 @@ def _match_rows(db, rows, *, historical=False, previous_rows=()):
                 category = (
                     db_enums.AcademicCategory.NORMATIVE
                     if row.component == "normative"
-                    else (
-                        db_enums.AcademicCategory.PROFESSIONAL
-                        if course.directions
-                        else db_enums.AcademicCategory.FREE_CHOICE
-                    )
+                    else (credit_category(course, specialty))
                 )
                 candidates.append(
                     {
@@ -315,7 +312,7 @@ def process_document(document_id: int, deadline: datetime) -> None:
         except Exception:
             logger.warning("Не вдалося прочитати документ деканату %s", document_id)
             error = "Файл пошкоджений або має непідтримувану структуру"
-        db.get(StudentProfile, student_id, with_for_update=True)
+        profile = db.get(StudentProfile, student_id, with_for_update=True)
         document = db.get(DeaneryPlanDocument, document_id, with_for_update=True, populate_existing=True)
         if (
             document is None
@@ -334,6 +331,7 @@ def process_document(document_id: int, deadline: datetime) -> None:
                 rows,
                 historical=expected_year < current_academic_year(),
                 previous_rows=document.parse_rows or [],
+                specialty=profile.specialty if profile else None,
             )
             _apply_reconciliation(db, document)
         db.commit()

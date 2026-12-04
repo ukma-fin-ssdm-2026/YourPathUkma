@@ -1,14 +1,20 @@
 # Використання ШІ: Codex додав перевірку серверної категорії дисципліни; перевірка: pytest.
 from types import SimpleNamespace
 
-from src.ai.validation import is_free_choice
+from src.db.enums import AcademicCategory, CourseKind
+from src.services.course_classification import credit_category
 
 
-def test_category_uses_selected_directions_not_llm_value():
-    course = SimpleNamespace(directions=[SimpleNamespace(id=4), SimpleNamespace(id=9)])
-    assert not is_free_choice(course, [9])
-    assert is_free_choice(course, [3])
-    assert is_free_choice(course, [])
+def test_category_uses_program_independently_of_direction_tags():
+    course = SimpleNamespace(
+        kind=CourseKind.ELECTIVE,
+        directions=[SimpleNamespace(id=9)],
+        program_categories=[{"name": "Комп’ютерні науки", "type": "Професійно-орієнтована"}],
+    )
+    assert credit_category(course, "Комп’ютерні науки") == AcademicCategory.PROFESSIONAL
+    assert credit_category(course, "Історія") == AcademicCategory.FREE_CHOICE
+    course.directions = []
+    assert credit_category(course, "Комп’ютерні науки") == AcademicCategory.PROFESSIONAL
 
 
 def test_complete_plan_rejects_duplicate_courses():
@@ -22,7 +28,7 @@ def test_complete_plan_rejects_duplicate_courses():
     with session_factory()() as db:
         course = db.get(Course, 101)
         ctx = SimpleNamespace(
-            direction_ids=[3],
+            student_specialty=None,
             include_free_electives=True,
             student_course_year=3,
             history_professional_ids=[],
@@ -61,9 +67,9 @@ def test_combined_free_choice_credits_use_server_category():
         record_id = record.id
     try:
         with session_factory()() as db:
-            courses = {cid: db.get(Course, cid) for cid in [101, 102]}
+            courses = {cid: db.get(Course, cid) for cid in [101, 205]}
             ctx = SimpleNamespace(
-                direction_ids=[3],
+                student_specialty=None,
                 include_free_electives=True,
                 student_course_year=3,
                 history_professional_ids=[],
@@ -72,7 +78,7 @@ def test_combined_free_choice_credits_use_server_category():
                 normative_course_ids=[],
                 load_levels={},
             )
-            items = [SimpleNamespace(course_id=101, trimester=1), SimpleNamespace(course_id=102, trimester=2)]
+            items = [SimpleNamespace(course_id=101, trimester=1), SimpleNamespace(course_id=205, trimester=2)]
             with pytest.raises(ValueError):
                 validate_ai_items(db, SimpleNamespace(student_id=7, academic_year=2029), ctx, items, courses)
     finally:

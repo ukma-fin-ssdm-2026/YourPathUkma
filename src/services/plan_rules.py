@@ -29,15 +29,6 @@ class Violation:
     field: Optional[str] = None
 
 
-@dataclass(frozen=True)
-class CatalogFlag:
-    """Що клієнт заявив про елемент плану і що каталог каже про дисципліну."""
-
-    index: int
-    has_directions: bool
-    is_free_elective: bool
-
-
 def check_duplicate_courses(course_ids: Sequence) -> List[Violation]:
     """Не дозволяє повторення ідентичних дисциплін або семестрових слотів."""
     if len(course_ids) == len(set(course_ids)):
@@ -73,27 +64,6 @@ def check_free_elective_in_plan(current_credits: float) -> List[Violation]:
             message=f"Перевищено ліміт вільного вибору: {total:g} > {FREE_ELECTIVE_LIMIT:g} кредитів",
         )
     ]
-
-
-def check_free_elective_flags(flags: Iterable[CatalogFlag]) -> List[Violation]:
-    """
-    Прапорець is_free_elective надходить від клієнта, тому йому не можна довіряти.
-    Дисципліна без жодного напрямку в каталозі завжди є вільним вибором (use-case 9, §2.2 документації).
-    Без цієї перевірки студент позначає все як профорієнтовне й обходить ліміт у 25 кредитів.
-    """
-    violations: List[Violation] = []
-    for flag in flags:
-        if not flag.has_directions and not flag.is_free_elective:
-            violations.append(
-                Violation(
-                    code="FREE_ELECTIVE_FLAG_MISMATCH",
-                    message=(
-                        "Дисципліна не профорієнтовна для жодного напрямку: " "це вільний вибір (is_free_elective=true)"
-                    ),
-                    field=f"items.{flag.index}.is_free_elective",
-                )
-            )
-    return violations
 
 
 def check_free_elective_total(current_credits: float, used_in_other_plans: float) -> List[Violation]:

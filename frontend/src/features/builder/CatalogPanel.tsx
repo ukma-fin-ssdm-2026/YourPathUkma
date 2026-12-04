@@ -98,7 +98,6 @@ export function CatalogRow({
 
 export function CatalogPanel({
   plan,
-  studentDirections,
   normativeIds,
   takenIds,
   takenTerms = [],
@@ -106,7 +105,6 @@ export function CatalogPanel({
   draggable = false,
 }: {
   plan: BuilderPlan;
-  studentDirections: string[];
   normativeIds: number[];
   takenIds: number[];
   takenTerms?: { course_id: number; academic_year: number; trimester: number }[];
@@ -185,7 +183,7 @@ export function CatalogPanel({
               <CatalogRow
                 discipline={discipline}
                 state={state}
-                free={isFreeElective(discipline, studentDirections)}
+                free={isFreeElective(discipline)}
                 onAdd={onAdd}
               />
             );

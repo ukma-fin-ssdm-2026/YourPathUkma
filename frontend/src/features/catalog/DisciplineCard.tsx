@@ -26,15 +26,12 @@ export function DisciplineCard({
       style={{ "--i": Math.min(index, 8) } as CSSProperties}
     >
       <div className="flex flex-wrap gap-1.5">
-        {directions.length === 0 ? (
+        {discipline.credit_category === "free_choice" && (
           <span className={`${tagClass} text-violet-text ring-violet`}>вільний вибір</span>
-        ) : (
-          directions.slice(0, 3).map((direction) => (
-            <span key={direction} className={`${tagClass} text-cobalt ring-cobalt`}>
-              {direction}
-            </span>
-          ))
         )}
+        {directions.slice(0, 3).map((direction) => (
+          <span key={direction} className={`${tagClass} text-cobalt ring-cobalt`}>{direction}</span>
+        ))}
       </div>
       <h2 className="break-words font-display text-[15px] leading-snug">{discipline.title}</h2>
       <p className="break-words text-[13px] text-ink-2">

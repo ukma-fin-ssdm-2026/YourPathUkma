@@ -5145,7 +5145,7 @@
           "Admin"
         ],
         "summary": "Прив'язати дисципліну до напрямків",
-        "description": "Повністю замінює перелік напрямків, для яких дисципліна профорієнтовна. Порожній масив робить дисципліну вільним вибором для всіх.",
+        "description": "Повністю замінює тематичні напрямки дисципліни для пошуку й рекомендацій.",
         "operationId": "set_discipline_directions_api_v1_admin_disciplines__discipline_id__directions_put",
         "security": [
           {
@@ -5253,6 +5253,79 @@
                 },
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Забагато запитів",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Секунди до повторної спроби",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "X-Request-ID": {
+                "description": "Ідентифікатор запиту",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/disciplines/{discipline_id}/direction-suggestions": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Get Course Direction Suggestions",
+        "operationId": "get_course_direction_suggestions_api_v1_admin_disciplines__discipline_id__direction_suggestions_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "discipline_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Discipline Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseDirectionSuggestions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -9584,6 +9657,40 @@
         ],
         "title": "CourseCandidate"
       },
+      "CourseDirectionSuggestion": {
+        "properties": {
+          "direction_id": {
+            "type": "integer",
+            "title": "Direction Id"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "direction_id",
+          "score"
+        ],
+        "title": "CourseDirectionSuggestion"
+      },
+      "CourseDirectionSuggestions": {
+        "properties": {
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/CourseDirectionSuggestion"
+            },
+            "type": "array",
+            "title": "Suggestions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "suggestions"
+        ],
+        "title": "CourseDirectionSuggestions"
+      },
       "CourseYearSource": {
         "type": "string",
         "enum": [
@@ -9987,6 +10094,17 @@
             "title": "Description",
             "description": "Короткий опис змісту"
           },
+          "credit_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AcademicCategory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Категорія за освітньою програмою"
+          },
           "faculty": {
             "anyOf": [
               {
@@ -10068,7 +10186,7 @@
             },
             "type": "array",
             "title": "Directions",
-            "description": "Напрямки, для яких дисципліна профорієнтовна. Порожньо — дисципліна вільного вибору"
+            "description": "Тематичні напрямки дисципліни"
           },
           "certificate_programs": {
             "items": {
@@ -10341,6 +10459,11 @@
       },
       "Features": {
         "properties": {
+          "direction_suggestions": {
+            "type": "boolean",
+            "title": "Direction Suggestions",
+            "default": false
+          },
           "ai_generation": {
             "type": "boolean",
             "title": "Ai Generation",

@@ -33,6 +33,7 @@ _COMPARED = (
     "instructors",
     "semesters",
     "faculty",
+    "specialties",
 )
 
 
@@ -52,6 +53,7 @@ class ExistingCourse:
     semesters: list = field(default_factory=list)
     semester_mode: str = "unknown"
     faculty: Optional[str] = None
+    specialties: list = field(default_factory=list)
 
 
 @dataclass
@@ -120,7 +122,7 @@ def build_changes(
             name: {"old": _plain(getattr(course, name)), "new": payload[name]}
             for name in _COMPARED
             if name in payload
-            and (name != "faculty" or payload[name])
+            and (name not in {"faculty", "specialties"} or payload[name])
             and not _same(name, getattr(course, name), payload[name])
         }
         if course.semester_mode == "unknown" and len(payload.get("semesters", [])) > 1:

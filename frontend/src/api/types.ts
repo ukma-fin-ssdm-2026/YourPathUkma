@@ -32,6 +32,7 @@ export interface Features {
   certificate_programs: boolean;
   saz_catalog_live: boolean;
   saz_remote_login?: boolean;
+  direction_suggestions?: boolean;
   saz_sync: boolean;
   plan_export: boolean;
 }

@@ -29,6 +29,7 @@ from ...db.models.catalog import Course
 from ...db.models.history import AcademicRecord
 from ...db.models.users import StudentProfile, User
 from ...db.session import get_db
+from ...services.course_classification import credit_category
 from ...services.plan_workload import semester_credits
 from ..common import ApiError, ErrorDetail, error_responses, get_current_student_id
 from ..onboarding import get_onboarded_student
@@ -320,6 +321,7 @@ def add_academic_history(
     rows: List[AcademicRecord] = []
     for index, rec in enumerate(payload.records):
         prefix = f"records.{index}"
+        category = rec.category
         if rec.course_year > profile.course_year:
             details.append(
                 ErrorDetail(
@@ -365,7 +367,9 @@ def add_academic_history(
                     )
                 )
                 continue
-            if rec.course_id in known_categories and known_categories[rec.course_id] != rec.category:
+            if course.program_categories:
+                category = credit_category(course, profile.specialty)
+            if rec.course_id in known_categories and known_categories[rec.course_id] != category:
                 details.append(
                     ErrorDetail(
                         field=f"{prefix}.category",
@@ -373,7 +377,7 @@ def add_academic_history(
                     )
                 )
                 continue
-            known_categories[rec.course_id] = rec.category
+            known_categories[rec.course_id] = category
             known_years[rec.course_id] = rec.academic_year
             seen.add(key)
             credits = semester_credits(course, rec.trimester)
@@ -406,7 +410,7 @@ def add_academic_history(
                 title=title,
                 credits=credits,
                 trimester=db_enums.Trimester.from_number(rec.trimester),
-                category=rec.category,
+                category=category,
                 source=db_enums.RecordSource.SELF_DECLARED,
                 verified=False,
             )

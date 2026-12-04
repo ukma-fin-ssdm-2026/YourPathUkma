@@ -26,6 +26,36 @@ beforeEach(() => setAccessToken("t"));
 const item = (name: string) => screen.getByRole("listitem", { name });
 
 describe("DirectionsPage", () => {
+  it.each([false, true])("зберігає напрямки вручну (рекомендації: %s)", async (enabled) => {
+    const bodies: unknown[] = [];
+    const direction = { id: 1, name: "Data Science" };
+    server.use(
+      http.get("*/api/v1/config", () => HttpResponse.json({ features: { direction_suggestions: enabled } })),
+      http.get("*/api/v1/disciplines", () => HttpResponse.json({ disciplines: [{ id: 42, title: "Тестовий курс", directions: [] }] })),
+      http.post("*/api/v1/admin/disciplines/42/direction-suggestions", () =>
+        HttpResponse.json({ suggestions: [{ direction_id: direction.id }] }),
+      ),
+      http.put("*/api/v1/admin/disciplines/42/directions", async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ id: 42 });
+      }),
+    );
+    renderPage();
+    await userEvent.type(await screen.findByRole("textbox", { name: "Назва дисципліни" }), "Тестовий курс");
+    await userEvent.click(screen.getByRole("button", { name: "Знайти" }));
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Дисципліна" }), "42");
+    if (enabled) {
+      await userEvent.click(await screen.findByRole("button", { name: "Запропонувати напрямки" }));
+      await userEvent.click(await screen.findByRole("button", { name: `Додати ${direction.name}` }));
+      expect(bodies).toEqual([]);
+    } else {
+      expect(screen.queryByRole("button", { name: "Запропонувати напрямки" })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole("checkbox", { name: direction.name }));
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти напрямки" }));
+    await waitFor(() => expect(bodies).toEqual([{ direction_ids: [direction.id] }]));
+  });
+
   it("показує напрямки з описами", async () => {
     renderPage();
     const science = await screen.findByRole("listitem", { name: "Data Science" });

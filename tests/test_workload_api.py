@@ -73,7 +73,7 @@ def test_validate_annual_api(api, annual):
 def test_validate_draft_submit_share_workload(api, hours, submit_code):
     client, db = api
     c = course(db, "api-submit", hours=hours)
-    c.directions = list(db.get(Course, 101).directions)
+    c.legacy_professional = True
     doc = document(db, [(course(db, "api-submit-normative", hours=0), 4)])
     doc.parse_rows = [{"course_id": doc.normative_courses[0].course_id}]
     db.flush()
@@ -93,7 +93,7 @@ def test_validate_draft_submit_share_workload(api, hours, submit_code):
 def test_missing_document_keeps_validation_available(api):
     client, db = api
     c = course(db, "no-document", hours=1)
-    c.directions = list(db.get(Course, 101).directions)
+    c.legacy_professional = True
     db.flush()
     data = client.post("/api/v1/plans/validate", json=payload(c)).json()
     assert data["valid"]
@@ -115,7 +115,7 @@ def test_ai_uses_same_hour_rules(api, hours):
 
     client, db = api
     c = course(db, "ai-hours", hours=hours)
-    c.directions = list(db.get(Course, 101).directions)
+    c.legacy_professional = True
     document(db)
     snapshot = {
         "direction_ids": [3],
@@ -199,7 +199,7 @@ def test_ai_saves_continuation_alternatives_for_each_semester(api):
     _, db = api
     courses = [course(db, f"ai-continuation-{i}") for i in range(3)]
     for c in courses:
-        c.directions = list(db.get(Course, 101).directions)
+        c.legacy_professional = True
         c.semester_mode = "continuation"
         c.semesters = [
             {"number": 5, "season": "Осінь", "credits": 3, "weekly_hours": 2},

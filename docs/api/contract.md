@@ -203,7 +203,7 @@ OpenAPI описує `429`, `Retry-After` і `X-Request-ID` для всіх оп
 | `ModerationStatus` | `pending`, `approved`, `rejected` | 🟡 | |
 | `CertificateAvailability` | `available`, `unavailable_this_year` | 🔵 | |
 | `CourseYearSource` | `self_declared`, `admin`, `saz_sync` | 🟡 | `saz_sync` поки не використовується (R14) |
-| `AcademicCategory` | `normative`, `professional`, `free_choice` | 🟡 | Також значення `Discipline.category_for_me` |
+| `AcademicCategory` | `normative`, `professional`, `free_choice` | 🟡 | Також значення `Discipline.credit_category` |
 | `RecordSource` | `self_declared`, `deanery_document`, `approved_plan`, `admin`, `saz_sync` | 🟡 | |
 | `AuditOutcome` | `allowed`, `denied` | 🟡 | |
 
@@ -319,7 +319,7 @@ OpenAPI описує `429`, `Retry-After` і `X-Request-ID` для всіх оп
 | POST | `/admin/directions` | Створити напрямок | ✅ | Адмінка |
 | PATCH | `/admin/directions/{direction_id}` | Змінити напрямок | ✅ | Адмінка |
 | DELETE | `/admin/directions/{direction_id}` | Видалити напрямок | ✅ | Адмінка |
-| PUT | `/admin/disciplines/{discipline_id}/directions` | Прив'язати дисципліну до напрямків (профорієнтовність) | ✅ | Адмінка |
+| PUT | `/admin/disciplines/{discipline_id}/directions` | Прив’язати дисципліну до тематичних напрямків | ✅ | Адмінка |
 | GET | `/admin/certificate-programs` | Усі програми зі складом, `entry_id`, статусом звірки й кандидатами | ✅ | Адмінка |
 | PATCH | `/admin/certificate-programs/{program_id}` | Прив'язати програму до напрямків, приховати | 🔵 | Адмінка |
 | PUT | `/admin/certificate-programs/{program_id}/courses/{entry_id}` | Вручну звірити дисципліну програми з каталогом | 🔵 | Адмінка |
@@ -617,16 +617,16 @@ Access-токен: живе 15 хв, фронтенд тримає його **л
 | `recommended_year` | integer 1–4 | |
 | `trimester` | integer 1–3 | |
 | `credits` | number > 0 | |
-| `directions` | string[] | Напрямки, для яких дисципліна профорієнтовна. **Порожній масив = дисципліна вільного вибору** для всіх |
+| `directions` | string[] | Тематичні напрямки дисципліни |
 
-**Як фронтенд визначає `is_free_elective` при додаванні в план:** з поля `category_for_me` (нижче). Якщо поля немає у відповіді, дисципліна вважається вільним вибором, якщо жоден із напрямків студента не входить у `directions` (порівняння без урахування регістру). Остаточно це перевіряє сервер.
+**Фронтенд читає `is_free_elective` з категорії `credit_category`.** Сервер перевіряє категорію за програмою студента.
 
 Сумісні розширення 🟡 (додаються без нової версії; поле `instructor` залишається):
 
 | Поле | Тип | Опис |
 |---|---|---|
 | `instructors` | `{ id, full_name }[]` | Потрібно для фільтра небажаних викладачів за id |
-| `category_for_me` | `normative` \| `professional` \| `free_choice` | Категорія **для поточного студента**: `professional`, якщо дисципліна профорієнтовна для його спеціальності або обраних напрямків (§3.2.3); інакше `free_choice`. Рахує сервер |
+| `credit_category` | `normative` \| `professional` \| `free_choice` | Категорія для поточного студента за його освітньою програмою. Сервер використовує схвалені дані спеціальностей із САЗ. |
 | `already_taken` | boolean | Дисципліна вже є в академічній історії студента (§3.2.2) або в документі деканату на цей рік. Конструктор показує її неактивною |
 | `certificate_program_ids` | integer[] | 🔵 Програми, до яких входить дисципліна (підказка «входить у сертифікат X») |
 
@@ -1286,17 +1286,19 @@ Query: `limit`, `offset`, `status` (за замовчуванням `pending`), 
 
 **`DELETE /admin/directions/{direction_id}`** — відповідь `204`. Помилки: `401`, `403`, `404`, `409 DIRECTION_IN_USE` (прив'язаний до дисциплін, сертифікатних програм або збережених побажань; спершу відв'язати).
 
-#### Профорієнтовність дисципліни
+#### Тематичні напрямки дисципліни
 
-**`PUT /admin/disciplines/{discipline_id}/directions`** — повністю замінює перелік напрямків, для яких дисципліна профорієнтовна:
+**`PUT /admin/disciplines/{discipline_id}/directions`** замінює перелік тематичних напрямків дисципліни:
 
 ```json
 { "direction_ids": [1, 3] }
 ```
 
-Порожній масив робить дисципліну вільним вибором для всіх. Відповідь `200`: оновлений `Discipline`. Помилки: `401`, `403`, `404 DISCIPLINE_NOT_FOUND`, `422` (неіснуючий id напрямку). Зміна пишеться в `AuditLog`.
+Порожній масив очищає тематичні позначки. Відповідь `200` містить оновлений `Discipline`. Зміна записується в `AuditLog`. Категорію кредитів визначають записи спеціальностей із САЗ. Для старої дисципліни без цих даних застосовується окремо збережена попередня категорія.
 
-Це ручне налаштування, бо САЗ, імовірно, не публікує прив'язку до напрямків. Інші поля дисципліни (назва, кредити, триместр) адмін не редагує напряму: вони змінюються лише через чергу модерації (ADR-002).
+`POST /admin/disciplines/{discipline_id}/direction-suggestions` повертає до трьох рекомендацій `{ "suggestions": [{ "direction_id": 1, "score": 0.82 }] }`. Для цього потрібні `DIRECTION_SUGGESTIONS_ENABLED=1` і налаштовані embeddings. За вимкненої функції ручний вибір доступний. Рекомендації застосовуються після збереження напрямків адміністратором.
+
+**Використання ШІ.** Codex описав розділення категорій і рекомендації напрямків. Перевірка: тести каталогу, планів і адміністративного API.
 
 #### Сертифікатні програми 🔵
 
@@ -1373,7 +1375,7 @@ export interface Discipline {
   directions: string[];                                   // [] = вільний вибір
   // 🟡 сумісні розширення
   instructors?: Instructor[];
-  category_for_me?: AcademicCategory;
+  credit_category: AcademicCategory;
   already_taken?: boolean;
   certificate_program_ids?: number[];                     // 🔵
 }

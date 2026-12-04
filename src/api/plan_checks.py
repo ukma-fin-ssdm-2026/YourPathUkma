@@ -24,9 +24,9 @@ from sqlalchemy.orm import Session
 from ..db import enums as db_enums
 from ..db.models import Course, IndividualPlan
 from ..db.models.history import AcademicRecord
-from ..db.models.preferences import PlanPreferences
 from ..db.models.users import StudentProfile
 from ..services import plan_rules
+from ..services.course_classification import credit_category
 from ..services.plan_workload import semester_credits
 from .common import ApiError, ErrorDetail
 
@@ -198,36 +198,25 @@ def normative_course_ids(db: Session, student_id: int, academic_year: int) -> Se
     return {entry.course_id for entry in doc.normative_courses if entry.course_id is not None} if doc else set()
 
 
-def collect_catalog_flag_violations(items: Sequence, courses: Dict[int, Course]) -> List[plan_rules.Violation]:
-    """items: елементи плану з course_id та is_free_elective; courses: дисципліни, які вже знайдено в каталозі."""
-    flags = [
-        plan_rules.CatalogFlag(
-            index=index,
-            has_directions=bool(courses[item.course_id].directions),
-            is_free_elective=item.is_free_elective,
-        )
-        for index, item in enumerate(items)
-    ]
-    return plan_rules.check_free_elective_flags(flags)
-
-
 def student_category_violations(db, student_id, academic_year, items, courses):
-    prefs = db.scalar(
-        select(PlanPreferences).where(
-            PlanPreferences.student_id == student_id, PlanPreferences.academic_year == academic_year
-        )
-    )
-    selected = {direction.direction_id for direction in prefs.directions} if prefs else set()
-    if not selected:
-        return collect_catalog_flag_violations(items, courses)
+    profile = db.get(StudentProfile, student_id)
+    specialty = profile.specialty if profile else None
     violations = []
     for index, item in enumerate(items):
-        expected_free = not bool({direction.id for direction in courses[item.course_id].directions} & selected)
-        if item.is_free_elective != expected_free:
+        category = credit_category(courses[item.course_id], specialty)
+        if category == db_enums.AcademicCategory.NORMATIVE:
+            violations.append(
+                plan_rules.Violation(
+                    "NORMATIVE_COURSE",
+                    "Дисципліна обов’язкова за освітньою програмою",
+                    f"items.{index}.course_id",
+                )
+            )
+        elif item.is_free_elective != (category == db_enums.AcademicCategory.FREE_CHOICE):
             violations.append(
                 plan_rules.Violation(
                     "FREE_ELECTIVE_FLAG_MISMATCH",
-                    "Категорія не відповідає напрямкам студента",
+                    "Категорія не відповідає освітній програмі студента",
                     f"items.{index}.is_free_elective",
                 )
             )

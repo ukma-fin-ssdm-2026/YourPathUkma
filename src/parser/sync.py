@@ -88,6 +88,7 @@ def _existing_courses(db: Session) -> List[ExistingCourse]:
             semesters=c.semesters,
             semester_mode=c.semester_mode,
             faculty=c.faculty,
+            specialties=c.program_categories or [],
             trimester=c.trimester.number,
             recommended_year=c.recommended_year,
             kind=c.kind.value,

@@ -388,6 +388,9 @@ def test_updating_own_draft_does_not_double_count_itself(clean_student_42_record
     student_id = clean_student_42_records
 
     with session_factory()() as db:
+        free_course = db.get(Course, 102)
+        old_category = free_course.legacy_professional
+        free_course.legacy_professional = False
         p2 = db.get(IndividualPlan, 2)
         if p2:
             p2.status = db_enums.PlanStatus.DRAFT
@@ -424,6 +427,7 @@ def test_updating_own_draft_does_not_double_count_itself(clean_student_42_record
         assert put_res.json()["free_elective_credits"] == 4.0
     finally:
         with session_factory()() as db:
+            db.get(Course, 102).legacy_professional = old_category
             db.execute(delete(PlanItem).where(PlanItem.plan_id == plan_id))
             db.execute(delete(IndividualPlan).where(IndividualPlan.id == plan_id))
             db.commit()

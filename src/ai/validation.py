@@ -3,9 +3,8 @@
 Використання ШІ: Codex додав серверне визначення категорії; перевірка: pytest.
 """
 
-
-def is_free_choice(course, direction_ids: list[int]) -> bool:
-    return not bool({direction.id for direction in course.directions} & set(direction_ids))
+from ..db.enums import AcademicCategory
+from ..services.course_classification import credit_category
 
 
 def validate_ai_items(db, generation, ctx, items, course_map, exclude_plan_id=None):
@@ -27,9 +26,12 @@ def validate_ai_items(db, generation, ctx, items, course_map, exclude_plan_id=No
             raise ValueError("Дисципліна недоступна через викладача, нормативний план або історію")
         if course.recommended_year > ctx.student_course_year:
             raise ValueError("Дисципліна недоступна для курсу студента")
-        free = is_free_choice(course, ctx.direction_ids)
+        category = credit_category(course, ctx.student_specialty)
+        if category == AcademicCategory.NORMATIVE:
+            raise ValueError("Дисципліна обов’язкова за освітньою програмою")
+        free = category == AcademicCategory.FREE_CHOICE
         if free and not ctx.include_free_electives:
-            raise ValueError("Дисципліна не відповідає обраним напрямкам")
+            raise ValueError("Вільний вибір вимкнено в побажаннях")
         credits = semester_credits(course, item.trimester)
         if credits is None:
             raise ValueError("Не визначено кредити семестру дисципліни")

@@ -47,8 +47,7 @@ class LoadLevel(str, Enum):
 
 class CourseKind(str, Enum):
     """
-    Тип дисципліни в каталозі. Профорієнтовність залежить від напрямку студента (course_directions),
-    тому на рівні дисципліни лише normative / elective, як `DisciplineType` в API.
+    Тип дисципліни в каталозі. Кредитна категорія визначається окремо за програмою студента.
     """
 
     NORMATIVE = "normative"

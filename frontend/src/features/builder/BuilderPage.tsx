@@ -19,7 +19,6 @@ import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
 import { linkGhostClass } from "../../ui/linkButton";
 import { useDeaneryDocument, useDeaneryDocuments } from "../deanery/useDeanery";
-import { useDirections } from "../catalog/useDisciplines";
 import { usePreferences } from "../preferences/usePreferences";
 import { ConfirmDialog } from "../plans/ConfirmDialog";
 import {
@@ -85,7 +84,6 @@ export function BuilderPage() {
 
   const me = useMe();
   const prefs = usePreferences(year);
-  const directions = useDirections();
   const history = useAcademicHistory();
   const documents = useDeaneryDocuments(year);
   const newestDocument = [...(documents.data?.deanery_documents ?? [])].sort(
@@ -94,7 +92,7 @@ export function BuilderPage() {
   const document = useDeaneryDocument(newestDocument?.id ?? null);
 
   const student = me.data?.student ?? null;
-  const auxiliary = [history, documents, directions, ...(newestDocument ? [document] : [])];
+  const auxiliary = [history, documents, ...(newestDocument ? [document] : [])];
   const auxiliaryReady = auxiliary.every((query) => !query.isPending && !query.isError);
   const aiEnabled =
     auxiliaryReady && config?.features.ai_generation === true && student?.can_create_plan === true;
@@ -165,9 +163,6 @@ export function BuilderPage() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  const studentDirections = (prefs.data?.direction_ids ?? [])
-    .map((id) => directions.data?.directions.find((direction) => direction.id === id)?.name)
-    .filter((name): name is string => Boolean(name));
   const takenIds = (history.data?.years ?? [])
     .flatMap((y) => y.records)
     .filter((record) => record.source !== "deanery_document" || record.verified)
@@ -278,7 +273,7 @@ export function BuilderPage() {
       return;
     }
     setNotice(null);
-    edit(addDiscipline(plan!, discipline, studentDirections));
+    edit(addDiscipline(plan!, discipline));
   }
 
   async function handleAlternative(courseId: number, alternative: PlanAlternative) {
@@ -491,7 +486,6 @@ export function BuilderPage() {
           </div>
           <CatalogPanel
             plan={plan}
-            studentDirections={studentDirections}
             normativeIds={normativeIds}
             takenIds={takenIds}
             takenTerms={takenTerms}

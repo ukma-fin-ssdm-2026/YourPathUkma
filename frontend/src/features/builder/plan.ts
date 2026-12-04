@@ -17,21 +17,17 @@ export interface BuilderPlan {
 
 export type AddBlock = "duplicate" | "limit" | "normative";
 
-/** Контракт §3.3: вільний вибір, якщо напрямків немає або жоден з напрямків студента не збігається. */
-export function isFreeElective(discipline: Discipline, studentDirections: string[]): boolean {
-  const own = discipline.directions ?? [];
-  if (own.length === 0) return true;
-  const mine = studentDirections.map((name) => name.toLowerCase());
-  return !own.some((name) => mine.includes(name.toLowerCase()));
+export function isFreeElective(discipline: Discipline): boolean {
+  return discipline.credit_category === "free_choice";
 }
 
-export function toPlanItem(discipline: Discipline, studentDirections: string[]): PlanItem {
+export function toPlanItem(discipline: Discipline): PlanItem {
   return {
     course_id: discipline.id,
     title: discipline.title,
     trimester: discipline.trimester,
     credits: discipline.credits,
-    is_free_elective: isFreeElective(discipline, studentDirections),
+    is_free_elective: isFreeElective(discipline),
   };
 }
 
@@ -62,7 +58,6 @@ export function blockMessage(reason: AddBlock): string {
 export function addDiscipline(
   plan: BuilderPlan,
   discipline: Discipline,
-  studentDirections: string[],
 ): BuilderPlan {
   if (!canAdd(plan, discipline).ok) return plan;
   if (discipline.semester_mode === "continuation" && discipline.offerings?.length) {
@@ -72,14 +67,14 @@ export function addDiscipline(
       items: [
         ...plan.items,
         ...discipline.offerings.map((offering) => ({
-          ...toPlanItem(discipline, studentDirections),
+          ...toPlanItem(discipline),
           trimester: offering.trimester,
           credits: offering.credits,
         })),
       ],
     };
   }
-  return { ...plan, items: [...plan.items, toPlanItem(discipline, studentDirections)] };
+  return { ...plan, items: [...plan.items, toPlanItem(discipline)] };
 }
 
 export function removeCourse(plan: BuilderPlan, courseId: number): BuilderPlan {

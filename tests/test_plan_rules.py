@@ -12,11 +12,11 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
-from src.api.plan_checks import collect_catalog_flag_violations
+from src.api.plan_checks import student_category_violations
 from src.api.routes.auth import MicrosoftLoginRequest
 from src.api.routes.plans import PlanItem, PlanPayload
+from src.db.enums import CourseKind
 from src.services import plan_rules
-from src.services.plan_rules import CatalogFlag
 
 VERIFIER = "a" * 43
 
@@ -103,44 +103,20 @@ def test_check_free_elective_in_plan_ok(free_credits):
 # --- Прапорець вільного вибору ---
 
 
-def test_free_flag_mismatch_when_course_has_no_directions():
-    # Arrange
-    flags = [CatalogFlag(0, has_directions=False, is_free_elective=False)]
-
-    # Act
-    violations = plan_rules.check_free_elective_flags(flags)
-
-    # Assert
-    assert [v.code for v in violations] == ["FREE_ELECTIVE_FLAG_MISMATCH"]
-    assert violations[0].field == "items.0.is_free_elective"
-
-
-@pytest.mark.parametrize(
-    "has_directions,is_free_elective",
-    [(False, True), (True, False), (True, True)],
-    ids=["no-directions-marked-free", "with-directions-not-free", "with-directions-marked-free"],
-)
-def test_free_flag_ok(has_directions, is_free_elective):
-    # Arrange
-    flags = [CatalogFlag(0, has_directions=has_directions, is_free_elective=is_free_elective)]
-
-    # Act
-    violations = plan_rules.check_free_elective_flags(flags)
-
-    # Assert
-    assert violations == []
-
-
 def test_catalog_flags_collected_from_items_and_courses():
     # Arrange
     items = [
         SimpleNamespace(course_id=205, is_free_elective=False),
         SimpleNamespace(course_id=101, is_free_elective=False),
     ]
-    courses = {205: SimpleNamespace(directions=[]), 101: SimpleNamespace(directions=["Data Science"])}
+    courses = {
+        205: SimpleNamespace(kind=CourseKind.ELECTIVE, legacy_professional=False, directions=["Data Science"]),
+        101: SimpleNamespace(kind=CourseKind.ELECTIVE, legacy_professional=True, directions=[]),
+    }
+    db = SimpleNamespace(get=lambda *_: None)
 
     # Act
-    violations = collect_catalog_flag_violations(items, courses)
+    violations = student_category_violations(db, 42, 2026, items, courses)
 
     # Assert
     assert [v.field for v in violations] == ["items.0.is_free_elective"]

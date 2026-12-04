@@ -45,6 +45,7 @@ function discipline(
     faculty: directions.length ? "Факультет інформатики" : "Факультет гуманітарних наук",
     description: `Курс «${title}»: лекції, практичні заняття й індивідуальний проєкт.`,
     discipline_type: "elective",
+    credit_category: directions.length ? "professional" : "free_choice",
     instructor: INSTRUCTORS[instructor - 1]!.full_name,
     recommended_year: year,
     trimester,
