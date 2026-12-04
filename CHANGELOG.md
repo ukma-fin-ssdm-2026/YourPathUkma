@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.17.0] - 2026-12-04
+
+### Bug Fixes
+
+- Use semester credits in workload calculation
+  ([`2db7f08`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/2db7f08564e2a0a8eef84e7adaf76d10a3e2a992))
+
+### Features
+
+- Polish frontend visual craft, motion, and UX
+  ([`38d80d7`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/38d80d7aae53e00762fb4aec9984dfad1fb83c0f))
+
+
 ## [0.16.0] - 2026-12-04
 
 ### Bug Fixes
