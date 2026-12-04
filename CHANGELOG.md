@@ -4,6 +4,55 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.16.0] - 2026-12-04
+
+### Bug Fixes
+
+- Align deanery course selection controls
+  ([`89f66ce`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/89f66ce3bd7d586ea3f11050de28012f2f2c3d0a))
+
+- Give deanery reconciliation a full-width layout
+  ([`3b40523`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/3b40523efd459aa19eee099601cc35d2a2f3a6d4))
+
+- Include first-year electives in catalog filters
+  ([`9a079e6`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/9a079e625338caf7b1e7b3af3c4f512394194d55))
+
+- Keep one deanery document per year and stack archive panels
+  ([`405e385`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/405e385eb2c6701bafe920330b86c7aac9785a09))
+
+- Present deanery reconciliation with explicit match results
+  ([`f79f94a`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/f79f94a7ff2a88846c4debda3d1fea72fe056d2c))
+
+- Refresh deanery upload status and allow year selection
+  ([`ee6e01f`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/ee6e01fe089e4168f5c9e10edc80c18884f98e5c))
+
+- Sort mock faculty names with Ukrainian collation
+  ([`0cce2ec`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/0cce2ecf7afe72558c9c6a3a93183bea1f7a1ab9))
+
+### Features
+
+- Add live catalog search by course title
+  ([`a711b07`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/a711b076c981e69cbe8954371e3a5c1080d7af7d))
+
+- Archive deanery documents and reconcile catalog courses
+  ([`aeae1ef`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/aeae1ef0bfac63367c031caeea99752cc9fc4c88))
+
+- Filter and sort catalog courses by faculty
+  ([`fa5963a`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/fa5963ab093d8b88133bbb7232466f181caa021e))
+
+- Let admins assign discipline directions
+  ([`4175e40`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/4175e404d2b88708636da77c0786df14a57ed996))
+
+- Let admins toggle direction suggestions in the editor
+  ([`efca923`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/efca923614937947e7e5547425939adcec6e468d))
+
+- Parse deanery documents and require them for submission
+  ([`51db56e`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/51db56ecbd6402b241454e8db7af1911251f3e23))
+
+- Resolve deanery course matches and show them in profiles
+  ([`fb517ce`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/fb517ceb32a5b44c8dd4688fc40062f2c832f9a9))
+
+
 ## [0.15.0] - 2026-12-03
 
 ### Bug Fixes
