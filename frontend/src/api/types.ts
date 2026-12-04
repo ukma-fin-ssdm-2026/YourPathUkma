@@ -32,6 +32,7 @@ export interface Features {
   certificate_programs: boolean;
   saz_catalog_live: boolean;
   saz_remote_login?: boolean;
+  direction_suggestions?: boolean;
   saz_sync: boolean;
   plan_export: boolean;
 }
@@ -151,6 +152,7 @@ export interface DeaneryDocument {
   size_bytes: number;
   parse_status: ParseStatus;
   parse_error: string | null;
+  parse_rows?: components["schemas"]["DocumentRowResponse"][] | null;
   uploaded_at: string;
   normative_courses: NormativeCourse[];
 }

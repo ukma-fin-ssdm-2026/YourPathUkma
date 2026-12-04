@@ -56,6 +56,9 @@ const documentHandlers = [
     if (!/\.(pdf|docx)$/i.test(filename)) {
       return apiError(415, "UNSUPPORTED_FILE_TYPE", "Підтримуються лише PDF і DOCX");
     }
+    if (db.documents.some((document) => document.academic_year === year)) {
+      return apiError(409, "DOCUMENT_ALREADY_EXISTS", "Спершу видаліть документ за цей рік.");
+    }
     const doc: DeaneryDocument = {
       id: db.nextDocId++,
       academic_year: year,

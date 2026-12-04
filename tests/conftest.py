@@ -113,3 +113,64 @@ def admin_client():
         yield TestClient(app)
     finally:
         app.dependency_overrides[get_current_student_id] = lambda: 42
+
+
+@pytest.fixture
+def verified_deanery_document():
+    """Використання ШІ: фікстура чинного документа для регресій подання #290."""
+    from src.db.models.catalog import Course
+    from src.db.models.deanery import DeaneryPlanDocument, NormativeCourseEntry
+
+    created = []
+
+    def create(year, student_id=42):
+        with session_factory()() as db:
+            course = Course(
+                saz_code=f"test-deanery-{student_id}-{year}",
+                title="Обов’язкова дисципліна",
+                title_normalized="обов’язкова дисципліна",
+                credits=4,
+                recommended_year=2,
+                trimester=db_enums.Trimester.SPRING,
+                kind=db_enums.CourseKind.NORMATIVE,
+            )
+            db.add(course)
+            db.flush()
+            document = DeaneryPlanDocument(
+                student_id=student_id,
+                academic_year=year,
+                content=b"test",
+                size_bytes=4,
+                original_filename="fixture.pdf",
+                mime_type=db_enums.DocumentMimeType.PDF,
+                sha256="a" * 64,
+                parse_status=db_enums.DocumentParseStatus.PARSED,
+                parse_rows=[{"course_id": course.id}],
+                normative_courses=[
+                    NormativeCourseEntry(
+                        course_id=course.id,
+                        raw_title="Обов’язкова дисципліна",
+                        credits=4,
+                        weekly_hours=0,
+                        trimester=db_enums.Trimester.SPRING,
+                    )
+                ],
+            )
+            db.add(document)
+            db.flush()
+            created.append((document.id, course.id))
+            db.commit()
+            return document.id
+
+    yield create
+
+    with session_factory()() as db:
+        for document_id, course_id in created:
+            doc = db.get(DeaneryPlanDocument, document_id)
+            if doc:
+                db.delete(doc)
+                db.flush()
+            course = db.get(Course, course_id)
+            if course:
+                db.delete(course)
+        db.commit()

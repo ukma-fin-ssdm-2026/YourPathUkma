@@ -121,16 +121,29 @@ async def _generation_recovery_loop() -> None:
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
+async def _deanery_expiry_loop():
+    while True:
+        try:
+            await asyncio.to_thread(deanery.expire_pending_documents)
+        except Exception:
+            logger.exception("Не вдалося завершити прострочені спроби розпізнавання")
+        await asyncio.sleep(30)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     assert_safe_environment()
     init_database()
     save_openapi_spec(app)
     recovery = asyncio.create_task(_generation_recovery_loop())
+    deanery_expiry = asyncio.create_task(_deanery_expiry_loop())
     logger.info("Swagger UI: http://127.0.0.1:3000/api-docs, ReDoc: http://127.0.0.1:3000/redoc")
     try:
         yield
     finally:
+        deanery_expiry.cancel()
+        with suppress(asyncio.CancelledError):
+            await deanery_expiry
         recovery.cancel()
         with suppress(asyncio.CancelledError):
             await recovery

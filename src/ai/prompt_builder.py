@@ -38,6 +38,7 @@ from ..db.models.history import AcademicRecord
 from ..db.models.plans import IndividualPlan
 from ..db.models.preferences import PlanPreferences
 from ..db.models.users import StudentProfile
+from ..services.course_classification import credit_category
 from ..services.plan_rules import FREE_ELECTIVE_LIMIT
 
 logger = logging.getLogger(__name__)
@@ -57,6 +58,7 @@ class CourseContext:
     instructor_ids: list[int]  # для серверної фільтрації небажаних (не передається в LLM як текст)
     semesters: list = field(default_factory=list)
     semester_mode: str = "unknown"
+    is_free_elective: bool | None = None
 
 
 @dataclass
@@ -168,6 +170,10 @@ def build_context(
     course_contexts: list[CourseContext] = []
 
     for course in all_elective_courses:
+        category = credit_category(course, profile.specialty if profile else None)
+        if category == db_enums.AcademicCategory.NORMATIVE:
+            excluded_course_ids.append(course.id)
+            continue
         instructor_ids = [ci.instructor_id for ci in course.course_instructors]
         course_contexts.append(
             CourseContext(
@@ -180,6 +186,7 @@ def build_context(
                 trimester=course.trimester.value,
                 recommended_year=course.recommended_year,
                 direction_ids=[d.id for d in course.directions],
+                is_free_elective=category == db_enums.AcademicCategory.FREE_CHOICE,
                 instructor_ids=instructor_ids,
             )
         )
@@ -201,7 +208,9 @@ def build_context(
             row = normative_load[entry.trimester.value]
             row["credits"] += float(entry.credits)
             course = db.get(Course, entry.course_id) if entry.course_id else None
-            hours = weekly_hours(course, entry.trimester.number)
+            hours = entry.weekly_hours
+            if hours is None:
+                hours = weekly_hours(course, entry.trimester.number)
             if hours is None:
                 row["complete"] = False
             else:
@@ -219,6 +228,8 @@ def build_context(
     by_course = {course.id: course for course in all_elective_courses}
     records_by_course = {}
     for rec in history_records:
+        if rec.source == db_enums.RecordSource.DEANERY_DOCUMENT and not rec.verified:
+            continue
         if rec.course_id is not None:
             records_by_course.setdefault(rec.course_id, []).append(rec)
     partial_continuations = set()
@@ -232,6 +243,8 @@ def build_context(
             partial_continuations.add(course_id)
 
     for rec in history_records:
+        if rec.source == db_enums.RecordSource.DEANERY_DOCUMENT and not rec.verified:
+            continue
         if rec.course_id is None:
             continue
         if rec.category == db_enums.AcademicCategory.FREE_CHOICE:
@@ -323,6 +336,7 @@ def build_prompt_parts(ctx: PromptContext) -> tuple[str, str]:
             "trimester": c.trimester,
             "recommended_year": c.recommended_year,
             "direction_ids": c.direction_ids,
+            "is_free_elective": c.is_free_elective,
         }
         for c in available
     ]
@@ -349,7 +363,8 @@ def build_prompt_parts(ctx: PromptContext) -> tuple[str, str]:
         "5. Write explanations in Ukrainian.\n"
         "6. Consider the student's load level preferences per trimester.\n"
         "7. Prioritize courses matching the student's direction_ids.\n"
-        f"8. Free elective budget remaining: {free_elective_budget:.1f} credits.\n"
+        f"8. Free elective budget remaining: {free_elective_budget:.1f} credits. "
+        "Use is_free_elective to determine the credit category.\n"
         f"9. Do not include courses the student has already completed (past_course_ids).\n{cert_rule}\n"
         "Return ONLY valid JSON matching this schema:\n"
         "{\n"

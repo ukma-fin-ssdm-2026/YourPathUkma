@@ -4,8 +4,9 @@ import { NavLink, Outlet, useLocation } from "react-router";
 import { useMe } from "../profile/useMe";
 
 const TABS = [
-  { to: "/path/plan", label: "Індивідуальний план" },
+  { to: "/path/plan", label: "Індивідуальні плани" },
   { to: "/path/saved", label: "Збережені плани" },
+  { to: "/path/documents", label: "Документи деканату" },
   { to: "/path/create", label: "Створити план" },
 ];
 

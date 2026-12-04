@@ -119,7 +119,7 @@ function renderPage(entry = "/path/create?year=2026") {
   const router = createMemoryRouter(
     [
       { path: "/path/create", element: <BuilderPage /> },
-      { path: "/path/create/document", element: <p>документ</p> },
+      { path: "/path/documents", element: <p>документ</p> },
       { path: "/path/plan", element: <p>список планів</p> },
       { path: "/path/saved", element: <p>збережені</p> },
     ],
@@ -197,7 +197,7 @@ describe("збереження чернетки", () => {
       const fallback = Math.max(2024, Math.min(2030, new Date().getFullYear()));
       expect(screen.getByRole("link", { name: "Документ деканату" })).toHaveAttribute(
         "href",
-        `/path/create/document?year=${fallback}`,
+        `/path/documents?year=${fallback}`,
       );
       expect(requested).toEqual([]);
     },

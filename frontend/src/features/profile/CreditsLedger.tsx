@@ -4,6 +4,9 @@ import type { AcademicYear } from "../../api/types";
 import { creditsWord, formatCredits } from "../../lib/credits";
 import { buildLedgerRow, sumByCategory } from "./ledger";
 
+const isDocumentOnly = (record: AcademicYear["records"][number]) =>
+  record.source === "deanery_document" && !record.verified;
+
 const COURSES = [1, 2, 3, 4];
 
 const TONES = {
@@ -18,7 +21,7 @@ function academicYearLabel(year: number): string {
 }
 
 function Row({ course, data }: { course: number; data: AcademicYear | undefined }) {
-  const row = buildLedgerRow(data?.records ?? []);
+  const row = buildLedgerRow(data?.records.filter((record) => !isDocumentOnly(record)) ?? []);
   let position = 0;
   const cells = (Object.keys(TONES) as (keyof typeof TONES)[]).flatMap((tone) =>
     Array.from({ length: row[tone] }, (_, index) => (
@@ -48,7 +51,7 @@ function Row({ course, data }: { course: number; data: AcademicYear | undefined 
 }
 
 export function CreditsLedger({ years }: { years: AcademicYear[] }) {
-  const totals = sumByCategory(years.flatMap((year) => year.records));
+  const totals = sumByCategory(years.flatMap((year) => year.records).filter((record) => !isDocumentOnly(record)));
   const total = totals.normative + totals.professional + totals.free_choice;
   const summary =
     `Набрано ${formatCredits(total)} ${creditsWord(total)}: нормативні ${formatCredits(totals.normative)}, ` +

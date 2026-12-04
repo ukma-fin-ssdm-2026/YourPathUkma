@@ -14,8 +14,9 @@ const TRIMESTERS = [
   { value: 2, label: "Весна" },
   { value: 3, label: "Літо" },
 ];
-const YEARS = [
+const YEARS: { value: NonNullable<DisciplineFilters["recommended_year"]> | 0; label: string }[] = [
   { value: 0, label: "Усі" },
+  { value: 1, label: "1" },
   { value: 2, label: "2" },
   { value: 3, label: "3" },
   { value: 4, label: "4" },
@@ -30,6 +31,8 @@ function toNumber(raw: string): number | undefined {
 export function CatalogFilters({
   filters,
   directions,
+  faculties,
+  facultiesUnavailable,
   instructor,
   onInstructorChange,
   onChange,
@@ -37,6 +40,8 @@ export function CatalogFilters({
 }: {
   filters: DisciplineFilters;
   directions: Direction[];
+  faculties: string[];
+  facultiesUnavailable: boolean;
   instructor: string;
   onInstructorChange: (value: string) => void;
   onChange: (next: DisciplineFilters) => void;
@@ -44,6 +49,22 @@ export function CatalogFilters({
 }) {
   return (
     <Card className="grid gap-4">
+      <div className="grid gap-1.5">
+        <label htmlFor="f-faculty" className="text-sm font-semibold">Факультет</label>
+        <select
+          id="f-faculty"
+          className={fieldClass}
+          value={filters.faculty ?? ""}
+          onChange={(event) => onChange({ ...filters, faculty: event.target.value || undefined })}
+        >
+          <option value="">Усі факультети</option>
+          {filters.faculty && !faculties.includes(filters.faculty) && (
+            <option value={filters.faculty}>{filters.faculty}</option>
+          )}
+          {faculties.map((faculty) => <option key={faculty} value={faculty}>{faculty}</option>)}
+        </select>
+        {facultiesUnavailable && <p className="text-xs text-bad">Не вдалося завантажити факультети.</p>}
+      </div>
       <div className="grid gap-1.5">
         <label htmlFor="f-direction" className="text-sm font-semibold">
           Напрямок
@@ -121,7 +142,7 @@ export function CatalogFilters({
           onChange={(value) =>
             onChange({
               ...filters,
-              recommended_year: value === 0 ? undefined : (value as 2 | 3 | 4),
+              recommended_year: value === 0 ? undefined : value,
             })
           }
         />

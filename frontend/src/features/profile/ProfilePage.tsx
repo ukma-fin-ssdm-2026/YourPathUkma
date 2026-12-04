@@ -7,6 +7,8 @@ import { defaultPlanYear } from "../../lib/planParams";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { linkButtonClass } from "../../ui/linkButton";
+import { useDeaneryDocuments } from "../deanery/useDeanery";
+import { formatCredits } from "../../lib/credits";
 import { CreditsLedger } from "./CreditsLedger";
 import { LimitsStrip } from "./LimitsStrip";
 import { useAcademicHistory, useMe } from "./useMe";
@@ -96,6 +98,37 @@ export function ProfilePage() {
           )}
         </div>
       </Card>
+      <DocumentCourses />
     </div>
+  );
+}
+
+function DocumentCourses() {
+  const documents = useDeaneryDocuments();
+  const groups = (documents.data?.deanery_documents ?? [])
+    .map((doc) => ({
+      ...doc,
+      matched: (doc.parse_rows ?? []).filter((row) => row.course_id != null && !row.error),
+    }))
+    .filter((doc) => doc.matched.length > 0);
+  if (!groups.length) return null;
+  return (
+    <Card className="grid gap-4 p-7">
+      <h2 className="font-display text-base">З документа деканату</h2>
+      <p className="text-sm text-ink-2">Зіставлені дисципліни та кредити з навчального плану.</p>
+      {groups.map((doc) => (
+        <section key={doc.id} className="grid gap-2">
+          <h3 className="font-semibold">{doc.academic_year}/{doc.academic_year + 1}</h3>
+          <ul className="divide-y divide-rule">
+            {doc.matched.map((row) => (
+              <li key={`${row.course_id}-${row.trimester}`} className="flex justify-between gap-3 py-2 text-sm">
+                <span>{row.raw_title} · Триместр {row.trimester}</span>
+                <span className="whitespace-nowrap">{formatCredits(row.credits ?? 0)} ЄКТС</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </Card>
   );
 }

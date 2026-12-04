@@ -32,21 +32,9 @@ const item = (id: number, trimester: 1 | 2 | 3, credits: number, free = false): 
 });
 
 describe("isFreeElective", () => {
-  it("порожні напрямки дисципліни означають вільний вибір", () => {
-    expect(isFreeElective(disciplineFixture({ directions: [] }), ["Data Science"])).toBe(true);
-  });
-  it("збіг напрямку студента (без урахування регістру) дає профорієнтовну", () => {
-    expect(
-      isFreeElective(disciplineFixture({ directions: ["Data Science"] }), ["data science"]),
-    ).toBe(false);
-  });
-  it("без збігу напрямків це вільний вибір", () => {
-    expect(
-      isFreeElective(disciplineFixture({ directions: ["Data Science"] }), ["Cybersecurity"]),
-    ).toBe(true);
-  });
-  it("якщо студент не обрав напрямків, дисципліна з напрямками вважається вільним вибором", () => {
-    expect(isFreeElective(disciplineFixture({ directions: ["Data Science"] }), [])).toBe(true);
+  it("читає категорію освітньої програми незалежно від напрямків", () => {
+    expect(isFreeElective(disciplineFixture({ credit_category: "free_choice", directions: ["Data Science"] }))).toBe(true);
+    expect(isFreeElective(disciplineFixture({ credit_category: "professional", directions: [] }))).toBe(false);
   });
 });
 
@@ -59,7 +47,7 @@ describe("toPlanItem", () => {
       credits: 3,
       directions: [],
     });
-    expect(toPlanItem(d, [])).toEqual({
+    expect(toPlanItem(d)).toEqual({
       course_id: 205,
       title: "Управління продуктом",
       trimester: 2,
@@ -80,7 +68,7 @@ describe("canAdd / addDiscipline", () => {
       ],
     });
     expect(
-      addDiscipline(emptyPlan(), d, []).items.map((item) => [item.trimester, item.credits]),
+      addDiscipline(emptyPlan(), d).items.map((item) => [item.trimester, item.credits]),
     ).toEqual([
       [1, 3],
       [2, 4],
@@ -88,10 +76,10 @@ describe("canAdd / addDiscipline", () => {
   });
   it("додає дисципліну, але не дубль", () => {
     const d = disciplineFixture({ id: 101 });
-    const once = addDiscipline(emptyPlan(), d, ["Software Engineering"]);
+    const once = addDiscipline(emptyPlan(), d);
     expect(once.items).toHaveLength(1);
     expect(canAdd(once, d)).toEqual({ ok: false, reason: "duplicate" });
-    expect(addDiscipline(once, d, [])).toBe(once);
+    expect(addDiscipline(once, d)).toBe(once);
   });
 
   it("не додає 31-шу дисципліну", () => {

@@ -214,7 +214,7 @@ function PlansList({ mode }: { mode: "all" | "saved" }) {
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-[22px]">
-          {mode === "saved" ? "Збережені плани" : "Індивідуальний план"}
+          {mode === "saved" ? "Збережені плани" : "Індивідуальні плани"}
         </h1>
         <div className="flex gap-2.5">
           {mode === "all" && (

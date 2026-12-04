@@ -91,6 +91,7 @@ def seed_demo_data(db: Session) -> bool:
                 saz_code=f"SAZ-{course_id}",
                 title=title,
                 title_normalized=normalize_text(title),
+                legacy_professional=bool(direction_ids),
                 description=description,
                 credits=credits,
                 trimester=Trimester.from_number(trimester),

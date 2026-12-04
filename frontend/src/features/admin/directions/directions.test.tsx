@@ -26,6 +26,46 @@ beforeEach(() => setAccessToken("t"));
 const item = (name: string) => screen.getByRole("listitem", { name });
 
 describe("DirectionsPage", () => {
+  it.each([false, true])("зберігає напрямки вручну (рекомендації: %s)", async (enabled) => {
+    const bodies: unknown[] = [];
+    const direction = { id: 1, name: "Data Science" };
+    const requests: number[] = [];
+    server.use(
+      http.get("*/api/v1/config", () => HttpResponse.json({ features: { direction_suggestions: enabled } })),
+      http.get("*/api/v1/disciplines", () => HttpResponse.json({ disciplines: [{ id: 42, title: "Тестовий курс", directions: [] }] })),
+      http.post("*/api/v1/admin/disciplines/42/direction-suggestions", () => {
+        requests.push(42);
+        return HttpResponse.json({ suggestions: [{ direction_id: direction.id }] });
+      }),
+      http.put("*/api/v1/admin/disciplines/42/directions", async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ id: 42 });
+      }),
+    );
+    renderPage();
+    await userEvent.type(await screen.findByRole("textbox", { name: "Назва дисципліни" }), "Тестовий курс");
+    await userEvent.click(screen.getByRole("button", { name: "Знайти" }));
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Дисципліна" }), "42");
+    const toggle = screen.getByRole("checkbox", { name: "Показувати підказки напрямків" });
+    expect(toggle).not.toBeChecked();
+    expect(requests).toEqual([]);
+    await userEvent.click(toggle);
+    if (enabled) {
+      await userEvent.click(await screen.findByRole("button", { name: `Додати ${direction.name}` }));
+      expect(bodies).toEqual([]);
+      expect(requests).toEqual([42]);
+      await userEvent.click(toggle);
+      expect(screen.queryByRole("button", { name: `Додати ${direction.name}` })).not.toBeInTheDocument();
+      expect(screen.getByRole("checkbox", { name: direction.name })).toBeChecked();
+    } else {
+      expect(await screen.findByText("Підказки напрямків зараз недоступні.")).toBeInTheDocument();
+      expect(requests).toEqual([]);
+      await userEvent.click(screen.getByRole("checkbox", { name: direction.name }));
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти напрямки" }));
+    await waitFor(() => expect(bodies).toEqual([{ direction_ids: [direction.id] }]));
+  });
+
   it("показує напрямки з описами", async () => {
     renderPage();
     const science = await screen.findByRole("listitem", { name: "Data Science" });

@@ -24,3 +24,10 @@ export function useDirections() {
     staleTime: 5 * 60 * 1000,
   });
 }
+
+export function useCatalogFaculties() {
+  return useQuery({
+    queryKey: ["catalog-faculties"],
+    queryFn: ({ signal }) => request<{ faculties: string[] }>("/disciplines/faculties", { signal }),
+  });
+}

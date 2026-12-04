@@ -210,7 +210,7 @@ def test_history_rejects_continuation_split_across_years(semester_course):
     assert client.post("/api/v1/me/academic-history", json={"records": rows}).status_code == 422
 
 
-def test_category_matches_student_directions_for_each_semester(semester_course):
+def test_category_is_independent_of_student_directions_for_each_semester(semester_course):
     from src.db.models.preferences import PlanPreferences, PreferenceDirection
 
     with session_factory()() as db:
@@ -225,8 +225,12 @@ def test_category_matches_student_directions_for_each_semester(semester_course):
             {"course_id": 101, "title": "Курс", "trimester": 2, "credits": 4, "is_free_elective": False},
         ]
         response = TestClient(app).post("/api/v1/plans", json={"academic_year": 2028, "course": 2, "items": items})
-        assert response.status_code == 422
-        assert any(detail["message"].startswith("FREE_ELECTIVE_FLAG_MISMATCH") for detail in response.json()["details"])
+        assert response.status_code == 201
+        data = response.json()
+        try:
+            assert all(not item["is_free_elective"] for item in data["items"])
+        finally:
+            assert TestClient(app).delete(f"/api/v1/plans/{data['id']}").status_code == 204
     finally:
         with session_factory()() as db:
             db.delete(db.get(PlanPreferences, prefs_id))

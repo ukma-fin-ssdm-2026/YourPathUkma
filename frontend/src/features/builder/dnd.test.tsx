@@ -216,7 +216,6 @@ describe("розмітка перетягування", () => {
         <BuilderDnd onDropDiscipline={() => {}}>
           <CatalogPanel
             plan={plan}
-            studentDirections={[]}
             normativeIds={[6]}
             takenIds={[]}
             onAdd={() => {}}

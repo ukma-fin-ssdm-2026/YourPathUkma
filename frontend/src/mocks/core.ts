@@ -1,6 +1,7 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: core.test.ts і ручний запуск dev з VITE_USE_MOCKS=full.
 // Codex уточнив підсумок кредитів і живу валідацію. Перевірка — фронтенд-тести.
 // Codex додав демонстраційний цикл генерації. Перевірка: Vitest і Chromium.
+// Codex узгодив алфавітний порядок факультетів. Перевірка: Vitest, TypeScript і ESLint.
 // Обробники ✅-ендпоінтів, які реальний бекенд уже має. Вмикаються лише в режимі VITE_USE_MOCKS=full,
 // щоб увесь застосунок можна було пройти без запущеного бекенду.
 import { http, HttpResponse } from "msw";
@@ -42,8 +43,10 @@ function discipline(
   return {
     id,
     title,
+    faculty: directions.length ? "Факультет інформатики" : "Факультет гуманітарних наук",
     description: `Курс «${title}»: лекції, практичні заняття й індивідуальний проєкт.`,
     discipline_type: "elective",
+    credit_category: directions.length ? "professional" : "free_choice",
     instructor: INSTRUCTORS[instructor - 1]!.full_name,
     recommended_year: year,
     trimester,
@@ -308,12 +311,21 @@ export const coreHandlers = [
     return HttpResponse.json({ instructors: page, pagination });
   }),
 
+  http.get(`${API}/disciplines/faculties`, ({ request }) => {
+    if (!hasAuth(request)) return unauthorized();
+    const names = DISCIPLINES.map((course) => course.faculty).filter((faculty): faculty is string => !!faculty);
+    const faculties = [...new Set(names)].sort((a, b) => a.localeCompare(b, "uk"));
+    return HttpResponse.json({ faculties });
+  }),
+
   http.get(`${API}/disciplines`, ({ request }) => {
     if (!hasAuth(request)) return unauthorized();
     const url = new URL(request.url);
     const get = (key: string) => url.searchParams.get(key);
     const found = DISCIPLINES.filter(
       (d) =>
+        (!get("faculty") || d.faculty === get("faculty")) &&
+        (!get("q") || d.title.toLocaleLowerCase().includes(get("q")!.toLocaleLowerCase().trim())) &&
         (!get("direction") || d.directions?.includes(get("direction")!)) &&
         (!get("trimester") || d.trimester === Number(get("trimester"))) &&
         (!get("recommended_year") || d.recommended_year === Number(get("recommended_year"))) &&

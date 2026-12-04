@@ -84,6 +84,7 @@ def cleanup_ai_data():
                         credits=3,
                         trimester=tri,
                         recommended_year=2,
+                        legacy_professional=True,
                         kind=db_enums.CourseKind.ELECTIVE,
                         publication_status=db_enums.PublicationStatus.PUBLISHED,
                     )
@@ -755,7 +756,7 @@ def test_alternative_is_checked_as_complete_replacement(generation, elective_cou
     main, alt1, alt2 = elective_courses
     with session_factory()() as db:
         course = db.get(Course, alt1)
-        course.directions.clear()
+        course.legacy_professional = False
         db.commit()
     response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
     with patch("src.ai.llm_client.generate", return_value=(response, 1)):
@@ -773,7 +774,6 @@ def test_ai_plan_update_rejects_newly_nonprofessional_alternative(generation, el
     from src.api.common import get_current_student_id
     from src.api.main import app
     from src.api.onboarding import get_onboarded_student
-    from src.db.models.catalog import Direction
 
     main, alt1, alt2 = elective_courses
     response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
@@ -782,7 +782,7 @@ def test_ai_plan_update_rejects_newly_nonprofessional_alternative(generation, el
     with session_factory()() as db:
         plan_id = db.get(PlanGeneration, generation).plan_id
         course = db.get(Course, alt1)
-        course.directions = [db.get(Direction, 2)]
+        course.legacy_professional = False
         db.commit()
         item = {
             "course_id": alt1,
@@ -803,18 +803,17 @@ def test_ai_plan_update_rejects_newly_nonprofessional_alternative(generation, el
 
 
 # Використання ШІ: Codex перевірив категорію альтернативи у відповіді API; перевірка: pytest.
-def test_alternative_response_uses_generation_directions(generation, elective_courses, student_id):
+def test_alternative_response_uses_independent_credit_category(generation, elective_courses, student_id):
     from fastapi.testclient import TestClient
 
     from src.api.common import get_current_student_id
     from src.api.main import app
     from src.api.onboarding import get_onboarded_student
-    from src.db.models.catalog import Direction
 
     main, second, free_alt = elective_courses
     with session_factory()() as db:
         fourth = db.scalar(select(Course.id).where(Course.saz_code == "selection-fixture-autumn-2"))
-        db.get(Course, free_alt).directions = [db.get(Direction, 2)]
+        db.get(Course, free_alt).legacy_professional = False
         db.commit()
     response = _make_valid_llm_response([main, second], [(main, [free_alt, fourth]), (second, [free_alt, fourth])])
     with patch("src.ai.llm_client.generate", return_value=(response, 1)):
@@ -886,9 +885,11 @@ def test_worker_applies_complete_cached_semantic_scores(generation, elective_cou
         observed.update(ctx.semantic_scores)
         return original(ctx, render)
 
-    with caplog.at_level(logging.INFO, logger="yourpath.ai.semantic"), patch(
-        "src.ai.adapter.prepare_context", side_effect=inspect_scores
-    ), patch("src.ai.llm_client.generate", return_value=(response, 1)):
+    with (
+        caplog.at_level(logging.INFO, logger="yourpath.ai.semantic"),
+        patch("src.ai.adapter.prepare_context", side_effect=inspect_scores),
+        patch("src.ai.llm_client.generate", return_value=(response, 1)),
+    ):
         adapter.run(generation)
     assert main in observed and observed[main] == pytest.approx(1.0)
     events = [json.loads(record.message) for record in caplog.records if record.message.startswith("{")]

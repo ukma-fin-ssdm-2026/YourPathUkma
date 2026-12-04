@@ -38,7 +38,6 @@ from src.db import enums as db_enums
 from src.db.base import utcnow
 from src.db.config import database_url
 from src.db.models.ai import PlanGeneration
-from src.db.models.deanery import DeaneryPlanDocument
 from src.db.session import session_factory
 
 client = TestClient(app)
@@ -223,11 +222,12 @@ def test_system_and_options_requests_exempt_from_rate_limit(auth_headers):
 def test_deanery_upload_rate_limit_rejects_sixth_without_reading_file(auth_headers):
     headers = auth_headers(user_id=42)
     files = {"file": ("test.pdf", b"%PDF-1.4 fake content", "application/pdf")}
-    data = {"academic_year": 2026}
+    data = {"academic_year": 2028}
 
     for i in range(5):
         resp = client.post("/api/v1/deanery-documents", files=files, data=data, headers=headers)
         assert resp.status_code == 202, f"Завантаження #{i + 1} мало бути прийняте"
+        assert client.delete(resp.headers["Location"], headers=headers).status_code == 204
 
     # 6-те завантаження має бути відхилене з 429 без обробки/збереження файлу
     with patch("fastapi.UploadFile.read") as mock_read:
@@ -239,21 +239,18 @@ def test_deanery_upload_rate_limit_rejects_sixth_without_reading_file(auth_heade
         assert sixth.json()["request_id"]
         mock_read.assert_not_called()
 
-    # Очистимо створені тестові документи
-    with session_factory()() as db:
-        db.execute(delete(DeaneryPlanDocument).where(DeaneryPlanDocument.student_id == 42))
-        db.commit()
-
 
 def test_deanery_upload_window_expiration(monkeypatch, auth_headers):
     now = [2000.0]
     monkeypatch.setattr(deanery_upload_limiter, "time_func", lambda: now[0])
     headers = auth_headers(user_id=42)
     files = {"file": ("test.pdf", b"%PDF-1.4 fake content", "application/pdf")}
-    data = {"academic_year": 2026}
+    data = {"academic_year": 2028}
 
     for _ in range(5):
-        assert client.post("/api/v1/deanery-documents", files=files, data=data, headers=headers).status_code == 202
+        upload = client.post("/api/v1/deanery-documents", files=files, data=data, headers=headers)
+        assert upload.status_code == 202
+        assert client.delete(upload.headers["Location"], headers=headers).status_code == 204
 
     assert client.post("/api/v1/deanery-documents", files=files, data=data, headers=headers).status_code == 429
 
@@ -262,9 +259,7 @@ def test_deanery_upload_window_expiration(monkeypatch, auth_headers):
     resp = client.post("/api/v1/deanery-documents", files=files, data=data, headers=headers)
     assert resp.status_code == 202
 
-    with session_factory()() as db:
-        db.execute(delete(DeaneryPlanDocument).where(DeaneryPlanDocument.student_id == 42))
-        db.commit()
+    assert client.delete(resp.headers["Location"], headers=headers).status_code == 204
 
 
 def test_ai_generation_daily_limit_returns_retry_after(auth_headers):

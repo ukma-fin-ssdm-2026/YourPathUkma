@@ -11,9 +11,11 @@ import { linkButtonClass } from "../../ui/linkButton";
 export function NormativePanel({
   courses,
   year,
+  showNext = true,
 }: {
   courses: NormativeCourse[] | null;
   year: number;
+  showNext?: boolean;
 }) {
   const total = (courses ?? []).reduce((sum, course) => sum + course.credits, 0);
   return (
@@ -59,7 +61,7 @@ export function NormativePanel({
             </table>
           </>
         )}
-        {courses === null ? (
+        {showNext && (courses === null ? (
           <Button disabled>Далі: до побажань</Button>
         ) : (
           <Link
@@ -68,7 +70,7 @@ export function NormativePanel({
           >
             Далі: до побажань
           </Link>
-        )}
+        ))}
       </Card>
     </section>
   );

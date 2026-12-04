@@ -67,9 +67,10 @@ def test_multisemester_is_unique_and_represents_each_season():
     assert len(chosen) == len({c.id for c in chosen}) == 40
 
 
-def test_disabled_free_choice_keeps_unmapped_reserve():
-    # Unmapped is unknown, not proof that a course is free choice.
-    courses = [make_course(i, direction_ids=[] if i < 4 else [99]) for i in range(1, 8)]
+def test_disabled_free_choice_uses_program_category():
+    courses = [
+        replace(make_course(i, direction_ids=[] if i < 4 else [99]), is_free_elective=i >= 4) for i in range(1, 8)
+    ]
     chosen = select_courses(make_ctx(available_courses=courses, include_free_electives=False))
     assert {c.id for c in chosen} == {1, 2, 3}
 

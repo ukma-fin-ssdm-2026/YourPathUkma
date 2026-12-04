@@ -12,7 +12,7 @@ export const NAV_ITEMS: {
 }[] = [
   { to: "/", label: "Профіль" },
   { to: "/path/plan", label: "Науковий шлях" },
-  { to: "/catalog", label: "Каталог" },
+  { to: "/catalog", label: "Каталог дисциплін" },
   { to: "/certificates", label: "Сертифікати", certificatesOnly: true },
   { to: "/admin", label: "Адмінка", adminOnly: true },
 ];

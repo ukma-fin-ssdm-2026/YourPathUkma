@@ -5,6 +5,7 @@ import { Button } from "../../../ui/Button";
 import { Card } from "../../../ui/Card";
 import { useDirections } from "../../catalog/useDisciplines";
 import { ConfirmDialog } from "../../plans/ConfirmDialog";
+import { CourseDirectionsEditor } from "./CourseDirectionsEditor";
 import { DirectionForm } from "./DirectionForm";
 import { useDeleteDirection } from "./useDirectionsAdmin";
 import { toast } from "sonner";
@@ -44,6 +45,7 @@ export function DirectionsPage() {
         <h1 className="font-display text-[22px]">Напрямки</h1>
         {!form && <Button onClick={() => setForm({ mode: "create" })}>Додати напрямок</Button>}
       </div>
+      {directions.isSuccess && <CourseDirectionsEditor directions={list} />}
 
       {form && (
         <DirectionForm

@@ -779,8 +779,7 @@ paths:
       tags:
       - Disciplines
       summary: Отримати каталог дисциплін
-      description: Каталог дисциплін з фільтрами (напрямок, триместр, викладач, кредити,
-        рік, тип) та offset-пагінацією.
+      description: Каталог дисциплін із пошуком за назвою, фільтрами та offset-пагінацією.
       operationId: list_disciplines_api_v1_disciplines_get
       security:
       - HTTPBearer: []
@@ -806,6 +805,28 @@ paths:
           default: 0
           title: Offset
         description: Кількість дисциплін, які треба пропустити
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          description: Частина назви дисципліни
+          title: Q
+        description: Частина назви дисципліни
+      - name: faculty
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 300
+          - type: 'null'
+          description: Назва факультету
+          title: Faculty
+        description: Назва факультету
       - name: direction
         in: query
         required: false
@@ -933,6 +954,37 @@ paths:
               description: Ідентифікатор запиту
               schema:
                 type: string
+  /api/v1/disciplines/faculties:
+    get:
+      tags:
+      - Disciplines
+      summary: Факультети каталогу
+      operationId: list_catalog_faculties_api_v1_disciplines_faculties_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogFacultiesResponse'
+        '429':
+          description: Забагато запитів
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          headers:
+            Retry-After:
+              description: Секунди до повторної спроби
+              schema:
+                type: integer
+                minimum: 1
+            X-Request-ID:
+              description: Ідентифікатор запиту
+              schema:
+                type: string
+      security:
+      - HTTPBearer: []
   /api/v1/disciplines/{discipline_id}:
     get:
       tags:
@@ -1910,6 +1962,17 @@ paths:
                 request_id: req_3f9a1c7e2b4d4a6e
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 'Конфлікт: дія неможлива в поточному стані ресурсу'
+          content:
+            application/json:
+              example:
+                code: DOCUMENT_ALREADY_EXISTS
+                message: За цей навчальний рік уже є документ
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '413':
           description: Файл завеликий
           content:
@@ -2129,6 +2192,191 @@ paths:
       responses:
         '204':
           description: Документ видалено
+        '401':
+          description: 'Неавторизований доступ: відсутній або некоректний JWT-токен'
+          content:
+            application/json:
+              example:
+                code: UNAUTHORIZED
+                message: Відсутній або некоректний токен авторизації
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Ресурс не знайдено
+          content:
+            application/json:
+              example:
+                code: NOT_FOUND
+                message: Ресурс не знайдено
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 'Конфлікт: дія неможлива в поточному стані ресурсу'
+          content:
+            application/json:
+              example:
+                code: CONFLICT
+                message: Дія неможлива в поточному стані ресурсу
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Помилка валідації вхідних даних
+          content:
+            application/json:
+              example:
+                code: VALIDATION_ERROR
+                message: Невалідні вхідні дані
+                details:
+                - field: items.0.credits
+                  message: Input should be greater than 0
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Забагато запитів
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          headers:
+            Retry-After:
+              description: Секунди до повторної спроби
+              schema:
+                type: integer
+                minimum: 1
+            X-Request-ID:
+              description: Ідентифікатор запиту
+              schema:
+                type: string
+  /api/v1/deanery-documents/{document_id}/retry:
+    post:
+      tags:
+      - Deanery documents
+      summary: Retry Document
+      operationId: retry_document_api_v1_deanery_documents__document_id__retry_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Document Id
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeaneryDocumentResponse'
+        '401':
+          description: 'Неавторизований доступ: відсутній або некоректний JWT-токен'
+          content:
+            application/json:
+              example:
+                code: UNAUTHORIZED
+                message: Відсутній або некоректний токен авторизації
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Ресурс не знайдено
+          content:
+            application/json:
+              example:
+                code: NOT_FOUND
+                message: Ресурс не знайдено
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 'Конфлікт: дія неможлива в поточному стані ресурсу'
+          content:
+            application/json:
+              example:
+                code: CONFLICT
+                message: Дія неможлива в поточному стані ресурсу
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Помилка валідації вхідних даних
+          content:
+            application/json:
+              example:
+                code: VALIDATION_ERROR
+                message: Невалідні вхідні дані
+                details:
+                - field: items.0.credits
+                  message: Input should be greater than 0
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Забагато запитів
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          headers:
+            Retry-After:
+              description: Секунди до повторної спроби
+              schema:
+                type: integer
+                minimum: 1
+            X-Request-ID:
+              description: Ідентифікатор запиту
+              schema:
+                type: string
+  /api/v1/deanery-documents/{document_id}/rows/{row_index}/match:
+    put:
+      tags:
+      - Deanery documents
+      summary: Resolve Document Row
+      operationId: resolve_document_row_api_v1_deanery_documents__document_id__rows__row_index__match_put
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          title: Document Id
+      - name: row_index
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+          title: Row Index
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveDocumentRowRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeaneryDocumentResponse'
         '401':
           description: 'Неавторизований доступ: відсутній або некоректний JWT-токен'
           content:
@@ -3081,8 +3329,7 @@ paths:
       tags:
       - Admin
       summary: Прив'язати дисципліну до напрямків
-      description: Повністю замінює перелік напрямків, для яких дисципліна профорієнтовна.
-        Порожній масив робить дисципліну вільним вибором для всіх.
+      description: Повністю замінює тематичні напрямки дисципліни для пошуку й рекомендацій.
       operationId: set_discipline_directions_api_v1_admin_disciplines__discipline_id__directions_put
       security:
       - HTTPBearer: []
@@ -3155,6 +3402,51 @@ paths:
                 request_id: req_3f9a1c7e2b4d4a6e
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Забагато запитів
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          headers:
+            Retry-After:
+              description: Секунди до повторної спроби
+              schema:
+                type: integer
+                minimum: 1
+            X-Request-ID:
+              description: Ідентифікатор запиту
+              schema:
+                type: string
+  /api/v1/admin/disciplines/{discipline_id}/direction-suggestions:
+    post:
+      tags:
+      - Admin
+      summary: Get Course Direction Suggestions
+      operationId: get_course_direction_suggestions_api_v1_admin_disciplines__discipline_id__direction_suggestions_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: discipline_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          exclusiveMinimum: 0
+          title: Discipline Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CourseDirectionSuggestions'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
         '429':
           description: Забагато запитів
           content:
@@ -5696,7 +5988,7 @@ components:
         academic_year:
           type: integer
           maximum: 2030.0
-          minimum: 2024.0
+          minimum: 2000.0
           title: Academic Year
       type: object
       required:
@@ -5746,6 +6038,44 @@ components:
       - rejected
       - skipped
       title: BulkReviewResponse
+    CatalogCandidateResponse:
+      properties:
+        course_id:
+          type: integer
+          title: Course Id
+        saz_code:
+          type: string
+          title: Saz Code
+        title:
+          type: string
+          title: Title
+        credits:
+          type: number
+          title: Credits
+        instructors:
+          items:
+            type: string
+          type: array
+          title: Instructors
+      type: object
+      required:
+      - course_id
+      - saz_code
+      - title
+      - credits
+      - instructors
+      title: CatalogCandidateResponse
+    CatalogFacultiesResponse:
+      properties:
+        faculties:
+          items:
+            type: string
+          type: array
+          title: Faculties
+      type: object
+      required:
+      - faculties
+      title: CatalogFacultiesResponse
     CertificateAvailability:
       type: string
       enum:
@@ -5930,6 +6260,30 @@ components:
       - id
       - title
       title: CourseCandidate
+    CourseDirectionSuggestion:
+      properties:
+        direction_id:
+          type: integer
+          title: Direction Id
+        score:
+          type: number
+          title: Score
+      type: object
+      required:
+      - direction_id
+      - score
+      title: CourseDirectionSuggestion
+    CourseDirectionSuggestions:
+      properties:
+        suggestions:
+          items:
+            $ref: '#/components/schemas/CourseDirectionSuggestion'
+          type: array
+          title: Suggestions
+      type: object
+      required:
+      - suggestions
+      title: CourseDirectionSuggestions
     CourseYearSource:
       type: string
       enum:
@@ -6052,6 +6406,13 @@ components:
           - type: string
           - type: 'null'
           title: Parse Error
+        parse_rows:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/DocumentRowResponse'
+            type: array
+          - type: 'null'
+          title: Parse Rows
         uploaded_at:
           type: string
           format: date-time
@@ -6198,6 +6559,17 @@ components:
           type: string
           title: Description
           description: Короткий опис змісту
+        credit_category:
+          anyOf:
+          - $ref: '#/components/schemas/AcademicCategory'
+          - type: 'null'
+          description: Категорія за освітньою програмою
+        faculty:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Faculty
+          description: Факультет із каталогу САЗ
         discipline_type:
           $ref: '#/components/schemas/DisciplineType'
           description: Нормативна (від деканату) або вибіркова
@@ -6249,8 +6621,7 @@ components:
             type: string
           type: array
           title: Directions
-          description: Напрямки, для яких дисципліна профорієнтовна. Порожньо — дисципліна
-            вільного вибору
+          description: Тематичні напрямки дисципліни
         certificate_programs:
           items:
             type: string
@@ -6299,6 +6670,72 @@ components:
       - normative
       - elective
       title: DisciplineType
+    DocumentRowResponse:
+      properties:
+        raw_title:
+          type: string
+          title: Raw Title
+        trimester:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Trimester
+        credits:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Credits
+        weekly_hours:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Weekly Hours
+        raw_row:
+          type: string
+          title: Raw Row
+        error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error
+        course_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Course Id
+        component:
+          type: string
+          title: Component
+          default: normative
+        saz_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Saz Code
+        catalog_credits:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Catalog Credits
+        warning:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Warning
+        candidates:
+          items:
+            $ref: '#/components/schemas/CatalogCandidateResponse'
+          type: array
+          title: Candidates
+      type: object
+      required:
+      - raw_title
+      - trimester
+      - credits
+      - weekly_hours
+      - raw_row
+      - error
+      title: DocumentRowResponse
     ErrorDetail:
       properties:
         field:
@@ -6361,6 +6798,10 @@ components:
         request_id: req_3f9a1c7e2b4d4a6e
     Features:
       properties:
+        direction_suggestions:
+          type: boolean
+          title: Direction Suggestions
+          default: false
         ai_generation:
           type: boolean
           title: Ai Generation
@@ -7120,6 +7561,29 @@ components:
       - trimester
       - credits
       title: PlanItem
+    PlanNormativeCourse:
+      properties:
+        course_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Course Id
+        raw_title:
+          type: string
+          title: Raw Title
+        trimester:
+          type: integer
+          title: Trimester
+        credits:
+          type: number
+          title: Credits
+      type: object
+      required:
+      - course_id
+      - raw_title
+      - trimester
+      - credits
+      title: PlanNormativeCourse
     PlanPayload:
       properties:
         academic_year:
@@ -7159,6 +7623,16 @@ components:
         який має повертати 200.'
     PlanResponse:
       properties:
+        deanery_document_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Deanery Document Id
+        normative_courses:
+          items:
+            $ref: '#/components/schemas/PlanNormativeCourse'
+          type: array
+          title: Normative Courses
         id:
           type: integer
           title: Id
@@ -7477,6 +7951,17 @@ components:
           description: Необов'язкова причина відхилення
       type: object
       title: RejectRequest
+    ResolveDocumentRowRequest:
+      properties:
+        course_id:
+          type: integer
+          maximum: 9.223372036854776e+18
+          exclusiveMinimum: 0.0
+          title: Course Id
+      type: object
+      required:
+      - course_id
+      title: ResolveDocumentRowRequest
     RuleIssue:
       properties:
         code:

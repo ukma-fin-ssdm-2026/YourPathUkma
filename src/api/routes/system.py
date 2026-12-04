@@ -19,6 +19,7 @@ from fastapi import APIRouter, Response
 from pydantic import BaseModel, Field, HttpUrl, TypeAdapter, ValidationError
 
 from ...ai.config import generation_available
+from ...ai.semantic import direction_suggestions_enabled
 from ...parser.config import autorun_enabled, remote_login_enabled
 from ..common import ApiError
 from ..tokens import get_auth_settings
@@ -66,6 +67,7 @@ def certificate_programs_enabled() -> bool:
 
 
 class Features(BaseModel):
+    direction_suggestions: bool = False
     ai_generation: bool = Field(False, description="AI-генерація плану (етап 2)")
     certificate_programs: bool = Field(False, description="Сертифікатні програми (етап 2)")
     saz_catalog_live: bool = Field(False, description="Серверний парсинг каталогу САЗ")
@@ -107,6 +109,7 @@ async def get_config(response: Response):
         },
         features=Features(
             ai_generation=generation_available(),
+            direction_suggestions=direction_suggestions_enabled(),
             certificate_programs=certificate_programs_enabled(),
             saz_catalog_live=autorun_enabled(),
             saz_remote_login=remote_login_enabled(),

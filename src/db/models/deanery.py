@@ -8,7 +8,7 @@
 from datetime import datetime
 from typing import List, Optional
 
-from sqlalchemy import CheckConstraint, ForeignKey, Identity, Integer, LargeBinary, SmallInteger, String, Text
+from sqlalchemy import JSON, CheckConstraint, ForeignKey, Identity, Integer, LargeBinary, SmallInteger, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..base import Base, BigIntId, Credits, UTCDateTime, db_enum, utcnow
@@ -30,6 +30,7 @@ class NormativeCourseEntry(Base):
     course_id: Mapped[Optional[int]] = mapped_column(BigIntId, ForeignKey("courses.id", ondelete="SET NULL"))
     raw_title: Mapped[str] = mapped_column(String(300))
     credits: Mapped[float] = mapped_column(Credits)
+    weekly_hours: Mapped[Optional[float]] = mapped_column(Credits)
     trimester: Mapped[Trimester] = mapped_column(db_enum(Trimester, "trimester"))
 
 
@@ -56,6 +57,8 @@ class DeaneryPlanDocument(Base):
         db_enum(DocumentParseStatus, "document_parse_status"), default=DocumentParseStatus.PENDING
     )
     parse_error: Mapped[Optional[str]] = mapped_column(Text)
+    parse_rows: Mapped[Optional[list]] = mapped_column(JSON)
+    parse_deadline: Mapped[Optional[datetime]] = mapped_column(UTCDateTime())
     uploaded_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
     normative_courses: Mapped[List[NormativeCourseEntry]] = relationship(

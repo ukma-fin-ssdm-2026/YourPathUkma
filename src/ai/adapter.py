@@ -133,6 +133,7 @@ def _validate_and_save(
             course.trimester,
             course.recommended_year,
             sorted(course.direction_ids),
+            course.is_free_elective,
             sorted(course.instructor_ids),
             course.semesters,
             course.semester_mode,

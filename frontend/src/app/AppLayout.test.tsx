@@ -60,7 +60,7 @@ describe("AppLayout", () => {
 
   it("позначає лише поточний маршрут як aria-current", () => {
     renderLayout("student", "/catalog");
-    expect(screen.getByRole("link", { name: "Каталог" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Каталог дисциплін" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Профіль" })).not.toHaveAttribute("aria-current");
   });
 

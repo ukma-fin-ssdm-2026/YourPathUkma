@@ -96,15 +96,24 @@ TRANSITIONS = [
 
 
 @pytest.mark.parametrize("before, event, http_status, error_code, after", TRANSITIONS)
-def test_plan_status_transition(make_plan, auth_headers, before, event, http_status, error_code, after):
+def test_plan_status_transition(
+    make_plan, auth_headers, verified_deanery_document, before, event, http_status, error_code, after
+):
     # Arrange
     plan_id = make_plan(before)
+    doc_id = verified_deanery_document(BODY["academic_year"]) if before == DRAFT and event == "SUBMIT" else None
 
     # Act
     response = _request(event, plan_id, auth_headers())
 
     # Assert
     assert response.status_code == http_status
+    if doc_id is not None:
+        assert response.json()["deanery_document_id"] == doc_id
+        assert (
+            client.get(f"/api/v1/plans/{plan_id}", headers=auth_headers()).json()["normative_courses"][0]["credits"]
+            == 4
+        )
     if error_code:
         assert response.json()["code"] == error_code
     if after is UNCHANGED:

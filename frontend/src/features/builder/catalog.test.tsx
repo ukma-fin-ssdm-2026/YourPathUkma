@@ -38,7 +38,6 @@ function renderPanel(props: Partial<React.ComponentProps<typeof CatalogPanel>> =
     <QueryClientProvider client={client}>
       <CatalogPanel
         plan={emptyPlan()}
-        studentDirections={["Data Science"]}
         normativeIds={[]}
         takenIds={[]}
         onAdd={onAdd}
@@ -76,7 +75,7 @@ describe("CatalogPanel: рядки", () => {
     await userEvent.click(screen.getByRole("button", { name: "Весна" }));
     expect(await screen.findAllByRole("button", { name: "Додати Варіанти" })).toHaveLength(1);
   });
-  it("показує назву, викладача, кредити й тег за напрямками студента", async () => {
+  it("показує назву, викладача, кредити й категорію освітньої програми", async () => {
     server.use(disciplinesHandler([pro, free]));
     renderPanel();
     expect(await screen.findByText("Машинне навчання")).toBeInTheDocument();
@@ -85,9 +84,9 @@ describe("CatalogPanel: рядки", () => {
     expect(screen.getByText("вільний вибір")).toBeInTheDocument();
   });
 
-  it("тег залежить від напрямків студента", async () => {
-    server.use(disciplinesHandler([pro]));
-    renderPanel({ studentDirections: ["Cybersecurity"] });
+  it("тематика не змінює категорію", async () => {
+    server.use(disciplinesHandler([{...pro, credit_category: "free_choice"}]));
+    renderPanel();
     expect(await screen.findByText("вільний вибір")).toBeInTheDocument();
   });
 
