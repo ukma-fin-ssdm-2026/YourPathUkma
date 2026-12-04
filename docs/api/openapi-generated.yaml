@@ -7753,13 +7753,13 @@ components:
           examples:
           - 22.0
         total_credits_used_all_years:
-          description: Програмні кредити з урахуванням кандидата
+          type: number
           title: Total Credits Used All Years
-          type: number
+          description: Програмні кредити з урахуванням кандидата
         professional_credits_used_all_years:
-          description: Профорієнтовні кредити з урахуванням кандидата
-          title: Professional Credits Used All Years
           type: number
+          title: Professional Credits Used All Years
+          description: Профорієнтовні кредити з урахуванням кандидата
         year_total_credits:
           type: number
           title: Year Total Credits
