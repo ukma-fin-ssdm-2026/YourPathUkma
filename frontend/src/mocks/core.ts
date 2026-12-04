@@ -1,6 +1,7 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: core.test.ts і ручний запуск dev з VITE_USE_MOCKS=full.
 // Codex уточнив підсумок кредитів і живу валідацію. Перевірка — фронтенд-тести.
 // Codex додав демонстраційний цикл генерації. Перевірка: Vitest і Chromium.
+// Codex узгодив алфавітний порядок факультетів. Перевірка: Vitest, TypeScript і ESLint.
 // Обробники ✅-ендпоінтів, які реальний бекенд уже має. Вмикаються лише в режимі VITE_USE_MOCKS=full,
 // щоб увесь застосунок можна було пройти без запущеного бекенду.
 import { http, HttpResponse } from "msw";
@@ -312,7 +313,9 @@ export const coreHandlers = [
 
   http.get(`${API}/disciplines/faculties`, ({ request }) => {
     if (!hasAuth(request)) return unauthorized();
-    return HttpResponse.json({ faculties: [...new Set(DISCIPLINES.map((course) => course.faculty).filter(Boolean))].sort() });
+    const names = DISCIPLINES.map((course) => course.faculty).filter((faculty): faculty is string => !!faculty);
+    const faculties = [...new Set(names)].sort((a, b) => a.localeCompare(b, "uk"));
+    return HttpResponse.json({ faculties });
   }),
 
   http.get(`${API}/disciplines`, ({ request }) => {
