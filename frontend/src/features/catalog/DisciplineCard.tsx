@@ -41,6 +41,7 @@ export function DisciplineCard({
         {discipline.instructor} · {discipline.recommended_year} курс ·{" "}
         {discipline.offerings?.length === 0 ? "Семестри потребують уточнення" : trimester}
       </p>
+      {discipline.faculty && <p className="text-[13px] text-ink-2">{discipline.faculty}</p>}
       {discipline.offerings && discipline.offerings.length > 1 && (
         <p className="break-words text-[13px] text-ink-2">
           {discipline.semester_mode === "continuation" ? "Обов’язкове продовження" : "Варіанти"}:{" "}

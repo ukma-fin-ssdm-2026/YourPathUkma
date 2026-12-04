@@ -143,6 +143,7 @@ class CoursePayload(BaseModel):
 
     saz_code: Optional[str] = Field(None, min_length=1, max_length=64)
     title: Optional[str] = Field(None, min_length=2, max_length=300)
+    faculty: Optional[str] = Field(None, max_length=300)
     description: Optional[str] = Field(None, max_length=20000)
     credits: Optional[float] = Field(None, gt=0, le=30)
     trimester: Optional[int] = Field(None, ge=1, le=3)
@@ -268,6 +269,7 @@ def _apply_change(db: Session, item: ModerationItem, course: Optional[Course], d
             saz_code=data.saz_code,
             title=data.title,
             title_normalized=normalize_text(data.title),
+            faculty=data.faculty or None,
             description=data.description or "",
             credits=data.credits,
             semesters=[s.model_dump(mode="json") for s in data.semesters or []],
@@ -284,6 +286,8 @@ def _apply_change(db: Session, item: ModerationItem, course: Optional[Course], d
             _set_instructors(db, course, data.instructors)
         item.course_id = course.id
     elif change == db_enums.ModerationChangeType.UPDATE:
+        if data.faculty:
+            course.faculty = data.faculty
         if data.title is not None:
             course.title = data.title
             course.title_normalized = normalize_text(data.title)
@@ -571,7 +575,7 @@ def list_sync_jobs(
     response_model=SyncJobResponse,
     summary="Деталі синхронізації",
     description=(
-        "Сирий HTML-знімок (`raw_snapshot`) в API не повертається. " "Фронтенд опитує, доки статус `queued`/`running`."
+        "Сирий HTML-знімок (`raw_snapshot`) в API не повертається. Фронтенд опитує, доки статус `queued`/`running`."
     ),
     responses={
         200: {"description": "Задачу знайдено"},

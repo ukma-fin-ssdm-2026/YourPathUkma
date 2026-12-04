@@ -30,6 +30,8 @@ function toNumber(raw: string): number | undefined {
 export function CatalogFilters({
   filters,
   directions,
+  faculties,
+  facultiesUnavailable,
   instructor,
   onInstructorChange,
   onChange,
@@ -37,6 +39,8 @@ export function CatalogFilters({
 }: {
   filters: DisciplineFilters;
   directions: Direction[];
+  faculties: string[];
+  facultiesUnavailable: boolean;
   instructor: string;
   onInstructorChange: (value: string) => void;
   onChange: (next: DisciplineFilters) => void;
@@ -44,6 +48,34 @@ export function CatalogFilters({
 }) {
   return (
     <Card className="grid gap-4">
+      <div className="grid gap-1.5">
+        <label htmlFor="f-faculty" className="text-sm font-semibold">Факультет</label>
+        <select
+          id="f-faculty"
+          className={fieldClass}
+          value={filters.faculty ?? ""}
+          onChange={(event) => onChange({ ...filters, faculty: event.target.value || undefined })}
+        >
+          <option value="">Усі факультети</option>
+          {filters.faculty && !faculties.includes(filters.faculty) && (
+            <option value={filters.faculty}>{filters.faculty}</option>
+          )}
+          {faculties.map((faculty) => <option key={faculty} value={faculty}>{faculty}</option>)}
+        </select>
+        {facultiesUnavailable && <p className="text-xs text-bad">Не вдалося завантажити факультети.</p>}
+      </div>
+      <div className="grid gap-1.5">
+        <label htmlFor="f-sort" className="text-sm font-semibold">Сортування</label>
+        <select
+          id="f-sort"
+          className={fieldClass}
+          value={filters.sort ?? ""}
+          onChange={(event) => onChange({ ...filters, sort: event.target.value === "faculty" ? "faculty" : undefined })}
+        >
+          <option value="">За замовчуванням</option>
+          <option value="faculty">За факультетом</option>
+        </select>
+      </div>
       <div className="grid gap-1.5">
         <label htmlFor="f-direction" className="text-sm font-semibold">
           Напрямок

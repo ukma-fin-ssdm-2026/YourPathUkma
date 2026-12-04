@@ -42,6 +42,7 @@ function discipline(
   return {
     id,
     title,
+    faculty: directions.length ? "Факультет інформатики" : "Факультет гуманітарних наук",
     description: `Курс «${title}»: лекції, практичні заняття й індивідуальний проєкт.`,
     discipline_type: "elective",
     instructor: INSTRUCTORS[instructor - 1]!.full_name,
@@ -308,12 +309,18 @@ export const coreHandlers = [
     return HttpResponse.json({ instructors: page, pagination });
   }),
 
+  http.get(`${API}/disciplines/faculties`, ({ request }) => {
+    if (!hasAuth(request)) return unauthorized();
+    return HttpResponse.json({ faculties: [...new Set(DISCIPLINES.map((course) => course.faculty).filter(Boolean))].sort() });
+  }),
+
   http.get(`${API}/disciplines`, ({ request }) => {
     if (!hasAuth(request)) return unauthorized();
     const url = new URL(request.url);
     const get = (key: string) => url.searchParams.get(key);
     const found = DISCIPLINES.filter(
       (d) =>
+        (!get("faculty") || d.faculty === get("faculty")) &&
         (!get("q") || d.title.toLocaleLowerCase().includes(get("q")!.toLocaleLowerCase().trim())) &&
         (!get("direction") || d.directions?.includes(get("direction")!)) &&
         (!get("trimester") || d.trimester === Number(get("trimester"))) &&
@@ -323,6 +330,12 @@ export const coreHandlers = [
         (!get("min_credits") || d.credits >= Number(get("min_credits"))) &&
         (!get("max_credits") || d.credits <= Number(get("max_credits"))),
     );
+    if (get("sort") === "faculty") {
+      found.sort((a, b) =>
+        (a.faculty ?? "").localeCompare(b.faculty ?? "", "uk")
+        || a.title.localeCompare(b.title, "uk") || a.id - b.id,
+      );
+    }
     const { page, pagination } = paginate(found, url, 20);
     return HttpResponse.json({ disciplines: page, pagination });
   }),

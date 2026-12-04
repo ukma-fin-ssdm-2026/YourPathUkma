@@ -9,7 +9,7 @@ import { CatalogFilters } from "./CatalogFilters";
 import { DisciplineCard } from "./DisciplineCard";
 import { Pagination } from "./Pagination";
 import { PAGE_SIZE, SEARCH_MAX_LENGTH, filtersFromParams, paramsFromFilters, type DisciplineFilters } from "./filters";
-import { useDirections, useDisciplines } from "./useDisciplines";
+import { useCatalogFaculties, useDirections, useDisciplines } from "./useDisciplines";
 
 function SkeletonGrid() {
   return (
@@ -27,6 +27,7 @@ export function CatalogPage() {
   const { filters, page } = useMemo(() => filtersFromParams(params), [params]);
   const disciplines = useDisciplines(filters, page);
   const directions = useDirections();
+  const faculties = useCatalogFaculties();
   const config = useConfig();
 
   // Текстові поля оновлюють каталог після короткої паузи.
@@ -149,6 +150,8 @@ export function CatalogPage() {
           <CatalogFilters
             filters={filters}
             directions={directions.data?.directions ?? []}
+            faculties={faculties.data?.faculties ?? []}
+            facultiesUnavailable={faculties.isError}
             instructor={pendingInstructor ?? filters.instructor ?? ""}
             onInstructorChange={(value) => setInstructorEdit({ locationKey, value })}
             onChange={changeFilters}

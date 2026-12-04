@@ -816,6 +816,28 @@ paths:
           description: Частина назви дисципліни
           title: Q
         description: Частина назви дисципліни
+      - name: faculty
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 300
+          - type: 'null'
+          description: Назва факультету
+          title: Faculty
+        description: Назва факультету
+      - name: sort
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - const: faculty
+            type: string
+          - type: 'null'
+          description: Сортування за факультетом
+          title: Sort
+        description: Сортування за факультетом
       - name: direction
         in: query
         required: false
@@ -943,6 +965,37 @@ paths:
               description: Ідентифікатор запиту
               schema:
                 type: string
+  /api/v1/disciplines/faculties:
+    get:
+      tags:
+      - Disciplines
+      summary: Факультети каталогу
+      operationId: list_catalog_faculties_api_v1_disciplines_faculties_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogFacultiesResponse'
+        '429':
+          description: Забагато запитів
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          headers:
+            Retry-After:
+              description: Секунди до повторної спроби
+              schema:
+                type: integer
+                minimum: 1
+            X-Request-ID:
+              description: Ідентифікатор запиту
+              schema:
+                type: string
+      security:
+      - HTTPBearer: []
   /api/v1/disciplines/{discipline_id}:
     get:
       tags:
@@ -5979,6 +6032,17 @@ components:
       - credits
       - instructors
       title: CatalogCandidateResponse
+    CatalogFacultiesResponse:
+      properties:
+        faculties:
+          items:
+            type: string
+          type: array
+          title: Faculties
+      type: object
+      required:
+      - faculties
+      title: CatalogFacultiesResponse
     CertificateAvailability:
       type: string
       enum:
@@ -6438,6 +6502,12 @@ components:
           type: string
           title: Description
           description: Короткий опис змісту
+        faculty:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Faculty
+          description: Факультет із каталогу САЗ
         discipline_type:
           $ref: '#/components/schemas/DisciplineType'
           description: Нормативна (від деканату) або вибіркова

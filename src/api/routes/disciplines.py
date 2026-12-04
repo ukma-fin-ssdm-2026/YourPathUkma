@@ -47,6 +47,7 @@ class Discipline(BaseModel):
     id: int = Field(..., description="Унікальний ID дисципліни (як у каталозі САЗ)", examples=[101])
     title: str = Field(..., description="Назва дисципліни", examples=["Функціональне програмування"])
     description: str = Field(..., description="Короткий опис змісту")
+    faculty: Optional[str] = Field(None, description="Факультет із каталогу САЗ")
     discipline_type: DisciplineType = Field(..., description="Нормативна (від деканату) або вибіркова")
     instructor: str = Field(..., description="Викладач", examples=["Петренко І. М."])
     recommended_year: int = Field(..., ge=1, le=4, description="Рекомендований рік навчання")
@@ -96,12 +97,20 @@ class PaginatedDisciplinesResponse(BaseModel):
     pagination: PaginationInfo = Field(..., description="Метадані пагінації")
 
 
+def _ordered_faculty(column):
+    # These letters are out of Ukrainian alphabetical order in Unicode code-point order.
+    for letter, after in (("ґ", "г~"), ("є", "е~"), ("і", "и~a"), ("ї", "и~b")):
+        column = func.replace(func.replace(column, letter, after), letter.upper(), after.upper())
+    return column
+
+
 def to_discipline(course: Course, certificate_programs: Optional[List[str]] = None) -> Discipline:
     lecturers = [ci.instructor.full_name for ci in course.course_instructors]
     return Discipline(
         id=course.id,
         title=course.title,
         description=course.description,
+        faculty=getattr(course, "faculty", None),
         discipline_type=DisciplineType(course.kind.value),
         instructor=", ".join(lecturers),
         recommended_year=course.recommended_year,
@@ -130,6 +139,8 @@ def list_disciplines(
     limit: int = Query(20, ge=1, le=100, description="Максимальна кількість дисциплін на сторінку"),
     offset: int = Query(0, ge=0, description="Кількість дисциплін, які треба пропустити"),
     q: Optional[str] = Query(None, max_length=120, description="Частина назви дисципліни"),
+    faculty: Optional[str] = Query(None, max_length=300, description="Назва факультету"),
+    sort: Optional[Literal["faculty"]] = Query(None, description="Сортування за факультетом"),
     direction: Optional[str] = Query(
         None,
         min_length=2,
@@ -157,6 +168,8 @@ def list_disciplines(
         )
 
     query = select(Course).where(Course.publication_status == PublicationStatus.PUBLISHED)
+    if faculty and faculty.strip():
+        query = query.where(Course.faculty == faculty.strip())
     if q and (title := normalize_text(q)):
         query = query.where(Course.title_normalized.contains(title, autoescape=True))
     if direction:
@@ -180,7 +193,10 @@ def list_disciplines(
     if discipline_type:
         query = query.where(Course.kind == CourseKind(discipline_type.value))
 
-    query = query.options(selectinload(Course.course_instructors), selectinload(Course.directions)).order_by(Course.id)
+    query = query.options(selectinload(Course.course_instructors), selectinload(Course.directions))
+    if sort == "faculty":
+        query = query.order_by(_ordered_faculty(Course.faculty).asc().nulls_last(), Course.title_normalized)
+    query = query.order_by(Course.id)
     if trimester is not None or min_credits is not None or max_credits is not None:
         matching = [
             course
@@ -221,6 +237,25 @@ def list_disciplines(
             has_more=(offset + limit) < total,
         ),
     )
+
+
+class CatalogFacultiesResponse(BaseModel):
+    faculties: list[str]
+
+
+@router.get("/disciplines/faculties", response_model=CatalogFacultiesResponse, summary="Факультети каталогу")
+def list_catalog_faculties(db: Session = Depends(get_db)):
+    faculties = db.scalars(
+        select(Course.faculty, _ordered_faculty(Course.faculty).label("faculty_order"))
+        .where(
+            Course.faculty.is_not(None),
+            Course.publication_status == PublicationStatus.PUBLISHED,
+            Course.kind == CourseKind.ELECTIVE,
+        )
+        .distinct()
+        .order_by("faculty_order", Course.faculty)
+    )
+    return CatalogFacultiesResponse(faculties=list(faculties))
 
 
 @router.get(

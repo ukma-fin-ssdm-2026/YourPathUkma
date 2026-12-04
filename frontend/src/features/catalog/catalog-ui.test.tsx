@@ -106,7 +106,24 @@ function renderCatalog(entry = "/catalog") {
 
 describe("CatalogPage", () => {
   beforeEach(() => {
-    server.use(configHandler(), directionsHandler(["Data Science", "Cybersecurity"]));
+    server.use(
+      configHandler(),
+      directionsHandler(["Data Science", "Cybersecurity"]),
+      http.get("*/api/v1/disciplines/faculties", () => HttpResponse.json({ faculties: ["Факультет інформатики"] })),
+    );
+  });
+
+  it("фільтрує і сортує за факультетом разом із пошуком", async () => {
+    const urls: URL[] = [];
+    server.use(disciplinesHandler([disciplineFixture()], { total: 40, onRequest: (url) => urls.push(url) }));
+    renderCatalog("/catalog?q=Алгоритми&page=2");
+    const faculty = await screen.findByRole("option", { name: "Факультет інформатики" });
+    await userEvent.selectOptions(screen.getByLabelText("Факультет"), faculty);
+    await userEvent.selectOptions(screen.getByLabelText("Сортування"), "faculty");
+    await waitFor(() => expect(urls.at(-1)?.searchParams.get("sort")).toBe("faculty"));
+    expect(urls.at(-1)?.searchParams.get("faculty")).toBe("Факультет інформатики");
+    expect(urls.at(-1)?.searchParams.get("q")).toBe("Алгоритми");
+    expect(urls.at(-1)?.searchParams.get("offset")).toBe("0");
   });
 
   it("шукає за назвою після введення, зберігає фільтр і скидає сторінку", async () => {

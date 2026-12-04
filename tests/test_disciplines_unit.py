@@ -44,6 +44,7 @@ def test_to_discipline_maps_course_fields():
     # Assert
     assert isinstance(discipline, Discipline)
     assert discipline.model_dump() == {
+        "faculty": None,
         "id": 101,
         "title": "Функціональне програмування",
         "description": "Основи функціональної парадигми.",

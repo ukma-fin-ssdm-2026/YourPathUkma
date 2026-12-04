@@ -87,6 +87,7 @@ def _existing_courses(db: Session) -> List[ExistingCourse]:
             credits=float(c.credits),
             semesters=c.semesters,
             semester_mode=c.semester_mode,
+            faculty=c.faculty,
             trimester=c.trimester.number,
             recommended_year=c.recommended_year,
             kind=c.kind.value,

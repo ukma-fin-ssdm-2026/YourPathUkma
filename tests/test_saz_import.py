@@ -41,10 +41,12 @@ def upload(client, data):
 
 
 def test_import_queues_and_deduplicates(admin_client):
-    first = upload(admin_client, bundle())
+    data = bundle()
+    data["courses"][0]["faculty"] = "Факультет інформатики"
+    first = upload(admin_client, data)
     assert first.status_code == 201
     assert first.json()["added_count"] == 1
-    second = upload(admin_client, bundle())
+    second = upload(admin_client, data)
     assert second.status_code == 201
     assert second.json()["added_count"] == 0
     with session_factory()() as db:
@@ -53,6 +55,8 @@ def test_import_queues_and_deduplicates(admin_client):
         assert item.course_id is None
         item_id = item.id
     assert admin_client.post(f"/api/v1/admin/moderation-items/{item_id}/approve").status_code == 200
+    courses = admin_client.get("/api/v1/disciplines", params={"faculty": "Факультет інформатики"}).json()
+    assert any(course["title"] == "Imported elective" for course in courses["disciplines"])
 
 
 def test_moderator_classifies_semester_structure(admin_client):

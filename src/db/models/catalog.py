@@ -78,6 +78,7 @@ class Course(Base):
     id: Mapped[int] = mapped_column(BigIntId, Identity(), primary_key=True)
     saz_code: Mapped[str] = mapped_column(String(64), unique=True)
     title: Mapped[str] = mapped_column(String(300))
+    faculty: Mapped[Optional[str]] = mapped_column(String(300), index=True)
     title_normalized: Mapped[str] = mapped_column(String(300), index=True)  # звірка сертифікатних програм
     description: Mapped[str] = mapped_column(Text, default="")  # недовірений вміст із САЗ
     credits: Mapped[float] = mapped_column(Credits)

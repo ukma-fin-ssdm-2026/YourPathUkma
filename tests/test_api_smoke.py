@@ -8,6 +8,8 @@ Smoke-тести API для CI: перевіряють, що ключові кі
 from fastapi.testclient import TestClient
 
 from src.api.main import app
+from src.db.models.catalog import Course
+from src.db.session import session_factory
 
 client = TestClient(app)
 AUTH = {"Authorization": "Bearer test"}
@@ -45,6 +47,28 @@ def test_disciplines_search_is_case_insensitive_and_combines_with_filters():
     assert [course["id"] for course in response.json()["disciplines"]] == [101]
     literal = client.get("/api/v1/disciplines", params={"q": "%"}, headers=AUTH)
     assert literal.json()["pagination"]["total"] == 0
+
+
+def test_catalog_lists_filters_and_sorts_faculties():
+    faculties = {101: "Факультет природничих наук", 102: "Факультет інформатики"}
+    with session_factory()() as db:
+        old = {course_id: db.get(Course, course_id).faculty for course_id in faculties}
+        for course_id, faculty in faculties.items():
+            db.get(Course, course_id).faculty = faculty
+        db.commit()
+    try:
+        options = client.get("/api/v1/disciplines/faculties", headers=AUTH)
+        assert options.status_code == 200
+        assert set(faculties.values()) <= set(options.json()["faculties"])
+        response = client.get("/api/v1/disciplines", params={"sort": "faculty"}, headers=AUTH)
+        assert [row["id"] for row in response.json()["disciplines"][:2]] == [102, 101]
+        filtered = client.get("/api/v1/disciplines", params={"faculty": faculties[101]}, headers=AUTH)
+        assert [row["id"] for row in filtered.json()["disciplines"]] == [101]
+    finally:
+        with session_factory()() as db:
+            for course_id, faculty in old.items():
+                db.get(Course, course_id).faculty = faculty
+            db.commit()
 
 
 def test_unknown_plan_returns_404():
