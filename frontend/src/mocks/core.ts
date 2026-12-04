@@ -1,3 +1,4 @@
+// Використання ШІ: Codex оновив демонстраційний прогноз кредитів #288; перевірка: Vitest і typecheck.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: core.test.ts і ручний запуск dev з VITE_USE_MOCKS=full.
 // Codex уточнив підсумок кредитів і живу валідацію. Перевірка — фронтенд-тести.
 // Codex додав демонстраційний цикл генерації. Перевірка: Vitest і Chromium.
@@ -129,9 +130,9 @@ interface PlanBody {
 }
 
 function validate(body: PlanBody) {
+  const credits = db.me.student?.credits;
   const free = body.items.filter((i) => i.is_free_elective).reduce((sum, i) => sum + i.credits, 0);
-  const freeAllYears =
-    Math.round(((db.me.student?.credits.free_choice_used ?? 0) + free) * 10) / 10;
+  const freeAllYears = Math.round(((credits?.free_choice_used ?? 0) + free) * 10) / 10;
   const total = body.items.reduce((sum, i) => sum + i.credits, 0);
   const errors: { code: string; message: string; field: string | null }[] = [];
   if (new Set(body.items.map((i) => i.course_id)).size !== body.items.length) {
@@ -219,6 +220,9 @@ function validate(body: PlanBody) {
       free_elective_credits: free,
       free_elective_used_all_years: freeAllYears,
       free_elective_remaining: Math.max(0, Math.round((25 - freeAllYears) * 10) / 10),
+      total_credits_used_all_years: Math.round(((credits?.total_used ?? 0) + total) * 10) / 10,
+      professional_credits_used_all_years:
+        Math.round(((credits?.professional_used ?? 0) + total - free) * 10) / 10,
       year_total_credits: yearTotal,
       credits_by_trimester: byTrimester,
       workload_by_trimester: workload,

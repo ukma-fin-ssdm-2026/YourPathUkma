@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав регресію прогнозу кредитів #288; перевірка: pytest.
 """
 Тести узгодженого обліку кредитів між історією та планами (issue #288, AGENTS.md §4, §10).
 
@@ -480,6 +481,37 @@ def test_plans_validate_returns_consistent_summary_and_reports_errors(clean_stud
     assert data["valid"] is False
     codes = [e["code"] for e in data["errors"]]
     assert "TOTAL_CREDITS_EXCEEDED" in codes
+
+
+def test_validation_projects_only_new_catalog_credits(clean_student_42_records):
+    student_id = clean_student_42_records
+    with session_factory()() as db:
+        existing_plan = db.get(IndividualPlan, 2)
+        existing_plan.status = db_enums.PlanStatus.DRAFT
+        _add_record(db, student_id, "Зарахований вільний вибір", 3.0, db_enums.AcademicCategory.FREE_CHOICE, 205)
+        db.commit()
+
+    profile = client.get("/api/v1/me", headers=AUTH_STUDENT_42)
+    assert profile.status_code == 200
+    credits = profile.json()["student"]["credits"]
+    response = client.post(
+        "/api/v1/plans/validate",
+        headers=AUTH_STUDENT_42,
+        json={
+            "academic_year": YEAR,
+            "course": 2,
+            "items": [
+                {"course_id": 101, "title": "Проф", "trimester": 1, "credits": 1.0},
+                {"course_id": 205, "title": "Вільний", "trimester": 2, "credits": 1.0, "is_free_elective": True},
+            ],
+        },
+    )
+    assert response.status_code == 200
+    summary = response.json()["summary"]
+    assert summary["total_credits"] == 8.0
+    assert summary["total_credits_used_all_years"] == credits["total_used"] + 5.0
+    assert summary["professional_credits_used_all_years"] == credits["professional_used"] + 5.0
+    assert summary["free_elective_used_all_years"] == credits["free_choice_used"]
 
 
 def test_add_academic_history_takes_committed_plans_into_account(clean_student_42_records):

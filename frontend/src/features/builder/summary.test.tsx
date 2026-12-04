@@ -1,3 +1,4 @@
+// Використання ШІ: Codex додав регресію серверного прогнозу кредитів #288; перевірка: Vitest.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: npm test (тести спершу впали).
 // Codex уточнив підсумок кредитів і живу валідацію. Перевірка — фронтенд-тести.
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
@@ -34,10 +35,13 @@ function validation(
   overrides: Partial<PlanValidationResponse> & {
     total?: number;
     used?: number;
+    program?: number;
+    professional?: number;
     year?: number;
   } = {},
 ): PlanValidationResponse {
-  const { total = 0, used = 0, year = total, ...rest } = overrides;
+  const { total = 0, used = 0, program = total, professional = total, year = total, ...rest } =
+    overrides;
   return {
     valid: true,
     errors: [],
@@ -47,6 +51,8 @@ function validation(
       free_elective_credits: 0,
       free_elective_used_all_years: used,
       free_elective_remaining: 25 - used,
+      total_credits_used_all_years: program,
+      professional_credits_used_all_years: professional,
       year_total_credits: year,
       workload_complete: true,
       credits_by_trimester: { "1": total, "2": 0, "3": 0 },

@@ -7752,6 +7752,14 @@ components:
           description: Скільки кредитів вільного вибору ще можна обрати
           examples:
           - 22.0
+        total_credits_used_all_years:
+          description: Програмні кредити з урахуванням кандидата
+          title: Total Credits Used All Years
+          type: number
+        professional_credits_used_all_years:
+          description: Профорієнтовні кредити з урахуванням кандидата
+          title: Professional Credits Used All Years
+          type: number
         year_total_credits:
           type: number
           title: Year Total Credits
@@ -7779,6 +7787,8 @@ components:
       - free_elective_credits
       - free_elective_used_all_years
       - free_elective_remaining
+      - total_credits_used_all_years
+      - professional_credits_used_all_years
       - year_total_credits
       - credits_by_trimester
       title: PlanSummary
@@ -8341,5 +8351,6 @@ tags:
 - name: Certificates
   description: Сертифікатні програми факультету
 x-ai-use:
-  Використання ШІ: Codex оновив схему семестрових пропозицій.
-  Перевірка: Повторна генерація OpenAPI, API-тести та перевірка типів клієнта.
+  Використання ШІ: 'Codex оновив схему семестрових пропозицій та прогнозу кредитів
+    #288.'
+  Перевірка: Звірка OpenAPI з моделями API та генерація типів клієнта.
