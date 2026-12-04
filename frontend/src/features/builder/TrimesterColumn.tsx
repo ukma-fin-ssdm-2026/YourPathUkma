@@ -1,6 +1,7 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: columns.test.tsx.
 // Codex підключив дію заміни. Перевірка: тести конструктора.
 import type { CSSProperties } from "react";
+import { Lock } from "lucide-react";
 import type { LoadLevel, NormativeCourse, PlanAlternative, PlanItem } from "../../api/types";
 import { formatCredits } from "../../lib/credits";
 import { trimesterLabel, type Trimester } from "../../lib/trimester";
@@ -25,9 +26,12 @@ export function NormativeCard({ course }: { course: NormativeCourse }) {
     <div className="flex items-start justify-between gap-2 rounded-[10px] bg-[repeating-linear-gradient(135deg,transparent_0_6px,rgba(120,130,170,.14)_6px_7px)] px-3 py-2.5 text-ink-2 ring-1 ring-inset ring-rule">
       <div>
         <span className="break-words">{course.raw_title}</span>
-        <small className="block text-xs">від деканату</small>
+        <small className="mt-0.5 flex items-center gap-1 text-xs">
+          <Lock aria-hidden="true" className="size-3 shrink-0" strokeWidth={1.75} />
+          від деканату
+        </small>
       </div>
-      <b className="font-display text-sm">{formatCredits(course.credits)}</b>
+      <b className="font-display text-sm tabular-nums">{formatCredits(course.credits)}</b>
     </div>
   );
 }

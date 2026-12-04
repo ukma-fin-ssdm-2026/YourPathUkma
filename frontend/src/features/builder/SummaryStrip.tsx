@@ -1,7 +1,8 @@
 // Використання ШІ: Codex додав серверні години й повноту #291; перевірка: Vitest, typecheck, lint і build.
-// Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: summary.test.tsx.
+// Використання ШІ: файл створено за допомогою Claude (Anthropic), додано шкали тижневого навантаження й іконки за допомогою Antigravity (Google DeepMind). Перевірка: summary.test.tsx.
 // Codex уточнив підсумок кредитів і живу валідацію. Перевірка — фронтенд-тести.
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import type { Credits, PlanValidationResponse, RuleIssue } from "../../api/types";
 import { creditsPercent } from "../../lib/credits";
 import { CountUp } from "../../ui/CountUp";
@@ -132,13 +133,21 @@ export function SummaryStrip({
           barClass="bg-cobalt"
         />
         <div className={"p-4 " + (issues > 0 ? "bg-warn-bg text-warn" : "")}>
-          <div className="text-[13px]" data-testid="issues-count">
+          <div className="flex items-center gap-1.5 text-[13px]" data-testid="issues-count">
             {issues > 0 ? (
               <>
-                Є попередження: <b>{issues}</b>
+                <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" />
+                <span>
+                  Є попередження: <b>{issues}</b>
+                </span>
               </>
             ) : (
-              "Перевірки"
+              <>
+                {showIssues && currentValidation?.valid && (
+                  <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0 text-ok" />
+                )}
+                <span>Перевірки</span>
+              </>
             )}
           </div>
           <div className="mt-1 text-sm font-semibold">
@@ -164,20 +173,40 @@ export function SummaryStrip({
           Контактні години із САЗ разом із нормативними дисциплінами. 60 ECTS — річний орієнтир, а
           не верхня межа.
         </p>
-        <dl className="mt-3 grid gap-3 sm:grid-cols-3" aria-live="polite">
+        <dl className="mt-3 grid gap-4 sm:grid-cols-3" aria-live="polite">
           {([1, 2, 3] as Trimester[]).map((tri) => {
             const load = currentValidation?.summary.workload_by_trimester?.[String(tri)];
-            const over = (load?.known_weekly_hours ?? 0) > 25;
+            const hours = load?.known_weekly_hours ?? 0;
+            const over = hours > 25;
+            const barColor = over
+              ? "bg-bad"
+              : tri === 1
+                ? "bg-autumn"
+                : tri === 2
+                  ? "bg-spring"
+                  : "bg-summer";
+            const pct = Math.min(100, Math.max(0, (hours / 25) * 100));
             return (
               <div key={tri} className={over ? "text-bad" : ""}>
                 <dt className="text-xs text-ink-2">{trimesterLabel(tri)}</dt>
-                <dd className="mt-1 text-sm font-semibold">
-                  {load ? `${load.known_weekly_hours} год/тиждень` : "Очікуємо перевірку"}
+                <dd className="mt-1 text-sm font-semibold tabular-nums">
+                  {load ? `${hours} год/тиждень` : "Очікуємо перевірку"}
                   {load && !load.complete ? " · неповні дані" : ""}
                   {over ? " · перевищено 25" : ""}
                 </dd>
+                {load && (
+                  <div
+                    aria-hidden="true"
+                    className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-rule"
+                  >
+                    <div
+                      className={`h-full rounded-full transition-[width] duration-500 ease-[var(--ease-out)] ${barColor}`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                )}
                 {load?.level && (
-                  <dd className="text-xs text-ink-2">
+                  <dd className="mt-1 text-xs text-ink-2">
                     {{ low: "Низьке", medium: "Середнє", high: "Високе" }[load.level] ?? load.level}
                   </dd>
                 )}

@@ -1,6 +1,7 @@
-// Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: catalog-ui.test.tsx.
+// Використання ШІ: файл створено за допомогою Claude (Anthropic), додано кнопку деталей і стриманий hover за допомогою Antigravity (Google DeepMind). Перевірка: catalog-ui.test.tsx.
 // Codex уточнив конфігурацію відгуків. Перевірка — фронтенд-тести.
 import type { CSSProperties } from "react";
+import { ExternalLink } from "lucide-react";
 import { Link } from "react-router";
 import type { Discipline } from "../../api/types";
 import { creditsWord, formatCredits } from "../../lib/credits";
@@ -13,16 +14,18 @@ export function DisciplineCard({
   discipline,
   reviewsUrl,
   index = 0,
+  onInspect,
 }: {
   discipline: Discipline;
   reviewsUrl?: string | null;
   index?: number;
+  onInspect?: (discipline: Discipline) => void;
 }) {
   const directions = discipline.directions ?? [];
   const trimester = trimesterLabel(discipline.trimester as Trimester);
   return (
     <Card
-      className="rise flex flex-col gap-2 transition-[translate,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:shadow-lg"
+      className="rise flex flex-col gap-2 transition-colors duration-150 ease-out hover:border-cobalt/50"
       style={{ "--i": Math.min(index, 8) } as CSSProperties}
     >
       <div className="flex flex-wrap gap-1.5">
@@ -66,8 +69,8 @@ export function DisciplineCard({
       {discipline.description && (
         <p className="line-clamp-2 break-words text-sm text-ink-2">{discipline.description}</p>
       )}
-      <div className="mt-auto flex items-center justify-between pt-1">
-        <span className="font-display text-xl">
+      <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+        <span className="font-display text-xl tabular-nums">
           {discipline.offerings && discipline.offerings.length !== 1 ? null : (
             <>
               <b className="font-medium">{formatCredits(discipline.credits)}</b>{" "}
@@ -77,16 +80,28 @@ export function DisciplineCard({
             </>
           )}
         </span>
-        {reviewsUrl && (
-          <a
-            href={reviewsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-lg px-3 py-1.5 text-[13px] font-semibold text-ink ring-1 ring-inset ring-rule transition-[transform,background-color] duration-150 ease-out hover:bg-paper active:scale-[.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
-          >
-            Відгуки ↗
-          </a>
-        )}
+        <div className="flex items-center gap-1.5">
+          {onInspect && (
+            <button
+              type="button"
+              onClick={() => onInspect(discipline)}
+              className="cursor-pointer rounded-lg px-2.5 py-1.5 text-[13px] font-semibold text-cobalt transition-colors duration-150 hover:bg-info-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
+            >
+              Детальніше
+            </button>
+          )}
+          {reviewsUrl && (
+            <a
+              href={reviewsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[13px] font-semibold text-ink ring-1 ring-inset ring-rule transition-[transform,background-color] duration-150 ease-out hover:bg-paper active:scale-[.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
+            >
+              Відгуки
+              <ExternalLink aria-hidden="true" className="size-3" strokeWidth={1.75} />
+            </a>
+          )}
+        </div>
       </div>
     </Card>
   );

@@ -2,6 +2,7 @@
 // Codex узгодив дії з доступністю конструктора. Перевірка — фронтенд-тести.
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
 import { useMemo, useState, type CSSProperties } from "react";
+import { Compass, Plus } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { ApiError } from "../../api/errors";
@@ -9,6 +10,8 @@ import type { PlanResponse } from "../../api/types";
 import { formatCredits } from "../../lib/credits";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
+import { EmptyState } from "../../ui/EmptyState";
+import { TableSkeleton } from "../../ui/Skeleton";
 import { StatusBadge } from "../../ui/Badge";
 import { linkButtonClass, linkButtonSmClass, linkGhostClass } from "../../ui/linkButton";
 import { Pagination } from "../catalog/Pagination";
@@ -84,13 +87,7 @@ function PlansList({ mode }: { mode: "all" | "saved" }) {
 
   let content;
   if (plans.isPending) {
-    content = (
-      <div
-        aria-busy="true"
-        aria-label="Завантажуємо плани"
-        className="h-40 shimmer rounded-2xl bg-rule"
-      />
-    );
+    content = <TableSkeleton />;
   } else if (plans.isError) {
     const error = plans.error;
     content = (
@@ -103,23 +100,27 @@ function PlansList({ mode }: { mode: "all" | "saved" }) {
     );
   } else if (groups.length === 0) {
     content = (
-      <div className="grid justify-items-center gap-3 rounded-2xl border-2 border-dashed border-rule p-10 text-center">
-        <p className="font-display text-base">У вас ще немає планів</p>
-        {canCreate ? (
-          <>
-            <p className="text-ink-2">Створіть перший план вибіркових дисциплін на рік.</p>
-            <Link to="/path/create" className={linkButtonClass}>
+      <EmptyState
+        icon={<Compass className="size-5" strokeWidth={1.75} />}
+        title="У вас ще немає планів"
+        description={
+          canCreate
+            ? "Створіть перший план вибіркових дисциплін на рік."
+            : me.data
+              ? student?.course_year === 1
+                ? FIRST_YEAR_PLAN_NOTICE
+                : PLAN_PROFILE_REQUIRED
+              : undefined
+        }
+        action={
+          canCreate ? (
+            <Link to="/path/create" className={`${linkButtonClass} inline-flex items-center gap-1.5`}>
+              <Plus aria-hidden="true" className="size-4" strokeWidth={2} />
               Створити план
             </Link>
-          </>
-        ) : (
-          me.data && (
-            <p className="text-ink-2">
-              {student?.course_year === 1 ? FIRST_YEAR_PLAN_NOTICE : PLAN_PROFILE_REQUIRED}
-            </p>
-          )
-        )}
-      </div>
+          ) : undefined
+        }
+      />
     );
   } else {
     content = (

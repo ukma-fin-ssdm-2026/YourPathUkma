@@ -1,12 +1,16 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: catalog-ui.test.tsx.
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
 import { useEffect, useMemo, useState } from "react";
+import { Search } from "lucide-react";
 import { useLocation, useSearchParams } from "react-router";
 import { useConfig } from "../../api/config";
 import { ApiError } from "../../api/errors";
+import type { Discipline } from "../../api/types";
 import { Button } from "../../ui/Button";
+import { EmptyState } from "../../ui/EmptyState";
 import { CatalogFilters } from "./CatalogFilters";
 import { DisciplineCard } from "./DisciplineCard";
+import { DisciplineDetailDrawer } from "./DisciplineDetailDrawer";
 import { Pagination } from "./Pagination";
 import { PAGE_SIZE, SEARCH_MAX_LENGTH, filtersFromParams, paramsFromFilters, type DisciplineFilters } from "./filters";
 import { useCatalogFaculties, useDirections, useDisciplines } from "./useDisciplines";
@@ -29,6 +33,7 @@ export function CatalogPage() {
   const directions = useDirections();
   const faculties = useCatalogFaculties();
   const config = useConfig();
+  const [inspected, setInspected] = useState<Discipline | null>(null);
 
   // Текстові поля оновлюють каталог після короткої паузи.
   const [instructorEdit, setInstructorEdit] = useState<{
@@ -93,11 +98,12 @@ export function CatalogPage() {
     );
   } else if (items.length === 0) {
     content = (
-      <div className="grid justify-items-center gap-3 rounded-2xl border-2 border-dashed border-rule p-10 text-center">
-        <p className="font-display text-base">Нічого не знайдено</p>
-        <p className="text-ink-2">Змініть пошуковий запит або фільтри.</p>
-        <Button onClick={reset}>Скинути фільтри</Button>
-      </div>
+      <EmptyState
+        icon={<Search className="size-5" strokeWidth={1.75} />}
+        title="Нічого не знайдено"
+        description="Змініть пошуковий запит або фільтри."
+        action={<Button onClick={reset}>Скинути фільтри</Button>}
+      />
     );
   } else {
     content = (
@@ -109,6 +115,7 @@ export function CatalogPage() {
               index={index}
               discipline={discipline}
               reviewsUrl={config.data?.reviews_url}
+              onInspect={setInspected}
             />
           ))}
         </div>
@@ -146,7 +153,7 @@ export function CatalogPage() {
         <section aria-label="Дисципліни" className="min-w-0">
           {content}
         </section>
-        <aside aria-label="Фільтри" className="order-first lg:sticky lg:top-4 lg:order-last">
+        <aside aria-label="Фільтри" className="order-first lg:sticky lg:top-20 lg:order-last">
           <CatalogFilters
             filters={filters}
             directions={directions.data?.directions ?? []}
@@ -159,6 +166,11 @@ export function CatalogPage() {
           />
         </aside>
       </div>
+      <DisciplineDetailDrawer
+        discipline={inspected}
+        reviewsUrl={config.data?.reviews_url}
+        onClose={() => setInspected(null)}
+      />
     </div>
   );
 }

@@ -1,9 +1,11 @@
 // Використання ШІ: файл створено за допомогою Claude Code (Anthropic) для issue #321. Перевірка: certificates.test.tsx.
+import type { CSSProperties } from "react";
 import { Link } from "react-router";
 import { useConfig } from "../../api/config";
 import type { CertificateProgram, Direction } from "../../api/types";
 import { Badge } from "../../ui/Badge";
 import { Card } from "../../ui/Card";
+import { CardsSkeleton } from "../../ui/Skeleton";
 import { linkGhostClass } from "../../ui/linkButton";
 import { useDirections } from "../catalog/useDisciplines";
 import { useCertificatePrograms } from "./useCertificates";
@@ -56,22 +58,21 @@ export function CertificatesPage() {
           Не вдалося завантажити програми. Оновіть сторінку.
         </p>
       )}
-      {programs.isPending && (
-        <p role="status" className="text-ink-2">
-          Завантаження…
-        </p>
-      )}
+      {programs.isPending && <CardsSkeleton count={4} />}
       {programs.data?.length === 0 && (
         <p role="status" className="text-ink-2">
           Сертифікатних програм поки немає.
         </p>
       )}
       <ul className="grid gap-3 sm:grid-cols-2">
-        {programs.data?.map((program) => {
+        {programs.data?.map((program, index) => {
           const names = directionNames(program.direction_ids, directions.data?.directions ?? []);
           return (
             <li key={program.id}>
-              <Card className="flex h-full flex-col gap-2">
+              <Card
+                className="rise flex h-full flex-col gap-2 transition-colors duration-150 hover:border-cobalt/50"
+                style={{ "--i": Math.min(index, 8) } as CSSProperties}
+              >
                 <div>
                   <AvailabilityBadge availability={program.availability} />
                 </div>

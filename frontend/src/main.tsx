@@ -26,7 +26,18 @@ void enableMocks()
       <StrictMode>
         <QueryClientProvider client={queryClient}>
           <App />
-          <Toaster position="bottom-right" theme="system" />
+          <Toaster
+            position="bottom-right"
+            theme="system"
+            toastOptions={{
+              style: {
+                background: "var(--surface)",
+                color: "var(--ink)",
+                border: "1px solid var(--rule)",
+                fontFamily: "var(--font-sans)",
+              },
+            }}
+          />
         </QueryClientProvider>
       </StrictMode>,
     );
