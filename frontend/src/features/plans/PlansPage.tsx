@@ -170,6 +170,9 @@ function PlansList({ mode }: { mode: "all" | "saved" }) {
                   </td>
                   <td className="px-3.5 py-3 text-right tabular-nums">
                     {formatCredits(plan.total_credits)}
+                    {plan.items.some((item) => item.credits_complete === false) && (
+                      <small className="block">неповні дані</small>
+                    )}
                   </td>
                   <td className="px-3.5 py-3 text-right tabular-nums">
                     {formatCredits(plan.free_elective_credits)}
@@ -212,7 +215,7 @@ function PlansList({ mode }: { mode: "all" | "saved" }) {
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-[22px]">
-          {mode === "saved" ? "Збережені плани" : "Індивідуальний план"}
+          {mode === "saved" ? "Збережені плани" : "Індивідуальні плани"}
         </h1>
         <div className="flex gap-2.5">
           {mode === "all" && (

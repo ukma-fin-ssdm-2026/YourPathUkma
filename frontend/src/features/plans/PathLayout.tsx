@@ -1,12 +1,13 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic), оновлено іконки й вигляд вкладок за допомогою Antigravity (Google DeepMind). Перевірка: plans.test.tsx.
 // Codex узгодив дії з доступністю конструктора. Перевірка — фронтенд-тести.
-import { Bookmark, Layers, PlusCircle } from "lucide-react";
+import { Bookmark, FileText, Layers, PlusCircle } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { useMe } from "../profile/useMe";
 
 const TABS = [
-  { to: "/path/plan", label: "Індивідуальний план", icon: <Layers aria-hidden="true" className="size-3.5" strokeWidth={1.75} /> },
+  { to: "/path/plan", label: "Індивідуальні плани", icon: <Layers aria-hidden="true" className="size-3.5" strokeWidth={1.75} /> },
   { to: "/path/saved", label: "Збережені плани", icon: <Bookmark aria-hidden="true" className="size-3.5" strokeWidth={1.75} /> },
+  { to: "/path/documents", label: "Документи деканату", icon: <FileText aria-hidden="true" className="size-3.5" strokeWidth={1.75} /> },
   { to: "/path/create", label: "Створити план", icon: <PlusCircle aria-hidden="true" className="size-3.5" strokeWidth={1.75} /> },
 ];
 

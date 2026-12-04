@@ -1,14 +1,27 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: npm test (тести спершу впали).
+// Тести пункту «Сертифікати» (#321) додано за допомогою Claude Code. Перевірка: npm test.
 import { render, screen } from "@testing-library/react";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import { AppLayout } from "./AppLayout";
 import type { Role } from "./nav";
 
-function renderLayout(role: Role, initialPath = "/", userName = "Владислав") {
+function renderLayout(
+  role: Role,
+  initialPath = "/",
+  userName = "Владислав",
+  certificatesEnabled = false,
+) {
   const router = createMemoryRouter(
     [
       {
-        element: <AppLayout role={role} userName={userName} onSignOut={() => {}} />,
+        element: (
+          <AppLayout
+            role={role}
+            userName={userName}
+            onSignOut={() => {}}
+            certificatesEnabled={certificatesEnabled}
+          />
+        ),
         children: [
           { path: "/", element: <p>головна</p> },
           { path: "/catalog", element: <p>каталог</p> },
@@ -21,6 +34,19 @@ function renderLayout(role: Role, initialPath = "/", userName = "Владисл�
 }
 
 describe("AppLayout", () => {
+  it("пункт «Сертифікати» з'являється лише коли функцію ввімкнено", () => {
+    renderLayout("student");
+    expect(screen.queryByRole("link", { name: "Сертифікати" })).not.toBeInTheDocument();
+  });
+
+  it("показує «Сертифікати» студенту, коли функцію ввімкнено", () => {
+    renderLayout("student", "/", "Владислав", true);
+    expect(screen.getByRole("link", { name: "Сертифікати" })).toHaveAttribute(
+      "href",
+      "/certificates",
+    );
+  });
+
   it("не показує «Адмінка» студенту", () => {
     renderLayout("student");
     expect(screen.getByRole("link", { name: "Профіль" })).toBeInTheDocument();
@@ -34,7 +60,7 @@ describe("AppLayout", () => {
 
   it("позначає лише поточний маршрут як aria-current", () => {
     renderLayout("student", "/catalog");
-    expect(screen.getByRole("link", { name: "Каталог" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Каталог дисциплін" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Профіль" })).not.toHaveAttribute("aria-current");
   });
 

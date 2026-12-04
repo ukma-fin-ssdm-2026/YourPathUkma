@@ -4,6 +4,9 @@ import type { AcademicYear } from "../../api/types";
 import { creditsWord, formatCredits } from "../../lib/credits";
 import { buildLedgerRow, sumByCategory } from "./ledger";
 
+const isDocumentOnly = (record: AcademicYear["records"][number]) =>
+  record.source === "deanery_document" && !record.verified;
+
 const COURSES = [1, 2, 3, 4];
 
 const TONES = {
@@ -28,12 +31,12 @@ function Row({
   data: AcademicYear | undefined;
   highlighted: ToneKey | null;
 }) {
-  const row = buildLedgerRow(data?.records ?? []);
-  const breakdown = data ? sumByCategory(data.records) : null;
+  const filteredRecords = data?.records.filter((record) => !isDocumentOnly(record)) ?? [];
+  const row = buildLedgerRow(filteredRecords);
+  const breakdown = data ? sumByCategory(filteredRecords) : null;
   const titleText = breakdown
     ? `${course} курс (${academicYearLabel(data!.academic_year)}): Норм. ${formatCredits(breakdown.normative)} · Проф. ${formatCredits(breakdown.professional)} · Вільн. ${formatCredits(breakdown.free_choice)}`
     : `${course} курс: даних немає`;
-
   let position = 0;
   const cells = (Object.keys(TONES) as ToneKey[]).flatMap((tone) =>
     Array.from({ length: row[tone] }, (_, index) => {
@@ -70,7 +73,9 @@ function Row({
 
 export function CreditsLedger({ years }: { years: AcademicYear[] }) {
   const [highlighted, setHighlighted] = useState<ToneKey | null>(null);
-  const totals = sumByCategory(years.flatMap((year) => year.records));
+  const totals = sumByCategory(
+    years.flatMap((year) => year.records).filter((record) => !isDocumentOnly(record)),
+  );
   const total = totals.normative + totals.professional + totals.free_choice;
   const summary =
     `Набрано ${formatCredits(total)} ${creditsWord(total)}: нормативні ${formatCredits(totals.normative)}, ` +

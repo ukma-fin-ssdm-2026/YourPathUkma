@@ -92,7 +92,7 @@ def semantic_scores(direction_ids, course_ids, *, generation_id=None):
         return {}
 
 
-def refresh_embeddings(course_ids=None, direction_ids=None, *, limit=100, deadline_seconds=30):
+def refresh_embeddings(course_ids=None, direction_ids=None, *, limit=100, deadline_seconds=30, include_normative=False):
     """Bounded best-effort indexing. A failure cannot undo a committed catalog change."""
     config = settings()
     if config is None:
@@ -103,9 +103,9 @@ def refresh_embeddings(course_ids=None, direction_ids=None, *, limit=100, deadli
     deadline = time.monotonic() + deadline_seconds
     try:
         with session_factory()() as db:
-            query = select(Course).where(
-                Course.kind == enums.CourseKind.ELECTIVE, Course.publication_status == enums.PublicationStatus.PUBLISHED
-            )
+            query = select(Course).where(Course.publication_status == enums.PublicationStatus.PUBLISHED)
+            if not include_normative:
+                query = query.where(Course.kind == enums.CourseKind.ELECTIVE)
             if course_ids is not None:
                 query = query.where(Course.id.in_(course_ids))
             courses = db.scalars(query.order_by(Course.id)).all()
@@ -146,3 +146,31 @@ def refresh_embeddings(course_ids=None, direction_ids=None, *, limit=100, deadli
 def schedule_refresh(background_tasks, *, course_ids=(), direction_ids=()):
     if settings() is not None:
         background_tasks.add_task(refresh_embeddings, list(course_ids), list(direction_ids))
+
+
+def direction_suggestions_enabled():
+    return settings() is not None
+
+
+def suggest_course_directions(db, course):
+    config = settings()
+    if config is None:
+        return []
+    directions = db.scalars(select(Direction).order_by(Direction.id)).all()
+    if not directions:
+        return []
+    course_key = cache_key(config, course)
+    keys = {direction.id: cache_key(config, direction) for direction in directions}
+    refresh_embeddings([course.id], list(keys), include_normative=True)
+    vectors = cached_vectors(db, [course_key, *keys.values()])
+    course_vector = vectors.get(course_key)
+    if not valid_vector(course_vector, config.dimensions):
+        return []
+    ranked = []
+    for direction in directions:
+        vector = vectors.get(keys[direction.id])
+        if valid_vector(vector, config.dimensions):
+            score = cosine(course_vector, vector)
+            if score >= 0.45:
+                ranked.append((direction.id, score))
+    return sorted(ranked, key=lambda item: (-item[1], item[0]))[:3]

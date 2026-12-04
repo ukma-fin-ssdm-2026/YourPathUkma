@@ -18,6 +18,7 @@ export function disciplineFixture(overrides: Partial<Discipline> = {}): Discipli
     title: "Функціональне програмування",
     description: "Основи функціональної парадигми.",
     discipline_type: "elective",
+    credit_category: overrides.directions?.length === 0 ? "free_choice" : "professional",
     instructor: "Петренко І. М.",
     recommended_year: 2,
     trimester: 1,

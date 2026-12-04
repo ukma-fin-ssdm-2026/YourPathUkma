@@ -20,7 +20,11 @@ class SelectionError(ValueError):
 
 
 def seasons(course):
+    if any(s.get("credits") is None or s.get("credits") <= 0 for s in course.semesters):
+        return set()
     explicit = {SEASONS[s.get("season")] for s in course.semesters if s.get("season") in SEASONS}
+    if len(course.semesters) > 1 and course.semester_mode == "unknown":
+        return set()
     return explicit or {course.trimester}
 
 
@@ -36,13 +40,12 @@ def select_courses(ctx):
     excluded = set(
         ctx.excluded_course_ids + ctx.normative_course_ids + ctx.history_professional_ids + ctx.history_free_choice_ids
     )
-    # Unknown direction mappings remain candidates; do not misclassify them as free choice.
+    # Academic category constrains eligibility; interest tags only affect ranking.
     free_allowed = ctx.include_free_electives and ctx.history_free_choice_credits_used < 25
     eligible = {
         c.id: c
         for c in ctx.available_courses
-        if c.id not in excluded
-        and (free_allowed or not c.direction_ids or bool(set(c.direction_ids) & set(ctx.direction_ids)))
+        if c.id not in excluded and seasons(c) and (free_allowed or c.is_free_elective is not True)
     }
     ordered = sorted(eligible.values(), key=lambda c: rank(c, ctx))
     mandatory = set(ctx.certificate_course_ids) & eligible.keys() if ctx.wants_certificate else set()

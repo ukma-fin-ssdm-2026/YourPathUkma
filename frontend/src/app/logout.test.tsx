@@ -1,10 +1,12 @@
 // Використання ШІ: Codex перевірив повідомлення та повтор logout для #220; Vitest.
+// Claude Code (#321) додав QueryClientProvider із кешованою конфігурацією, бо ConnectedLayout читає прапорці.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { toast } from "sonner";
 import { setFetch } from "../api/client";
-import { authResponse } from "../mocks/fixtures";
+import { authResponse, configFixture } from "../mocks/fixtures";
 import { useSession } from "../auth/session";
 import { ConnectedLayout } from "./ConnectedLayout";
 vi.mock("sonner", () => ({ toast: { warning: vi.fn() } }));
@@ -19,7 +21,14 @@ it("warns after failed logout and retries server revocation", async () => {
     { path: "/", element: <ConnectedLayout /> },
     { path: "/login", element: <p>Вхід</p> },
   ]);
-  render(<RouterProvider router={router} />);
+  // Конфігурацію кладемо в кеш, щоб ConnectedLayout не робив зайвий запит і не збивав порядок мокнутих відповідей.
+  const client = new QueryClient();
+  client.setQueryData(["config"], configFixture());
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
   await userEvent.click(screen.getByRole("button", { name: "Вийти" }));
   expect(await screen.findByText("Вхід")).toBeInTheDocument();
   expect(toast.warning).toHaveBeenCalledWith(

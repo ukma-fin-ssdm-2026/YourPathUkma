@@ -41,10 +41,12 @@ def upload(client, data):
 
 
 def test_import_queues_and_deduplicates(admin_client):
-    first = upload(admin_client, bundle())
+    data = bundle()
+    data["courses"][0]["faculty"] = "Факультет інформатики"
+    first = upload(admin_client, data)
     assert first.status_code == 201
     assert first.json()["added_count"] == 1
-    second = upload(admin_client, bundle())
+    second = upload(admin_client, data)
     assert second.status_code == 201
     assert second.json()["added_count"] == 0
     with session_factory()() as db:
@@ -53,6 +55,31 @@ def test_import_queues_and_deduplicates(admin_client):
         assert item.course_id is None
         item_id = item.id
     assert admin_client.post(f"/api/v1/admin/moderation-items/{item_id}/approve").status_code == 200
+    courses = admin_client.get("/api/v1/disciplines", params={"faculty": "Факультет інформатики"}).json()
+    assert any(course["title"] == "Imported elective" for course in courses["disciplines"])
+
+
+def test_moderator_classifies_semester_structure(admin_client):
+    from src.db.models.catalog import Course
+
+    data = bundle()
+    data["courses"][0]["saz_code"] = "SAZ-MULTI-MODE"
+    data["courses"][0]["semesters"] = [
+        {"number": 3, "season": "Осінь", "credits": 3, "weekly_hours": 2},
+        {"number": 4, "season": "Весна", "credits": 4, "weekly_hours": 5},
+    ]
+    job = upload(admin_client, data).json()
+    with session_factory()() as db:
+        item = db.scalar(select(ModerationItem).where(ModerationItem.sync_job_id == job["id"]))
+        item_id = item.id
+    response = admin_client.post(
+        f"/api/v1/admin/moderation-items/{item_id}/approve", json={"semester_mode": "alternatives"}
+    )
+    assert response.status_code == 200, response.text
+    with session_factory()() as db:
+        course = db.get(Course, response.json()["course_id"])
+        assert course.semester_mode == "alternatives"
+        assert [row["credits"] for row in course.semesters] == [3, 4]
 
 
 def test_import_rejects_extra_fields_without_creating_job(admin_client):

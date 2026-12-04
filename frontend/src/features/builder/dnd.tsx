@@ -146,7 +146,7 @@ export function DraggableRow({
   children: ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `discipline-${discipline.id}`,
+    id: `discipline-${discipline.id}-${discipline.trimester}`,
     data: { discipline },
     disabled,
   });

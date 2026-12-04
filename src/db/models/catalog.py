@@ -1,4 +1,5 @@
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
+# Використання ШІ: Codex додав класифікацію семестрів; перевірка: pytest і міграція.
 """
 Каталог: courses, instructors, course_instructors, directions, course_directions,
 certificate_programs, certificate_program_courses.
@@ -10,7 +11,19 @@ certificate_programs, certificate_program_courses.
 from datetime import datetime
 from typing import List, Optional
 
-from sqlalchemy import ARRAY, JSON, Boolean, CheckConstraint, ForeignKey, Identity, Integer, SmallInteger, String, Text
+from sqlalchemy import (
+    ARRAY,
+    JSON,
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Identity,
+    Integer,
+    SmallInteger,
+    String,
+    Text,
+    false,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..base import Base, BigIntId, Credits, UTCDateTime, db_enum, utcnow
@@ -52,7 +65,7 @@ class CourseInstructor(Base):
 
 
 class CourseDirection(Base):
-    """Профорієнтовність: дисципліна профорієнтовна для напрямку. Напрямок у використанні не видаляється."""
+    """Тематичний зв’язок дисципліни з напрямком. Напрямок у використанні не видаляється."""
 
     __tablename__ = "course_directions"
 
@@ -77,10 +90,14 @@ class Course(Base):
     id: Mapped[int] = mapped_column(BigIntId, Identity(), primary_key=True)
     saz_code: Mapped[str] = mapped_column(String(64), unique=True)
     title: Mapped[str] = mapped_column(String(300))
+    program_categories: Mapped[Optional[list]] = mapped_column(JSON)
+    legacy_professional: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    faculty: Mapped[Optional[str]] = mapped_column(String(300), index=True)
     title_normalized: Mapped[str] = mapped_column(String(300), index=True)  # звірка сертифікатних програм
     description: Mapped[str] = mapped_column(Text, default="")  # недовірений вміст із САЗ
     credits: Mapped[float] = mapped_column(Credits)
     semesters: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
+    semester_mode: Mapped[str] = mapped_column(String(16), default="unknown", server_default="unknown")
     trimester: Mapped[Trimester] = mapped_column(db_enum(Trimester, "trimester"))
     recommended_year: Mapped[int] = mapped_column(SmallInteger)
     kind: Mapped[CourseKind] = mapped_column(db_enum(CourseKind, "course_kind"))

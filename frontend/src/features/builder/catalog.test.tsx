@@ -38,7 +38,6 @@ function renderPanel(props: Partial<React.ComponentProps<typeof CatalogPanel>> =
     <QueryClientProvider client={client}>
       <CatalogPanel
         plan={emptyPlan()}
-        studentDirections={["Data Science"]}
         normativeIds={[]}
         takenIds={[]}
         onAdd={onAdd}
@@ -54,7 +53,29 @@ beforeEach(() => {
 });
 
 describe("CatalogPanel: рядки", () => {
-  it("показує назву, викладача, кредити й тег за напрямками студента", async () => {
+  it("показує окремі семестрові варіанти з їхніми кредитами", async () => {
+    server.use(
+      disciplinesHandler([
+        disciplineFixture({
+          id: 700,
+          title: "Варіанти",
+          semester_mode: "alternatives",
+          offerings: [
+            { trimester: 1, credits: 3, weekly_hours: 2 },
+            { trimester: 2, credits: 4, weekly_hours: 5 },
+          ],
+        }),
+      ]),
+    );
+    const onAdd = renderPanel();
+    const buttons = await screen.findAllByRole("button", { name: "Додати Варіанти" });
+    expect(buttons).toHaveLength(2);
+    await userEvent.click(buttons[1]!);
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ trimester: 2, credits: 4 }));
+    await userEvent.click(screen.getByRole("button", { name: "Весна" }));
+    expect(await screen.findAllByRole("button", { name: "Додати Варіанти" })).toHaveLength(1);
+  });
+  it("показує назву, викладача, кредити й категорію освітньої програми", async () => {
     server.use(disciplinesHandler([pro, free]));
     renderPanel();
     expect(await screen.findByText("Машинне навчання")).toBeInTheDocument();
@@ -63,9 +84,9 @@ describe("CatalogPanel: рядки", () => {
     expect(screen.getByText("вільний вибір")).toBeInTheDocument();
   });
 
-  it("тег залежить від напрямків студента", async () => {
-    server.use(disciplinesHandler([pro]));
-    renderPanel({ studentDirections: ["Cybersecurity"] });
+  it("тематика не змінює категорію", async () => {
+    server.use(disciplinesHandler([{...pro, credit_category: "free_choice"}]));
+    renderPanel();
     expect(await screen.findByText("вільний вибір")).toBeInTheDocument();
   });
 

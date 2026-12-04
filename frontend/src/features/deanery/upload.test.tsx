@@ -1,4 +1,5 @@
 // Використання ШІ: Codex виправив #220; перевірка: Vitest та TypeScript.
+// Використання ШІ: Codex додав регресії вибору року та індикатора #290; перевірка: Vitest.
 // Використання ШІ: Codex узгодив очікування готовності списку (#220); Vitest.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: npm test (тести спершу впали).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -104,6 +105,21 @@ describe("DeaneryPage: завантаження", () => {
 });
 
 describe("DeaneryPage: помилки сервера", () => {
+  it("прибирає напис про розпізнавання, щойно деталі документа показують помилку", async () => {
+    server.use(
+      http.get("*/api/v1/deanery-documents/:id", async () => {
+        await delay(100);
+        return HttpResponse.json({ ...db.documents[0], parse_status: "failed", parse_error: "Рік не збігається" });
+      }),
+    );
+    renderPage();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Обрати файл" })).toBeEnabled());
+    await user().upload(fileInput(), pdf());
+    expect(await screen.findByText("Завантажено, розпізнаємо…")).toBeInTheDocument();
+    expect(await screen.findByText("Рік не збігається")).toBeInTheDocument();
+    expect(screen.queryByText("Завантажено, розпізнаємо…")).not.toBeInTheDocument();
+  });
+
   it("413 від сервера показується як «Файл завеликий»", async () => {
     renderPage();
     await waitFor(() => expect(screen.getByRole("button", { name: "Обрати файл" })).toBeEnabled());
@@ -158,6 +174,14 @@ describe("DeaneryPage: помилки сервера", () => {
 });
 
 describe("DeaneryPage: рік і навігація", () => {
+  it("завантажує файл за роком, вибраним на сторінці", async () => {
+    renderPage();
+    await user().selectOptions(screen.getByLabelText("Навчальний рік документа"), "2024");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Обрати файл" })).toBeEnabled());
+    await user().upload(fileInput(), pdf("plan_2024.pdf"));
+    await waitFor(() => expect(db.documents[0]).toMatchObject({ academic_year: 2024 }));
+  });
+
   it("рік береться з ?year=", () => {
     renderPage("/path/create/document?year=2025");
     expect(

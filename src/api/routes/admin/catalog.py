@@ -1,6 +1,6 @@
 # Використання ШІ: Codex додав best-effort embeddings після commit; перевірка: API-регресії pytest.
 """
-Адмінка: напрямки розвитку і профорієнтовність дисциплін (contract.md §3.9).
+Адмінка: напрямки розвитку і тематичні напрямки дисциплін (contract.md §3.9).
 
 POST/PATCH/DELETE /admin/directions, PUT /admin/disciplines/{id}/directions.
 Поля дисципліни (назва, кредити, триместр) адмін напряму не редагує: лише через чергу модерації (ADR-002).
@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ....ai.semantic import schedule_refresh
+from ....ai.semantic import direction_suggestions_enabled, schedule_refresh, suggest_course_directions
 from ....db.base import normalize_text
 from ....db.models.catalog import Course, CourseDirection, Direction
 from ....db.models.preferences import PreferenceDirection
@@ -181,7 +181,7 @@ def patch_direction(
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Видалити напрямок",
     description=(
-        "409 `DIRECTION_IN_USE`, якщо напрямок прив'язаний до дисциплін або збережених побажань: " "спершу відв'язати."
+        "409 `DIRECTION_IN_USE`, якщо напрямок прив'язаний до дисциплін або збережених побажань: спершу відв'язати."
     ),
     responses={
         204: {"description": "Напрямок видалено"},
@@ -232,10 +232,7 @@ def delete_direction(
     "/disciplines/{discipline_id}/directions",
     response_model=Discipline,
     summary="Прив'язати дисципліну до напрямків",
-    description=(
-        "Повністю замінює перелік напрямків, для яких дисципліна профорієнтовна. "
-        "Порожній масив робить дисципліну вільним вибором для всіх."
-    ),
+    description=("Повністю замінює тематичні напрямки дисципліни для пошуку й рекомендацій."),
     responses={
         200: {"description": "Прив'язку оновлено"},
         **error_responses(
@@ -283,3 +280,27 @@ def set_discipline_directions(
     )
     db.commit()
     return to_discipline(course)
+
+
+class CourseDirectionSuggestion(BaseModel):
+    direction_id: int
+    score: float
+
+
+class CourseDirectionSuggestions(BaseModel):
+    suggestions: list[CourseDirectionSuggestion]
+
+
+@router.post("/disciplines/{discipline_id}/direction-suggestions", response_model=CourseDirectionSuggestions)
+def get_course_direction_suggestions(discipline_id: int = Path(..., gt=0), db: Session = Depends(get_db)):
+    if not direction_suggestions_enabled():
+        raise ApiError(503, "DIRECTION_SUGGESTIONS_DISABLED", "Рекомендації напрямків вимкнено")
+    course = db.get(Course, discipline_id)
+    if course is None:
+        raise ApiError(404, "DISCIPLINE_NOT_FOUND", "Дисципліну не знайдено")
+    return CourseDirectionSuggestions(
+        suggestions=[
+            CourseDirectionSuggestion(direction_id=direction_id, score=score)
+            for direction_id, score in suggest_course_directions(db, course)
+        ]
+    )

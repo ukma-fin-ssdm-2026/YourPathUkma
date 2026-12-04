@@ -28,6 +28,7 @@ from .catalog import Course
 
 if TYPE_CHECKING:
     from .alternatives import PlanAlternative
+    from .deanery import DeaneryPlanDocument
 
 
 class PlanItem(Base):
@@ -37,7 +38,7 @@ class PlanItem(Base):
     """
 
     __tablename__ = "plan_items"
-    __table_args__ = (UniqueConstraint("plan_id", "course_id"),)
+    __table_args__ = (UniqueConstraint("plan_id", "course_id", "trimester"),)
 
     id: Mapped[int] = mapped_column(BigIntId, Identity(), primary_key=True)
     plan_id: Mapped[int] = mapped_column(BigIntId, ForeignKey("individual_plans.id", ondelete="CASCADE"))
@@ -86,6 +87,7 @@ class IndividualPlan(Base):
         BigIntId, ForeignKey("plan_preferences.id", ondelete="SET NULL")
     )
     # Видалення документа, прив'язаного до не-чернетки, забороняє сервер (409 DOCUMENT_IN_USE)
+    deanery_document: Mapped[Optional["DeaneryPlanDocument"]] = relationship(lazy="selectin")
     deanery_document_id: Mapped[Optional[int]] = mapped_column(
         BigIntId, ForeignKey("deanery_plan_documents.id", ondelete="SET NULL"), index=True
     )

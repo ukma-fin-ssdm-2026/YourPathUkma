@@ -73,7 +73,9 @@ export function CertificatesPage() {
                 className="rise flex h-full flex-col gap-2 transition-colors duration-150 hover:border-cobalt/50"
                 style={{ "--i": Math.min(index, 8) } as CSSProperties}
               >
-                <AvailabilityBadge availability={program.availability} />
+                <div>
+                  <AvailabilityBadge availability={program.availability} />
+                </div>
                 <h2 className="break-words font-display text-[15px] leading-snug">
                   {program.title}
                 </h2>

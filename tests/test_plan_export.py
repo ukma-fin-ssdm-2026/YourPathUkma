@@ -35,6 +35,36 @@ STUDENT_ID = 42
 OTHER_STUDENT_ID = 7
 
 
+def test_pdf_uses_selected_semester_credits(make_plan_in_db, monkeypatch):
+    import src.export.pdf_generator as pdf_module
+
+    with session_factory()() as db:
+        course = db.get(Course, 205)
+        previous = course.semesters
+        course.semesters = [
+            {"number": 3, "season": "Осінь", "credits": 3, "weekly_hours": 2},
+            {"number": 4, "season": "Весна", "credits": 4, "weekly_hours": 4},
+        ]
+        db.commit()
+    captured = []
+    original = pdf_module._add_trimester_table
+
+    def capture(pdf, label, items):
+        captured.extend(items)
+        return original(pdf, label, items)
+
+    monkeypatch.setattr(pdf_module, "_add_trimester_table", capture)
+    try:
+        plan_id = make_plan_in_db()
+        response = client.get(f"/api/v1/plans/{plan_id}/export?format=pdf")
+        assert response.status_code == 200
+        assert any(title == "Управління цифровим продуктом" and credits == 4 for title, _, credits in captured)
+    finally:
+        with session_factory()() as db:
+            db.get(Course, 205).semesters = previous
+            db.commit()
+
+
 @pytest.fixture
 def clean_created_plans():
     """Фікстура для очищення створених тестових планів та документів."""

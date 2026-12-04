@@ -32,7 +32,7 @@ function NotFound() {
     <Card className="grid justify-items-start gap-3">
       <p>План не знайдено</p>
       <Link to="/path/plan" className={linkGhostClass}>
-        Індивідуальний план
+        Індивідуальні плани
       </Link>
     </Card>
   );
@@ -135,8 +135,11 @@ export function PlanViewPage() {
         </p>
       )}
 
+      {plan.items.some((item) => item.credits_complete === false) && (
+        <p role="status">Підсумок неповний: кредити деяких семестрів невідомі.</p>
+      )}
       <div className="grid divide-rule overflow-hidden rounded-2xl border border-rule bg-surface sm:grid-cols-3 sm:divide-x">
-        <Metric title="Кредитів у плані" value={plan.total_credits} />
+        <Metric title="Кредитів у плані" value={plan.total_credits + (plan.normative_courses ?? []).reduce((sum, row) => sum + row.credits, 0)} />
         <Metric title="Вільний вибір" value={plan.free_elective_credits} />
         <Metric title="Дисциплін" value={plan.items.length} />
       </div>
@@ -144,7 +147,8 @@ export function PlanViewPage() {
       <div className="grid gap-3 md:grid-cols-3">
         {([1, 2, 3] as Trimester[]).map((trimester) => {
           const items = plan.items.filter((item) => item.trimester === trimester);
-          const subtotal = items.reduce((sum, item) => sum + item.credits, 0);
+          const normative = (plan.normative_courses ?? []).filter((row) => row.trimester === trimester);
+          const subtotal = [...items, ...normative].reduce((sum, item) => sum + item.credits, 0);
           const level = plan.load_levels[trimesterKey(trimester)] ?? "medium";
           const accent =
             trimester === 1
@@ -164,7 +168,17 @@ export function PlanViewPage() {
                 <span className="text-[13px] text-ink-2">{formatCredits(subtotal)} кр.</span>
               </div>
               <p className="text-[13px] text-ink-2">Навантаження: {LEVEL_LABEL[level]}</p>
-              {items.length === 0 ? (
+              {normative.length > 0 && (
+                <ul className="grid gap-2">
+                  {normative.map((row) => (
+                    <li key={row.course_id ?? row.raw_title} className="flex justify-between gap-2 rounded-[10px] bg-paper px-3 py-2.5">
+                      <span>{row.raw_title}<small className="block text-xs">Нормативна</small></span>
+                      <b>{formatCredits(row.credits)}</b>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {items.length === 0 && normative.length === 0 ? (
                 <p className="rounded-[10px] border-[1.5px] border-dashed border-rule px-3 py-3.5 text-center text-[13px] text-ink-2">
                   Дисциплін немає
                 </p>
@@ -184,7 +198,11 @@ export function PlanViewPage() {
                           <small className="block text-xs text-violet-text">вільний вибір</small>
                         )}
                       </div>
-                      <b className="font-display text-sm">{formatCredits(item.credits)}</b>
+                      <b className="font-display text-sm">
+                        {item.credits_complete === false
+                          ? "Кредити невідомі"
+                          : formatCredits(item.credits)}
+                      </b>
                     </li>
                   ))}
                 </ul>

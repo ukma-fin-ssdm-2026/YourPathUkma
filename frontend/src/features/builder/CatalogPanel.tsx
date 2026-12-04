@@ -23,12 +23,13 @@ const TRIMESTERS = [
 const fieldClass =
   "w-full rounded-[10px] border border-rule bg-paper px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt";
 
-export type RowState = "available" | "in-plan" | "normative" | "taken";
+export type RowState = "available" | "in-plan" | "normative" | "taken" | "unknown";
 
 const REASON: Record<Exclude<RowState, "available">, string> = {
   "in-plan": "Вже в плані",
   normative: "Додав деканат",
   taken: "Вже пройдено",
+  unknown: "Семестри потребують уточнення",
 };
 
 export function CatalogRow({
@@ -56,6 +57,19 @@ export function CatalogRow({
           {discipline.instructor} · {trimesterLabel(discipline.trimester as Trimester)} ·{" "}
           {formatCredits(discipline.credits)} {creditsWord(discipline.credits)}
         </small>
+        {discipline.semester_mode === "continuation" &&
+          discipline.offerings &&
+          discipline.offerings.length > 1 && (
+            <small className="block text-ink-2">
+              Обов’язкове продовження:{" "}
+              {discipline.offerings
+                .map(
+                  (o) =>
+                    `${trimesterLabel(o.trimester as Trimester)} — ${formatCredits(o.credits)} кр.`,
+                )
+                .join(", ")}
+            </small>
+          )}
         <div className="mt-1 flex flex-wrap gap-1.5 text-[11px]">
           {free ? (
             <span className="rounded-full px-2 py-px text-violet-text ring-1 ring-inset ring-violet">
@@ -84,16 +98,16 @@ export function CatalogRow({
 
 export function CatalogPanel({
   plan,
-  studentDirections,
   normativeIds,
   takenIds,
+  takenTerms = [],
   onAdd,
   draggable = false,
 }: {
   plan: BuilderPlan;
-  studentDirections: string[];
   normativeIds: number[];
   takenIds: number[];
+  takenTerms?: { course_id: number; academic_year: number; trimester: number }[];
   onAdd: (discipline: Discipline) => void;
   /** Малює ручку перетягування; потребує BuilderDnd вище по дереву. */
   draggable?: boolean;
@@ -119,7 +133,18 @@ export function CatalogPanel({
   function stateOf(discipline: Discipline): RowState {
     if (plan.items.some((item) => item.course_id === discipline.id)) return "in-plan";
     if (normativeIds.includes(discipline.id)) return "normative";
-    if (takenIds.includes(discipline.id)) return "taken";
+    if (takenIds.includes(discipline.id)) {
+      const records = takenTerms.filter((record) => record.course_id === discipline.id);
+      const unfinishedContinuation =
+        discipline.semester_mode === "continuation" &&
+        records.length > 0 &&
+        records.every((record) => record.academic_year === plan.academic_year) &&
+        discipline.offerings?.some(
+          (offering) => !records.some((record) => record.trimester === offering.trimester),
+        );
+      if (!unfinishedContinuation) return "taken";
+    }
+    if (discipline.offerings && discipline.offerings.length === 0) return "unknown";
     return "available";
   }
 
@@ -143,29 +168,39 @@ export function CatalogPanel({
   } else {
     list = (
       <div className="grid gap-2">
-        {items.map((discipline) => {
-          const state = stateOf(discipline);
-          const row = (
-            <CatalogRow
-              discipline={discipline}
-              state={state}
-              free={isFreeElective(discipline, studentDirections)}
-              onAdd={onAdd}
-            />
-          );
-          return draggable ? (
-            <DraggableRow
-              key={discipline.id}
-              discipline={discipline}
-              disabled={state !== "available"}
-            >
-              {row}
-            </DraggableRow>
-          ) : (
-            <div key={discipline.id} className="rise">
-              {row}
-            </div>
-          );
+        {items.flatMap((course) => {
+          const options =
+            course.semester_mode === "alternatives" && course.offerings?.length
+              ? course.offerings.filter((offering) => !trimester || offering.trimester === trimester).map((offering) => ({
+                  ...course,
+                  trimester: offering.trimester,
+                  credits: offering.credits,
+                }))
+              : [course];
+          return options.map((discipline) => {
+            const state = stateOf(discipline);
+            const row = (
+              <CatalogRow
+                discipline={discipline}
+                state={state}
+                free={isFreeElective(discipline)}
+                onAdd={onAdd}
+              />
+            );
+            return draggable ? (
+              <DraggableRow
+                key={`${discipline.id}-${discipline.trimester}`}
+                discipline={discipline}
+                disabled={state !== "available"}
+              >
+                {row}
+              </DraggableRow>
+            ) : (
+              <div key={`${discipline.id}-${discipline.trimester}`} className="rise">
+                {row}
+              </div>
+            );
+          });
         })}
       </div>
     );

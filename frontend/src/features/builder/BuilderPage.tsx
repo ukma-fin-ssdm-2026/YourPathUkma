@@ -21,7 +21,6 @@ import { Button } from "../../ui/Button";
 import { BuilderSkeleton } from "../../ui/Skeleton";
 import { linkGhostClass } from "../../ui/linkButton";
 import { useDeaneryDocument, useDeaneryDocuments } from "../deanery/useDeanery";
-import { useDirections } from "../catalog/useDisciplines";
 import { usePreferences } from "../preferences/usePreferences";
 import { ConfirmDialog } from "../plans/ConfirmDialog";
 import {
@@ -87,23 +86,25 @@ export function BuilderPage() {
 
   const me = useMe();
   const prefs = usePreferences(year);
-  const directions = useDirections();
   const history = useAcademicHistory();
   const documents = useDeaneryDocuments(year);
-  const latestParsed = [...(documents.data?.deanery_documents ?? [])]
-    .reverse()
-    .find((doc) => doc.parse_status === "parsed");
-  const document = useDeaneryDocument(latestParsed?.id ?? null);
+  const newestDocument = [...(documents.data?.deanery_documents ?? [])].sort(
+    (a, b) => b.uploaded_at.localeCompare(a.uploaded_at) || b.id - a.id,
+  ).find((doc) => doc.parse_status === "parsed" || doc.normative_courses?.length);
+  const document = useDeaneryDocument(newestDocument?.id ?? null);
 
   const student = me.data?.student ?? null;
-  const auxiliary = [history, documents, directions, ...(latestParsed ? [document] : [])];
+  const auxiliary = [history, documents, ...(newestDocument ? [document] : [])];
   const auxiliaryReady = auxiliary.every((query) => !query.isPending && !query.isError);
   const aiEnabled =
     auxiliaryReady && config?.features.ai_generation === true && student?.can_create_plan === true;
   const generationUserId = useSession((state) => state.user?.id);
-  const generation = usePlanGeneration(`${generationUserId ?? "anonymous"}:${year}`, aiEnabled && !!generationUserId);
+  const generation = usePlanGeneration(
+    `${generationUserId ?? "anonymous"}:${year}`,
+    aiEnabled && !!generationUserId,
+  );
   const [pendingDraft, setPendingDraft] = useState<number | null>(null);
-  const normative = document.data?.parse_status === "parsed" ? document.data.normative_courses : [];
+  const normative = document.data?.normative_courses ?? [];
 
   // Початковий стан: збережена чернетка або порожній план із навантаженням із побажань.
   const base = useMemo<BuilderPlan | null>(() => {
@@ -165,13 +166,20 @@ export function BuilderPage() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  const studentDirections = (prefs.data?.direction_ids ?? [])
-    .map((id) => directions.data?.directions.find((direction) => direction.id === id)?.name)
-    .filter((name): name is string => Boolean(name));
   const takenIds = (history.data?.years ?? [])
     .flatMap((y) => y.records)
+    .filter((record) => record.source !== "deanery_document" || record.verified)
     .map((record) => record.course_id)
     .filter((id): id is number => id !== null);
+  const takenTerms = (history.data?.years ?? [])
+    .flatMap((year) => year.records)
+    .filter((record) => record.source !== "deanery_document" || record.verified)
+    .filter((record) => record.course_id != null)
+    .map((record) => ({
+      course_id: record.course_id!,
+      academic_year: record.academic_year,
+      trimester: record.trimester,
+    }));
   const normativeIds = normative
     .map((course) => course.course_id)
     .filter((id): id is number => id !== null);
@@ -271,7 +279,7 @@ export function BuilderPage() {
       return;
     }
     setNotice(null);
-    edit(addDiscipline(plan!, discipline, studentDirections));
+    edit(addDiscipline(plan!, discipline));
   }
 
   async function handleAlternative(courseId: number, alternative: PlanAlternative) {
@@ -366,10 +374,10 @@ export function BuilderPage() {
         </h1>
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            to={`/path/create/document?year=${year}`}
+            to={`/path/documents?year=${year}`}
             className={`${linkGhostClass} inline-flex items-center gap-1.5`}
           >
-            {latestParsed ? (
+            {newestDocument ? (
               <CheckCircle2 aria-hidden="true" className="size-3.5 text-ok" strokeWidth={2} />
             ) : (
               <FileText aria-hidden="true" className="size-3.5 text-ink-2" strokeWidth={1.75} />
@@ -452,6 +460,9 @@ export function BuilderPage() {
           </p>
         )}
       </div>
+      {documents.isSuccess && document.data?.parse_status !== "parsed" && (
+        <p role="status">Документ деканату можна додати пізніше в архіві документів.</p>
+      )}
       {errors.form.length > 0 && (
         <ul role="alert" className="grid gap-1 rounded-[10px] bg-bad-bg px-4 py-3 text-bad">
           {errors.form.map((message) => (
@@ -514,9 +525,9 @@ export function BuilderPage() {
           </div>
           <CatalogPanel
             plan={plan}
-            studentDirections={studentDirections}
             normativeIds={normativeIds}
             takenIds={takenIds}
+            takenTerms={takenTerms}
             onAdd={handleAdd}
             draggable
           />

@@ -63,6 +63,40 @@ describe("formatBytes", () => {
 });
 
 describe("стани документа", () => {
+  it("зберігає вибір студента й показує кредити з обох джерел", async () => {
+    const candidates = [
+      { course_id: 101, saz_code: "A", title: "Алгебра", credits: 6, instructors: [] },
+      { course_id: 102, saz_code: "B", title: "Алгебра", credits: 5, instructors: [] },
+    ];
+    const row = { component: "normative", raw_title: "Алгебра", raw_row: "Алгебра", trimester: 1,
+      credits: 4, weekly_hours: null, error: "Кілька збігів", candidates };
+    db.documents.push(parsedDoc({ parse_status: "failed", parse_rows: [row] }));
+    server.use(http.put("*/api/v1/deanery-documents/7/rows/0/match", async ({ request }) => {
+      expect(await request.json()).toEqual({ course_id: 101 });
+      return HttpResponse.json(parsedDoc({ parse_rows: [{
+        ...row, course_id: 101, error: null, warning: "Різні кредити", catalog_credits: 6,
+      }] }));
+    }));
+    renderPage();
+    await user().selectOptions(await screen.findByRole("combobox", { name: /Обрати дисципліну: Алгебра/ }), "101");
+    expect(await screen.findByText(/У документі: 4 ЄКТС/)).toHaveTextContent("У каталозі: 6 ЄКТС");
+  });
+
+  it("показує збіг тільки для рядка, прив’язаного до дисципліни каталогу", async () => {
+    const row = { component: "normative", raw_row: "", trimester: 1, credits: 4, weekly_hours: null, error: null };
+    db.documents.push(parsedDoc({
+      parse_rows: [
+        { ...row, raw_title: "Дисципліна з САЗ", course_id: 101 },
+        { ...row, raw_title: "Рядок без збігу" },
+      ],
+    }));
+    renderPage();
+    const table = await screen.findByRole("table", { name: "Результати звірки рядків документа" });
+    expect(within(table).getByText("Зіставлено")).toBeInTheDocument();
+    expect(within(table).getByText("Без збігу")).toBeInTheDocument();
+    expect(screen.getByText("Зіставлено 1 із 2")).toBeInTheDocument();
+  });
+
   it("pending → parsed: статус змінюється, з'являються нормативні й підсумок", async () => {
     renderPage();
     await upload("plan_2026.pdf");
@@ -120,8 +154,10 @@ describe("видалення документа", () => {
     db.documents.push(parsedDoc());
     renderPage();
     const dialog = await openDialog();
+    expect(screen.queryByRole("button", { name: "Обрати файл" })).not.toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Видалити" }));
     await waitFor(() => expect(screen.queryByTestId("doc-7")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Обрати файл" })).toBeEnabled();
     expect(screen.getByText(/Після розпізнавання тут з'являться нормативні/)).toBeInTheDocument();
   });
 

@@ -17,7 +17,7 @@ export function PreferencesPage() {
         </h1>
         <div className="flex gap-2.5">
           <Link
-            to={`/path/create/document?year=${year}`}
+            to={`/path/documents?year=${year}`}
             className="rounded-[10px] px-4 py-2.5 font-semibold text-ink ring-1 ring-inset ring-rule transition-[transform,background-color] duration-150 ease-out hover:bg-surface active:scale-[.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
           >
             Назад до документа

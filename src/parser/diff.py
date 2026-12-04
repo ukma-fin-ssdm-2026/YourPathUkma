@@ -23,7 +23,18 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from ..db import enums as db_enums
 
 REMOVE_THRESHOLD = 0.2
-_COMPARED = ("title", "description", "credits", "trimester", "recommended_year", "kind", "instructors", "semesters")
+_COMPARED = (
+    "title",
+    "description",
+    "credits",
+    "trimester",
+    "recommended_year",
+    "kind",
+    "instructors",
+    "semesters",
+    "faculty",
+    "specialties",
+)
 
 
 @dataclass(frozen=True)
@@ -40,6 +51,9 @@ class ExistingCourse:
     synced: bool = True  # курс створений синхронізацією (`last_sync_job_id` не порожній)
     instructors: Tuple[str, ...] = ()
     semesters: list = field(default_factory=list)
+    semester_mode: str = "unknown"
+    faculty: Optional[str] = None
+    specialties: list = field(default_factory=list)
 
 
 @dataclass
@@ -107,8 +121,12 @@ def build_changes(
         diff = {
             name: {"old": _plain(getattr(course, name)), "new": payload[name]}
             for name in _COMPARED
-            if name in payload and not _same(name, getattr(course, name), payload[name])
+            if name in payload
+            and (name not in {"faculty", "specialties"} or payload[name])
+            and not _same(name, getattr(course, name), payload[name])
         }
+        if course.semester_mode == "unknown" and len(payload.get("semesters", [])) > 1:
+            diff.setdefault("semesters", {"old": course.semesters, "new": payload["semesters"]})
         if diff:
             update = {name: change["new"] for name, change in diff.items()}
             extras = {k: v for k, v in payload.items() if k not in _COMPARED}

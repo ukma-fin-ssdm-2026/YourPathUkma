@@ -59,6 +59,23 @@ def _unique_name() -> str:
     return f"Dir-{uuid.uuid4().hex[:8]}"
 
 
+def test_direction_suggestions_are_optional_and_do_not_change_tags(admin, monkeypatch):
+    from src.api.routes.admin import catalog
+
+    path = "/api/v1/admin/disciplines/101/direction-suggestions"
+    monkeypatch.setattr(catalog, "direction_suggestions_enabled", lambda: False)
+    assert client.post(path).status_code == 503
+    with session_factory()() as db:
+        before = [direction.id for direction in db.get(Course, 101).directions]
+    monkeypatch.setattr(catalog, "direction_suggestions_enabled", lambda: True)
+    monkeypatch.setattr(catalog, "suggest_course_directions", lambda _db, _course: [(2, 0.75)])
+    result = client.post(path)
+    assert result.status_code == 200
+    assert result.json() == {"suggestions": [{"direction_id": 2, "score": 0.75}]}
+    with session_factory()() as db:
+        assert [direction.id for direction in db.get(Course, 101).directions] == before
+
+
 def _create(name=None, description=None):
     payload = {"name": name or _unique_name()}
     if description is not None:

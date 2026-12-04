@@ -164,7 +164,7 @@ def test_reproduced_audit_scenario_240_credits_and_25_free_rejected(clean_studen
             db.commit()
 
 
-def test_boundary_exact_240_and_25_credits_allowed(clean_student_42_records):
+def test_boundary_exact_240_and_25_credits_allowed(clean_student_42_records, verified_deanery_document):
     """Граничні рівно 240 кредитів за програму та 25 кредитів вільного вибору успішно проходять."""
     student_id = clean_student_42_records
 
@@ -199,6 +199,7 @@ def test_boundary_exact_240_and_25_credits_allowed(clean_student_42_records):
     created_id = create_res.json()["id"]
 
     try:
+        verified_deanery_document(YEAR, student_id)
         # Подання також проходить успішно
         submit_res = client.post(f"/api/v1/plans/{created_id}/submit", headers=AUTH_STUDENT_42)
         assert submit_res.status_code == 200, submit_res.text
@@ -387,6 +388,9 @@ def test_updating_own_draft_does_not_double_count_itself(clean_student_42_record
     student_id = clean_student_42_records
 
     with session_factory()() as db:
+        free_course = db.get(Course, 102)
+        old_category = free_course.legacy_professional
+        free_course.legacy_professional = False
         p2 = db.get(IndividualPlan, 2)
         if p2:
             p2.status = db_enums.PlanStatus.DRAFT
@@ -423,6 +427,7 @@ def test_updating_own_draft_does_not_double_count_itself(clean_student_42_record
         assert put_res.json()["free_elective_credits"] == 4.0
     finally:
         with session_factory()() as db:
+            db.get(Course, 102).legacy_professional = old_category
             db.execute(delete(PlanItem).where(PlanItem.plan_id == plan_id))
             db.execute(delete(IndividualPlan).where(IndividualPlan.id == plan_id))
             db.commit()

@@ -284,10 +284,16 @@ def calculate_auto_load_levels(
     ).all()
 
     catalog_available = {"autumn": 0.0, "spring": 0.0, "summer": 0.0}
+    from .semester_offerings import available_offerings
+
     for c in catalog_courses:
-        if c.id not in recorded_course_ids:
-            tri_key = c.trimester.value
-            catalog_available[tri_key] = round(catalog_available[tri_key] + c.credits, 1)
+        if c.id in recorded_course_ids and c.semester_mode != "continuation":
+            continue
+        for offering in available_offerings(c):
+            if (c.id, academic_year, offering.trimester) in summary.counted_offerings:
+                continue
+            tri_key = db_enums.Trimester.from_number(offering.trimester).value
+            catalog_available[tri_key] = round(catalog_available[tri_key] + offering.credits, 1)
 
     from .plan_workload import evaluate_plan_workload
 

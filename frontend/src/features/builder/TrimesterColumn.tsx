@@ -72,7 +72,10 @@ export function TrimesterColumn({
     >
       <div className="flex items-baseline justify-between">
         <h2 className="font-display text-[15px]">{label}</h2>
-        <span className="text-[13px] text-ink-2">{formatCredits(total)} кр.</span>
+        <span className="text-[13px] text-ink-2">
+          {formatCredits(total)} кр.
+          {items.some((item) => item.credits_complete === false) ? " (неповні дані)" : ""}
+        </span>
       </div>
       <Segmented
         value={load}

@@ -4,6 +4,34 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.15.0] - 2026-12-03
+
+### Bug Fixes
+
+- Use semester credits in workload calculation
+  ([#346](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/346),
+  [`522c156`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/522c1567dd1a1ba0daa60dbbe7c9819496453db3))
+
+- Validate plan credits against catalog
+  ([#346](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/346),
+  [`522c156`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/522c1567dd1a1ba0daa60dbbe7c9819496453db3))
+
+### Features
+
+- Support semester offerings in study plans
+  ([#346](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/346),
+  [`522c156`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/522c1567dd1a1ba0daa60dbbe7c9819496453db3))
+
+
+## [0.14.0] - 2026-12-03
+
+### Features
+
+- Add certificates item to main navigation
+  ([#321](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/321),
+  [`8f2c178`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/8f2c178cc0ec460e95af028a5d7b7be7eee8b065))
+
+
 ## [0.13.3] - 2026-12-03
 
 ### Bug Fixes

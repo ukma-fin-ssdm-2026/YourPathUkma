@@ -31,17 +31,17 @@ describe("filtersFromParams", () => {
 
   it("відкидає недопустимі значення", () => {
     const { filters, page } = filtersFromParams(
-      new URLSearchParams("trimester=9&min_credits=abc&recommended_year=1&page=-1&direction="),
+      new URLSearchParams("trimester=9&min_credits=abc&recommended_year=5&page=-1&direction="),
     );
     expect(filters).toEqual({});
     expect(page).toBe(1);
   });
 
   it("paramsFromFilters обернений до filtersFromParams, а сторінка 1 не пишеться", () => {
-    const original = new URLSearchParams("trimester=2&instructor=Петренко&page=4");
+    const original = new URLSearchParams("instructor=Петренко&trimester=2&recommended_year=1&page=4");
     const { filters, page } = filtersFromParams(original);
     expect(paramsFromFilters(filters, page).toString()).toBe(
-      new URLSearchParams("trimester=2&instructor=Петренко&page=4").toString(),
+      new URLSearchParams("trimester=2&instructor=Петренко&recommended_year=1&page=4").toString(),
     );
     expect(paramsFromFilters(filters, 1).has("page")).toBe(false);
   });

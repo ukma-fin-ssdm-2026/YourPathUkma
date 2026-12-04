@@ -12,8 +12,8 @@ import { CatalogFilters } from "./CatalogFilters";
 import { DisciplineCard } from "./DisciplineCard";
 import { DisciplineDetailDrawer } from "./DisciplineDetailDrawer";
 import { Pagination } from "./Pagination";
-import { PAGE_SIZE, filtersFromParams, paramsFromFilters, type DisciplineFilters } from "./filters";
-import { useDirections, useDisciplines } from "./useDisciplines";
+import { PAGE_SIZE, SEARCH_MAX_LENGTH, filtersFromParams, paramsFromFilters, type DisciplineFilters } from "./filters";
+import { useCatalogFaculties, useDirections, useDisciplines } from "./useDisciplines";
 
 function SkeletonGrid() {
   return (
@@ -31,35 +31,44 @@ export function CatalogPage() {
   const { filters, page } = useMemo(() => filtersFromParams(params), [params]);
   const disciplines = useDisciplines(filters, page);
   const directions = useDirections();
+  const faculties = useCatalogFaculties();
   const config = useConfig();
   const [inspected, setInspected] = useState<Discipline | null>(null);
 
-  // Викладач вводиться текстом: оновлюємо адресу лише після паузи, щоб не слати запит на кожну літеру.
+  // Текстові поля оновлюють каталог після короткої паузи.
   const [instructorEdit, setInstructorEdit] = useState<{
     locationKey: string;
     value: string;
   } | null>(null);
+  const [searchEdit, setSearchEdit] = useState<typeof instructorEdit>(null);
+  const pendingSearch =
+    searchEdit && (searchEdit.locationKey === locationKey || searchEdit.value.trim() === (filters.q ?? ""))
+      ? searchEdit.value
+      : null;
   const pendingInstructor =
     instructorEdit?.locationKey === locationKey ? instructorEdit.value : null;
   if (instructorEdit && pendingInstructor === null) setInstructorEdit(null);
+  if (searchEdit && pendingSearch === null) setSearchEdit(null);
 
   useEffect(() => {
-    if (pendingInstructor === null) return;
-    const instructor = pendingInstructor.trim() || undefined;
-    if (instructor === filters.instructor) return;
+    const instructor = pendingInstructor === null ? filters.instructor : pendingInstructor.trim() || undefined;
+    const q = pendingSearch === null ? filters.q : pendingSearch.trim() || undefined;
+    if (instructor === filters.instructor && q === filters.q) return;
     const timer = setTimeout(() => {
-      setParams(paramsFromFilters({ ...filters, instructor }, 1), { replace: true });
-    }, 500);
+      setParams(paramsFromFilters({ ...filters, instructor, q }, 1), { replace: true });
+    }, pendingSearch === null ? 500 : 300);
     return () => clearTimeout(timer);
-  }, [pendingInstructor, filters, setParams]);
+  }, [pendingInstructor, pendingSearch, filters, setParams]);
 
   function changeFilters(next: DisciplineFilters) {
     const instructor =
       pendingInstructor === null ? next.instructor : pendingInstructor.trim() || undefined;
-    setParams(paramsFromFilters({ ...next, instructor }, 1));
+    const q = pendingSearch === null ? next.q : pendingSearch.trim() || undefined;
+    setParams(paramsFromFilters({ ...next, instructor, q }, 1));
   }
   function reset() {
     setInstructorEdit(null);
+    setSearchEdit(null);
     setParams(new URLSearchParams());
   }
 
@@ -92,7 +101,7 @@ export function CatalogPage() {
       <EmptyState
         icon={<Search className="size-5" strokeWidth={1.75} />}
         title="Нічого не знайдено"
-        description="Змініть фільтри або скиньте їх, щоб побачити всі дисципліни."
+        description="Змініть пошуковий запит або фільтри."
         action={<Button onClick={reset}>Скинути фільтри</Button>}
       />
     );
@@ -126,6 +135,20 @@ export function CatalogPage() {
         <h1 className="font-display text-[22px]">Каталог вибіркових дисциплін</h1>
         {disciplines.data && <span className="text-ink-2">{total} дисциплін</span>}
       </div>
+      <div className="mb-5">
+        <label htmlFor="catalog-search" className="mb-1.5 block text-sm font-semibold">
+          Пошук дисциплін
+        </label>
+        <input
+          id="catalog-search"
+          type="search"
+          maxLength={SEARCH_MAX_LENGTH}
+          placeholder="Введіть назву дисципліни"
+          value={pendingSearch ?? filters.q ?? ""}
+          onChange={(event) => setSearchEdit({ locationKey, value: event.target.value })}
+          className="w-full rounded-xl border border-rule bg-surface px-4 py-2.5 text-ink focus-visible:outline-2 focus-visible:outline-cobalt"
+        />
+      </div>
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_270px]">
         <section aria-label="Дисципліни" className="min-w-0">
           {content}
@@ -134,6 +157,8 @@ export function CatalogPage() {
           <CatalogFilters
             filters={filters}
             directions={directions.data?.directions ?? []}
+            faculties={faculties.data?.faculties ?? []}
+            facultiesUnavailable={faculties.isError}
             instructor={pendingInstructor ?? filters.instructor ?? ""}
             onInstructorChange={(value) => setInstructorEdit({ locationKey, value })}
             onChange={changeFilters}

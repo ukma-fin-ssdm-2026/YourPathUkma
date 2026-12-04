@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING, Dict, Sequence
 
 from fpdf import FPDF
 
+from ..services.plan_workload import semester_credits
+
 if TYPE_CHECKING:
     from ..db.models.deanery import NormativeCourseEntry
     from ..db.models.plans import IndividualPlan
@@ -70,7 +72,7 @@ class _PlanPDF(FPDF):
 def _add_trimester_table(
     pdf: _PlanPDF,
     label: str,
-    items: Sequence[tuple[str, str, float]],
+    items: Sequence[tuple[str, str, float | None]],
 ) -> None:
     """Малює таблицю триместру: (назва, тип, кредити).
 
@@ -94,7 +96,7 @@ def _add_trimester_table(
     pdf.set_font("DejaVu", "", 8)
     total_credits = 0.0
     for idx, (title, category, credits) in enumerate(items, 1):
-        total_credits += credits
+        total_credits += credits or 0
         x0 = pdf.get_x()
         y0 = pdf.get_y()
 
@@ -141,7 +143,7 @@ def _add_trimester_table(
 
         # Кредити
         pdf.set_xy(x0 + col_w[0] + col_w[1] + col_w[2], y0)
-        pdf.cell(col_w[3], actual_h, str(credits), border=1, align="C")
+        pdf.cell(col_w[3], actual_h, str(credits) if credits is not None else "невідомо", border=1, align="C")
 
         pdf.set_xy(x0, y0 + actual_h)
 
@@ -221,12 +223,12 @@ def generate_plan_pdf(
     pdf.ln(2)
 
     # Групуємо елементи по триместрах
-    by_trimester: Dict[str, list[tuple[str, str, float]]] = {"autumn": [], "spring": [], "summer": []}
+    by_trimester: Dict[str, list[tuple[str, str, float | None]]] = {"autumn": [], "spring": [], "summer": []}
     for item in plan.items:
         tri_key = item.trimester.value
         title = item.course.title
         category = item.category.value
-        credits = item.course.credits
+        credits = semester_credits(item.course, item.trimester.number)
         by_trimester.setdefault(tri_key, []).append((title, category, credits))
 
     for tri_key in ("autumn", "spring", "summer"):
@@ -238,10 +240,13 @@ def generate_plan_pdf(
         _add_normative_table(pdf, normative_courses)
 
     # Загальний підсумок
-    total_elective_credits = round(sum(item.course.credits for item in plan.items), 1)
+    values = [semester_credits(item.course, item.trimester.number) for item in plan.items]
+    total_elective_credits = round(sum(value or 0 for value in values), 1)
     pdf.ln(5)
     pdf.set_font("DejaVu", "B", 10)
     pdf.cell(0, 8, f"Загальна кількість кредитів (вибіркові): {total_elective_credits}", new_x="LMARGIN", new_y="NEXT")
+    if any(value is None for value in values):
+        pdf.cell(0, 8, "Увага: підсумок неповний, бракує семестрових кредитів", new_x="LMARGIN", new_y="NEXT")
 
     if normative_courses:
         total_normative = round(sum(e.credits for e in normative_courses), 1)

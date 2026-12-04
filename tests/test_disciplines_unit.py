@@ -26,6 +26,7 @@ def _course(instructors=("Петренко І. М.",), directions=("Data Science
         "trimester": db_enums.Trimester.SPRING,
         "credits": 5.0,
         "semesters": [],
+        "semester_mode": "unknown",
         "course_instructors": [SimpleNamespace(instructor=SimpleNamespace(full_name=name)) for name in instructors],
         "directions": [SimpleNamespace(name=name) for name in directions],
     }
@@ -43,6 +44,8 @@ def test_to_discipline_maps_course_fields():
     # Assert
     assert isinstance(discipline, Discipline)
     assert discipline.model_dump() == {
+        "faculty": None,
+        "credit_category": db_enums.AcademicCategory.FREE_CHOICE,
         "id": 101,
         "title": "Функціональне програмування",
         "description": "Основи функціональної парадигми.",
@@ -54,6 +57,8 @@ def test_to_discipline_maps_course_fields():
         "directions": ["Data Science"],
         "certificate_programs": [],
         "semesters": [],
+        "semester_mode": "unknown",
+        "offerings": [{"trimester": 2, "credits": 5.0, "weekly_hours": None}],
     }
 
 

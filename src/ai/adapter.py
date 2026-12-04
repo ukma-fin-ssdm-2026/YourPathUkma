@@ -133,8 +133,10 @@ def _validate_and_save(
             course.trimester,
             course.recommended_year,
             sorted(course.direction_ids),
+            course.is_free_elective,
             sorted(course.instructor_ids),
             course.semesters,
+            course.semester_mode,
         )
 
     if any(
@@ -152,10 +154,6 @@ def _validate_and_save(
         )
     ):
         raise ValueError("Дані студента змінилися під час генерації. Повторіть запуск.")
-
-    for item in plan_items_data:
-        if course_map[item.course_id].trimester.value != item.trimester:
-            raise ValueError("Триместр дисципліни не відповідає каталогу")
 
     # Перевірка нормативних дисциплін деканату
     normative_conflicts = [
@@ -194,12 +192,13 @@ def _validate_and_save(
     ]
     validated_items = validate_ai_items(db, generation, ctx, candidate_items, course_map)
     for slot in llm_response.alternatives:
-        index = next(i for i, item in enumerate(candidate_items) if item.course_id == slot.for_course_id)
+        indices = [i for i, item in enumerate(candidate_items) if item.course_id == slot.for_course_id]
         for alternative in slot.alternatives:
             replaced = list(candidate_items)
-            replaced[index] = SimpleNamespace(
-                course_id=alternative.course_id, trimester=candidate_items[index].trimester
-            )
+            for index in indices:
+                replaced[index] = SimpleNamespace(
+                    course_id=alternative.course_id, trimester=candidate_items[index].trimester
+                )
             try:
                 validate_ai_items(db, generation, ctx, replaced, course_map)
             except ValueError as exc:
@@ -252,7 +251,7 @@ def _validate_and_save(
     db.flush()  # щоб отримати plan.id
 
     # Збереження PlanItem
-    items_map: dict[int, PlanItem] = {}  # course_id → PlanItem
+    items_map: dict[int, list[PlanItem]] = {}
     for item_data, validated in zip(plan_items_data, validated_items):
         course = course_map[item_data.course_id]
         category = (
@@ -271,29 +270,24 @@ def _validate_and_save(
         )
         db.add(plan_item)
         db.flush()
-        items_map[item_data.course_id] = plan_item
+        items_map.setdefault(item_data.course_id, []).append(plan_item)
 
     # Перерахунок total_credits
-    plan.total_credits = round(
-        sum(course_map[i.course_id].credits for i in plan_items_data if i.course_id in course_map), 1
-    )
+    plan.total_credits = round(sum(i.credits for i in validated_items), 1)
 
     # Збереження PlanAlternative (FR-009)
     for slot in llm_response.alternatives:
-        plan_item = items_map.get(slot.for_course_id)
-        for rank, alt in enumerate(slot.alternatives, start=1):
-            course = course_map.get(alt.course_id)
-            if course is None:
-                continue
-            alternative = PlanAlternative(
-                plan_id=plan.id,
-                plan_item_id=plan_item.id if plan_item else None,
-                course_id=alt.course_id,
-                trimester=course.trimester,
-                explanation=alt.explanation,
-                rank=rank,
-            )
-            db.add(alternative)
+        for plan_item in items_map.get(slot.for_course_id, []):
+            for rank, alt in enumerate(slot.alternatives, start=1):
+                alternative = PlanAlternative(
+                    plan_id=plan.id,
+                    plan_item_id=plan_item.id,
+                    course_id=alt.course_id,
+                    trimester=plan_item.trimester,
+                    explanation=alt.explanation,
+                    rank=rank,
+                )
+                db.add(alternative)
 
     # Оновлення PlanGeneration
     generation.status = db_enums.GenerationStatus.SUCCEEDED

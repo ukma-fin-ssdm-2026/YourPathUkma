@@ -1,4 +1,5 @@
 # Використання ШІ: Codex додав повторну перевірку змін AI-плану; перевірка: pytest.
+# Використання ШІ: Codex додав перевірку каталогу у validate; перевірка: pytest.
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
 """
 Ресурс «Індивідуальні плани» (Plans): CRUD, перевірка, подання, експорт.
@@ -52,7 +53,8 @@ from ...db.models.users import StudentProfile, User
 from ...db.session import get_db
 from ...export.pdf_generator import generate_plan_pdf
 from ...services import plan_rules
-from ...services.plan_workload import evaluate_plan_workload
+from ...services.plan_workload import evaluate_plan_workload, latest_parsed_document, semester_credits
+from ...services.semester_offerings import validate_selection
 from ..common import (
     MAX_DATABASE_ID,
     ApiError,
@@ -64,10 +66,13 @@ from ..common import (
 )
 from ..onboarding import get_onboarded_student
 from ..plan_checks import (
+    already_counted,
+    conflicting_offering,
     enforce_plan_rules,
     enforce_submit_rules,
     get_student_credit_summary,
     lock_student_for_credits,
+    student_category_violations,
 )
 from .admin.common import client_ip, write_audit
 
@@ -103,7 +108,8 @@ class PlanAlternativeResponse(BaseModel):
     course_id: int = Field(..., gt=0, description="ID дисципліни з каталогу")
     title: str = Field(..., description="Назва дисципліни")
     trimester: int = Field(..., ge=1, le=3, description="Номер триместру (1–3)")
-    credits: float = Field(..., gt=0, le=30, description="Кількість кредитів")
+    credits: float = Field(..., ge=0, le=30, description="Кількість відомих кредитів; 0, якщо дані неповні")
+    credits_complete: Optional[bool] = Field(None, description="Чи відомі кредити цього семестру")
     is_free_elective: bool = Field(False, description="Чи є дисципліна вільним вибором")
     rank: int = Field(..., ge=1, le=3, description="Порядок переваги від ШІ (1–3, FR-009)")
     ai_explanation: Optional[str] = Field(None, description="Пояснення ШІ")
@@ -127,7 +133,8 @@ class PlanItem(BaseModel):
         description="Номер триместру (1 — осінь, 2 — весна, 3 — літо)",
         examples=[1],
     )
-    credits: float = Field(..., gt=0, le=30, description="Кількість кредитів ECTS", examples=[5.0])
+    credits: float = Field(..., ge=0, le=30, description="Кредити ECTS; 0, якщо дані неповні", examples=[5.0])
+    credits_complete: Optional[bool] = Field(None, description="Чи відомі кредити цього семестру")
     is_free_elective: bool = Field(False, description="Чи є дисципліна вільним вибором (ліміт 25 кредитів)")
     ai_explanation: Optional[str] = Field(None, description="Пояснення ШІ, чому дисципліна корисна")
     alternatives: List[PlanAlternativeResponse] = Field(
@@ -147,7 +154,7 @@ class RuleIssue(BaseModel):
 
 def collect_rule_errors(items: List[PlanItem]) -> List[RuleIssue]:
     """Бізнес-правила плану, яким не потрібні БД чи каталог (contract.md, §2.4). Правила лежать у plan_rules."""
-    violations = plan_rules.check_duplicate_courses([item.course_id for item in items])
+    violations = plan_rules.check_duplicate_courses([(item.course_id, item.trimester) for item in items])
     violations += plan_rules.check_not_only_free_electives([item.is_free_elective for item in items])
     violations += plan_rules.check_free_elective_in_plan(sum(item.credits for item in items if item.is_free_elective))
     return [RuleIssue(code=v.code, message=v.message, field=v.field) for v in violations]
@@ -172,7 +179,16 @@ class CreatePlanRequest(PlanPayload):
     """Тіло POST/PUT /plans. Бізнес-правила перевіряє enforce_plan_rules, щоб повернути всі порушення разом."""
 
 
+class PlanNormativeCourse(BaseModel):
+    course_id: int | None
+    raw_title: str
+    trimester: int
+    credits: float
+
+
 class PlanResponse(BaseModel):
+    deanery_document_id: int | None = None
+    normative_courses: list[PlanNormativeCourse] = Field(default_factory=list)
     id: int = Field(..., description="Унікальний ідентифікатор індивідуального плану", examples=[1])
     student_id: int = Field(..., description="ID студента-власника", examples=[42])
     academic_year: int = Field(..., description="Навчальний рік", examples=[2026])
@@ -263,25 +279,19 @@ class PlanValidationResponse(BaseModel):
 def _plan_items(plan: IndividualPlan) -> List[PlanItem]:
     from sqlalchemy.orm import object_session
 
-    from ...ai.validation import is_free_choice
-    from ...db.models.ai import PlanGeneration
+    from ...services.course_classification import credit_category
 
-    direction_ids = None
     db = object_session(plan)
-    if db is not None and plan.origin == db_enums.PlanOrigin.AI_GENERATED:
-        generation = db.scalar(
-            select(PlanGeneration)
-            .where(PlanGeneration.plan_id == plan.id, PlanGeneration.student_id == plan.student_id)
-            .order_by(PlanGeneration.id.desc())
-        )
-        if generation and generation.preferences_snapshot:
-            direction_ids = generation.preferences_snapshot["preferences"]["direction_ids"]
+    has_alternatives = any(getattr(item, "alternatives", ()) for item in plan.items)
+    profile = db.get(StudentProfile, plan.student_id) if db is not None and has_alternatives else None
+    specialty = profile.specialty if profile else None
     return [
         PlanItem(
             course_id=item.course_id,
             title=item.course.title,
             trimester=item.trimester.number,
-            credits=item.course.credits,
+            credits=semester_credits(item.course, item.trimester.number) or 0,
+            credits_complete=semester_credits(item.course, item.trimester.number) is not None,
             is_free_elective=item.category == db_enums.PlanItemCategory.FREE_CHOICE,
             ai_explanation=item.ai_explanation,
             alternatives=[
@@ -289,12 +299,9 @@ def _plan_items(plan: IndividualPlan) -> List[PlanItem]:
                     course_id=alt.course_id,
                     title=alt.course.title,
                     trimester=alt.trimester.number,
-                    credits=alt.course.credits,
-                    is_free_elective=(
-                        is_free_choice(alt.course, direction_ids)
-                        if direction_ids is not None
-                        else alt.course.kind == db_enums.CourseKind.ELECTIVE and not alt.course.directions
-                    ),
+                    credits=semester_credits(alt.course, alt.trimester.number) or 0,
+                    credits_complete=semester_credits(alt.course, alt.trimester.number) is not None,
+                    is_free_elective=credit_category(alt.course, specialty) == db_enums.AcademicCategory.FREE_CHOICE,
                     rank=alt.rank,
                     ai_explanation=alt.explanation,
                 )
@@ -310,6 +317,16 @@ def _to_response(plan: IndividualPlan) -> PlanResponse:
     items = _plan_items(plan)
     return PlanResponse(
         id=plan.id,
+        deanery_document_id=plan.deanery_document_id,
+        normative_courses=[
+            PlanNormativeCourse(
+                course_id=entry.course_id,
+                raw_title=entry.raw_title,
+                trimester=entry.trimester.number,
+                credits=entry.credits,
+            )
+            for entry in (plan.deanery_document.normative_courses if plan.deanery_document else [])
+        ],
         student_id=plan.student_id,
         academic_year=plan.academic_year,
         course=plan.course_year,
@@ -395,14 +412,15 @@ def _check_catalog(db: Session, items: List[PlanItem]) -> Dict[int, Course]:
             details.append(
                 ErrorDetail(field=field, message=f"NORMATIVE_NOT_ALLOWED: «{course.title}» — нормативна дисципліна")
             )
-        elif course.credits != item.credits or course.trimester.number != item.trimester:
+        elif len({i.is_free_elective for i in items if i.course_id == course.id}) > 1:
+            details.append(
+                ErrorDetail(field=field, message="COURSE_CATEGORY_MISMATCH: категорії семестрів не збігаються")
+            )
+        elif not validate_selection(course, [(i.trimester, i.credits) for i in items if i.course_id == course.id]):
             details.append(
                 ErrorDetail(
                     field=field,
-                    message=(
-                        f"COURSE_DATA_MISMATCH: у каталозі «{course.title}» має {course.credits} кредитів "
-                        f"і триместр {course.trimester.number}"
-                    ),
+                    message=(f"COURSE_DATA_MISMATCH: семестри або кредити «{course.title}» не відповідають каталогу"),
                 )
             )
     if details:
@@ -428,7 +446,7 @@ def _check_course_year(course_year: int, profile: StudentProfile) -> None:
 
 def _ensure_credits_up_to_date(plan: IndividualPlan, items: List[PlanItem], courses: Dict[int, Course]) -> None:
     """Збережені plan.total_credits мають збігатися з поточними кредитами каталогу, інакше 409."""
-    current = round(sum(courses[item.course_id].credits for item in items), 1)
+    current = round(sum(semester_credits(courses[item.course_id], item.trimester) or 0 for item in items), 1)
     stored = plan.total_credits or 0.0
     if abs(current - stored) > 0.05:
         raise ApiError(
@@ -458,7 +476,9 @@ def _apply_payload(
         plan.load_autumn = db_enums.LoadLevel(payload.load_levels.autumn.value)
         plan.load_spring = db_enums.LoadLevel(payload.load_levels.spring.value)
         plan.load_summer = db_enums.LoadLevel(payload.load_levels.summer.value)
-    plan.total_credits = round(sum(courses[item.course_id].credits for item in payload.items), 1)
+    plan.total_credits = round(
+        sum(semester_credits(courses[item.course_id], item.trimester) or 0 for item in payload.items), 1
+    )
     plan.items = [
         PlanItemRow(
             course_id=item.course_id,
@@ -675,24 +695,75 @@ def validate_plan(
     student_id: int = Depends(get_current_student_id),
     db: Session = Depends(get_db),
 ):
-    errors = collect_rule_errors(payload.items)
-    total = round(sum(item.credits for item in payload.items), 1)
-    free = round(sum(item.credits for item in payload.items if item.is_free_elective), 1)
-    credit_summary = get_student_credit_summary(db, student_id, exclude_academic_year=payload.academic_year)
-    free_all_years = round(credit_summary.free_choice_used + free, 1)
+    catalog = {
+        course.id: course
+        for course in db.scalars(select(Course).where(Course.id.in_([item.course_id for item in payload.items])))
+    }
+    normalized = []
+    for item in payload.items:
+        course = catalog.get(item.course_id)
+        credits = semester_credits(course, item.trimester) if course else None
+        normalized.append(item.model_copy(update={"credits": credits if credits is not None else 0.0}))
+    errors = collect_rule_errors(normalized)
+    try:
+        _check_catalog(db, payload.items)
+    except ApiError as exc:
+        for detail in exc.details:
+            code, _, message = detail.message.partition(": ")
+            errors.append(RuleIssue(code=code, message=message, field=detail.field))
+    if len(catalog) == len({item.course_id for item in normalized}):
+        errors.extend(
+            RuleIssue(code=v.code, message=v.message, field=v.field)
+            for v in student_category_violations(db, student_id, payload.academic_year, normalized, catalog)
+        )
+    total = round(sum(item.credits for item in normalized), 1)
+    free = round(sum(item.credits for item in normalized if item.is_free_elective), 1)
+    credit_summary = get_student_credit_summary(db, student_id)
+    if not credit_summary.complete:
+        errors.append(
+            RuleIssue(code="CREDITS_DATA_INCOMPLETE", message="Бракує кредитів у зобов’язаннях", field="items")
+        )
+    for index, item in enumerate(normalized):
+        if item.course_id in catalog and conflicting_offering(
+            credit_summary, catalog[item.course_id], payload.academic_year, item.trimester, item.is_free_elective
+        ):
+            errors.append(
+                RuleIssue(
+                    code="COURSE_OFFERING_CONFLICT",
+                    message="Інший варіант курсу вже є в активному плані",
+                    field=f"items.{index}",
+                )
+            )
+    new_items = [
+        item
+        for item in normalized
+        if item.course_id not in catalog
+        or not already_counted(credit_summary, catalog[item.course_id], payload.academic_year, item.trimester)
+    ]
+    new_free = round(sum(item.credits for item in new_items if item.is_free_elective), 1)
+    new_total = round(sum(item.credits for item in new_items), 1)
+    free_all_years = round(credit_summary.free_choice_used + new_free, 1)
 
-    for v in plan_rules.check_free_elective_total(free, credit_summary.free_choice_used):
+    for v in plan_rules.check_free_elective_total(new_free, credit_summary.free_choice_used):
         errors.append(RuleIssue(code=v.code, message=v.message, field=v.field))
-    for v in plan_rules.check_total_program_credits(total, credit_summary.total_used):
+    for v in plan_rules.check_total_program_credits(new_total, credit_summary.total_used):
         errors.append(RuleIssue(code=v.code, message=v.message, field=v.field))
 
+    from ..plan_checks import normative_course_ids
+
+    conflicts = plan_rules.check_deanery_conflicts(
+        [(index, item.course_id) for index, item in enumerate(normalized)],
+        normative_course_ids(db, student_id, payload.academic_year),
+    )
+    errors.extend(RuleIssue(code=v.code, message=v.message, field=v.field) for v in conflicts)
     evaluation = evaluate_plan_workload(
-        db, student_id, payload.academic_year, payload.items, payload.load_levels.model_dump()
+        db, student_id, payload.academic_year, normalized, payload.load_levels.model_dump()
     )
     errors.extend(RuleIssue(code=v.code, message=v.message, field=v.field) for v in evaluation.errors)
 
     return PlanValidationResponse(
-        valid=not errors and evaluation.complete,
+        valid=not errors
+        and (evaluation.complete or latest_parsed_document(db, student_id, payload.academic_year) is None),
         errors=errors,
         warnings=[RuleIssue(code=v.code, message=v.message, field=v.field) for v in evaluation.warnings],
         summary=PlanSummary(
@@ -746,7 +817,8 @@ def submit_plan(
     courses = _check_catalog(db, items)  # дисципліну могли заархівувати чи змінити після створення чернетки
     _ensure_credits_up_to_date(plan, items, courses)
     enforce_submit_rules(db, plan, items, courses)
-
+    document = latest_parsed_document(db, student_id, plan.academic_year)
+    plan.deanery_document = document if document and document.normative_courses else None
     plan.status = db_enums.PlanStatus.SUBMITTED
     db.commit()
     return _to_response(plan)

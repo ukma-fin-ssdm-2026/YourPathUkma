@@ -18,6 +18,7 @@ def _existing(code, **overrides):
         trimester=1,
         recommended_year=2,
         kind="elective",
+        faculty="ФІ",
     )
     return ExistingCourse(**{**base, **overrides})
 
@@ -45,6 +46,23 @@ def test_new_course_is_added():
 def test_unchanged_course_produces_nothing():
     result = build_changes({"1": _payload("1")}, [_existing("1")], complete=True)
     assert result.changes == []
+
+
+def test_faculty_change_is_sent_for_moderation():
+    result = build_changes({"1": _payload("1", faculty="Інший факультет")}, [_existing("1")], complete=True)
+    assert result.changes[0].diff == {"faculty": {"old": "ФІ", "new": "Інший факультет"}}
+
+
+def test_unknown_multisemester_course_returns_to_moderation():
+    semesters = [{"season": "Осінь", "credits": 3}, {"season": "Весна", "credits": 4}]
+    payload = _payload("1", semesters=semesters)
+    unknown = build_changes({"1": payload}, [_existing("1", semesters=semesters)], complete=False)
+    assert len(unknown.changes) == 1
+    assert unknown.changes[0].payload["semesters"] == semesters
+    resolved = build_changes(
+        {"1": payload}, [_existing("1", semesters=semesters, semester_mode="alternatives")], complete=False
+    )
+    assert resolved.changes == []
 
 
 def test_changed_fields_become_update_with_diff():

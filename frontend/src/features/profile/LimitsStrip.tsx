@@ -49,6 +49,9 @@ function Limit({
 export function LimitsStrip({ credits }: { credits: Credits }) {
   return (
     <div className="grid gap-6 sm:grid-cols-3">
+      {credits.complete === false && (
+        <p className="sm:col-span-3">Підсумки неповні: бракує семестрових кредитів.</p>
+      )}
       <Limit
         label="Усього"
         used={credits.total_used}

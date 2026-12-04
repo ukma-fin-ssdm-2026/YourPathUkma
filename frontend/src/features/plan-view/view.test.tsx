@@ -146,7 +146,7 @@ describe("PlanViewPage: недоступний план", () => {
   ])("%s показує «План не знайдено» з посиланням на список", async (_name, path) => {
     renderPage(path);
     expect(await screen.findByText("План не знайдено")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Індивідуальний план" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Індивідуальні плани" })).toHaveAttribute(
       "href",
       "/path/plan",
     );

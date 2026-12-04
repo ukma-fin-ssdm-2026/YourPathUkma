@@ -38,7 +38,7 @@ from ....db.models.admin import ModerationItem, SyncJob
 from ....db.models.catalog import Course, CourseInstructor, Instructor
 from ....db.models.users import User
 from ....db.session import get_db
-from ....parser.bundle import MAX_BUNDLE_BYTES, CatalogBundle, SemesterFields
+from ....parser.bundle import MAX_BUNDLE_BYTES, CatalogBundle, SemesterFields, SpecialtyFields
 from ....parser.config import autorun_enabled, load_settings, remote_login_enabled
 from ....parser.sync import fail_stale_jobs, run_sync_job, stage_catalog
 from ....parser.sync_certificates import run_certificates_sync_job
@@ -111,6 +111,10 @@ class RejectRequest(BaseModel):
     reason: Optional[str] = Field(None, max_length=1000, description="Необов'язкова причина відхилення")
 
 
+class ApproveRequest(BaseModel):
+    semester_mode: Literal["unknown", "alternatives", "continuation"] = "unknown"
+
+
 class BulkReviewRequest(BaseModel):
     item_ids: List[int] = Field(..., min_length=1, max_length=100)
     decision: Literal["approve", "reject"]
@@ -139,6 +143,8 @@ class CoursePayload(BaseModel):
 
     saz_code: Optional[str] = Field(None, min_length=1, max_length=64)
     title: Optional[str] = Field(None, min_length=2, max_length=300)
+    faculty: Optional[str] = Field(None, max_length=300)
+    specialties: Optional[list[SpecialtyFields]] = Field(None, max_length=100)
     description: Optional[str] = Field(None, max_length=20000)
     credits: Optional[float] = Field(None, gt=0, le=30)
     trimester: Optional[int] = Field(None, ge=1, le=3)
@@ -146,6 +152,7 @@ class CoursePayload(BaseModel):
     kind: Optional[db_enums.CourseKind] = None
     instructors: Optional[List[str]] = Field(None, description="Прізвища викладачів; None = не змінювати")
     semesters: Optional[List[SemesterFields]] = Field(None, max_length=12)
+    semester_mode: Optional[Literal["unknown", "alternatives", "continuation"]] = None
 
     @field_validator("instructors")
     @classmethod
@@ -263,9 +270,12 @@ def _apply_change(db: Session, item: ModerationItem, course: Optional[Course], d
             saz_code=data.saz_code,
             title=data.title,
             title_normalized=normalize_text(data.title),
+            faculty=data.faculty or None,
+            program_categories=[entry.model_dump() for entry in data.specialties or []] or None,
             description=data.description or "",
             credits=data.credits,
             semesters=[s.model_dump(mode="json") for s in data.semesters or []],
+            semester_mode=data.semester_mode or "unknown",
             trimester=db_enums.Trimester.from_number(data.trimester),
             recommended_year=data.recommended_year,
             kind=data.kind,
@@ -278,6 +288,10 @@ def _apply_change(db: Session, item: ModerationItem, course: Optional[Course], d
             _set_instructors(db, course, data.instructors)
         item.course_id = course.id
     elif change == db_enums.ModerationChangeType.UPDATE:
+        if data.faculty:
+            course.faculty = data.faculty
+        if data.specialties:
+            course.program_categories = [entry.model_dump() for entry in data.specialties]
         if data.title is not None:
             course.title = data.title
             course.title_normalized = normalize_text(data.title)
@@ -287,6 +301,9 @@ def _apply_change(db: Session, item: ModerationItem, course: Optional[Course], d
             course.credits = data.credits
         if data.semesters is not None:
             course.semesters = [s.model_dump(mode="json") for s in data.semesters]
+            course.semester_mode = data.semester_mode or "unknown"
+        elif data.semester_mode is not None:
+            course.semester_mode = data.semester_mode
         if data.trimester is not None:
             course.trimester = db_enums.Trimester.from_number(data.trimester)
         if data.recommended_year is not None:
@@ -308,6 +325,7 @@ def _review_item(
     admin: User,
     ip: Optional[str],
     reason: Optional[str] = None,
+    semester_mode: Optional[str] = None,
 ) -> ModerationItem:
     item = db.get(ModerationItem, item_id)
     if item is None:
@@ -318,6 +336,8 @@ def _review_item(
     course = data = None
     if decision == "approve":
         course, data = _check_change(db, item)
+        if data is not None and semester_mode is not None:
+            data.semester_mode = semester_mode
 
     new_status = db_enums.ModerationStatus.APPROVED if decision == "approve" else db_enums.ModerationStatus.REJECTED
     claimed = db.execute(
@@ -337,6 +357,8 @@ def _review_item(
 
     if decision == "approve":
         _apply_change(db, item, course, data)
+        if data is not None and data.semester_mode is not None:
+            item.payload = {**(item.payload or {}), "semester_mode": data.semester_mode}
         recalculate_certificate_programs_availability(db)
     write_audit(
         db,
@@ -344,7 +366,12 @@ def _review_item(
         action=f"moderation.{decision}",
         object_type="ModerationItem",
         object_id=item.id,
-        new_value={"change_type": item.change_type.value, "course_id": item.course_id, "sync_job_id": item.sync_job_id},
+        new_value={
+            "change_type": item.change_type.value,
+            "course_id": item.course_id,
+            "sync_job_id": item.sync_job_id,
+            "semester_mode": data.semester_mode if data else None,
+        },
         ip=ip,
     )
     db.commit()
@@ -552,7 +579,7 @@ def list_sync_jobs(
     response_model=SyncJobResponse,
     summary="Деталі синхронізації",
     description=(
-        "Сирий HTML-знімок (`raw_snapshot`) в API не повертається. " "Фронтенд опитує, доки статус `queued`/`running`."
+        "Сирий HTML-знімок (`raw_snapshot`) в API не повертається. Фронтенд опитує, доки статус `queued`/`running`."
     ),
     responses={
         200: {"description": "Задачу знайдено"},
@@ -663,12 +690,15 @@ def bulk_review(
 def approve_item(
     request: Request,
     background_tasks: BackgroundTasks,
+    payload: Optional[ApproveRequest] = None,
     item_id: int = Path(..., gt=0, examples=[501]),
     admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
     try:
-        item = _review_item(db, item_id, "approve", admin, client_ip(request))
+        item = _review_item(
+            db, item_id, "approve", admin, client_ip(request), semester_mode=payload.semester_mode if payload else None
+        )
     except IntegrityError:
         db.rollback()
         raise ApiError(409, "CONFLICT", "Каталог змінив інший запит, повторіть спробу")

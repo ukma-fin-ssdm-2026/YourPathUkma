@@ -1,13 +1,16 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: catalog-data.test.tsx.
 export const PAGE_SIZE = 12;
+export const SEARCH_MAX_LENGTH = 120;
 
 export interface DisciplineFilters {
+  q?: string;
+  faculty?: string;
   direction?: string;
   trimester?: 1 | 2 | 3;
   instructor?: string;
   min_credits?: number;
   max_credits?: number;
-  recommended_year?: 2 | 3 | 4;
+  recommended_year?: 1 | 2 | 3 | 4;
 }
 
 function oneOf<T extends number>(raw: string | null, allowed: readonly T[]): T | undefined {
@@ -32,10 +35,14 @@ export function filtersFromParams(params: URLSearchParams): {
   page: number;
 } {
   const filters: DisciplineFilters = {};
+  const q = text(params.get("q"))?.slice(0, SEARCH_MAX_LENGTH);
+  if (q) filters.q = q;
+  const faculty = text(params.get("faculty"))?.slice(0, 300);
+  if (faculty) filters.faculty = faculty;
   const direction = text(params.get("direction"));
   const instructor = text(params.get("instructor"));
   const trimester = oneOf(params.get("trimester"), [1, 2, 3] as const);
-  const recommendedYear = oneOf(params.get("recommended_year"), [2, 3, 4] as const);
+  const recommendedYear = oneOf(params.get("recommended_year"), [1, 2, 3, 4] as const);
   const min = credits(params.get("min_credits"));
   const max = credits(params.get("max_credits"));
   if (direction) filters.direction = direction;
@@ -67,6 +74,8 @@ export function disciplinesQuery(
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
   };
+  if (filters.q) query.q = filters.q;
+  if (filters.faculty) query.faculty = filters.faculty;
   if (filters.direction) query.direction = filters.direction;
   if (filters.trimester) query.trimester = filters.trimester;
   if (filters.recommended_year) query.recommended_year = filters.recommended_year;

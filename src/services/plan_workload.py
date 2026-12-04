@@ -8,7 +8,7 @@ ECTS never becomes contact hours. Legacy unknown values stay unknown.
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from ..db import enums
 from ..db.models.catalog import Course
@@ -33,7 +33,7 @@ def weekly_hours(course, trimester):
 def semester_credits(course, trimester):
     """Use legacy credits only for courses with no semester metadata."""
     if not course.semesters:
-        return float(course.credits)
+        return float(course.credits) if course.trimester.number == trimester else None
     matches = [s for s in course.semesters if SEASONS.get(s.get("season")) == trimester]
     if len(matches) != 1 or matches[0].get("credits") is None:
         return None
@@ -56,7 +56,10 @@ def latest_parsed_document(db, student_id, academic_year):
         .where(
             DeaneryPlanDocument.student_id == student_id,
             DeaneryPlanDocument.academic_year == academic_year,
-            DeaneryPlanDocument.parse_status == enums.DocumentParseStatus.PARSED,
+            or_(
+                DeaneryPlanDocument.parse_status == enums.DocumentParseStatus.PARSED,
+                DeaneryPlanDocument.normative_courses.any(),
+            ),
         )
         .order_by(DeaneryPlanDocument.uploaded_at.desc(), DeaneryPlanDocument.id.desc())
         .limit(1)
@@ -91,7 +94,7 @@ def evaluate_plan_workload(db, student_id, academic_year, items, load_levels=Non
     missing_credits = False
     seen = set()
 
-    def add(course_id, title, trimester, value, source):
+    def add(course_id, title, trimester, value, source, document_hours=None):
         nonlocal missing_credits
         normalized_title = " ".join(title.casefold().split())
         matches = aliases.get(normalized_title, set())
@@ -106,7 +109,7 @@ def evaluate_plan_workload(db, student_id, academic_year, items, load_levels=Non
             missing_credits = True
         else:
             credits[tri] += Decimal(str(value))
-        weekly = weekly_hours(courses.get(course_id), trimester)
+        weekly = weekly_hours(courses.get(course_id), trimester) if document_hours is None else document_hours
         if weekly is None or value is None:
             missing[tri].append({"course_id": course_id, "title": title, "source": source})
         if weekly is not None:
@@ -117,8 +120,10 @@ def evaluate_plan_workload(db, student_id, academic_year, items, load_levels=Non
         value = semester_credits(course, item.trimester) if course else item.credits
         add(item.course_id, item.title, item.trimester, value, "plan")
     for entry in normative:
-        add(entry.course_id, entry.raw_title, entry.trimester.number, entry.credits, "deanery")
+        add(entry.course_id, entry.raw_title, entry.trimester.number, entry.credits, "deanery", entry.weekly_hours)
     for record in history:
+        if record.source == enums.RecordSource.DEANERY_DOCUMENT and not record.verified:
+            continue
         if record.document_id is not None and (doc is None or record.document_id != doc.id):
             continue
         add(record.course_id, record.title, record.trimester.number, record.credits, "history")

@@ -68,8 +68,7 @@ def _concurrent_requests(first_request, second_request, pause_commit):
                     while not second.done():
                         if observer.scalar(
                             text(
-                                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity "
-                                "WHERE :pid = ANY(pg_blocking_pids(pid)))"
+                                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE :pid = ANY(pg_blocking_pids(pid)))"
                             ),
                             {"pid": first_pid},
                         ):
@@ -95,7 +94,8 @@ def draft_plan():
 
 
 @pytest.mark.parametrize("method, error_code", [("PUT", "PLAN_NOT_EDITABLE"), ("DELETE", "PLAN_NOT_DELETABLE")])
-def test_submitting_plan_rejects_concurrent_draft_mutation(draft_plan, method, error_code):
+def test_submitting_plan_rejects_concurrent_draft_mutation(draft_plan, method, error_code, verified_deanery_document):
+    verified_deanery_document(PLAN["academic_year"])
     url = f"{PLAN_URL}/{draft_plan}"
     changed_plan = {
         **PLAN,
@@ -177,6 +177,33 @@ def test_concurrent_history_writes_cannot_exceed_credit_limit(history_student, c
     assert sum(credits) == sum(prior_credits) + 2
 
 
+@pytest.fixture
+def distinct_free_offering():
+    from src.db.models.catalog import Course
+
+    with session_factory()() as db:
+        original = db.get(Course, 205)
+        alternative = Course(
+            saz_code="test-concurrency-alternative-205",
+            title=original.title,
+            title_normalized=original.title_normalized,
+            credits=original.credits,
+            semesters=original.semesters,
+            semester_mode=original.semester_mode,
+            trimester=original.trimester,
+            recommended_year=original.recommended_year,
+            kind=original.kind,
+        )
+        db.add(alternative)
+        db.flush()
+        course_id = alternative.id
+        db.commit()
+    yield course_id
+    with session_factory()() as db:
+        db.delete(db.get(Course, course_id))
+        db.commit()
+
+
 @pytest.mark.parametrize(
     "plan_items, prior_history, expected_error",
     [
@@ -217,8 +244,9 @@ def test_concurrent_history_writes_cannot_exceed_credit_limit(history_student, c
     ],
 )
 def test_concurrent_drafts_reserve_credits_only_on_submission(
-    history_student, plan_items, prior_history, expected_error
+    distinct_free_offering, history_student, plan_items, prior_history, expected_error, verified_deanery_document
 ):
+    verified_deanery_document(2026, history_student)
     with session_factory()() as db:
         for title, cr, cat in prior_history:
             db.add(
@@ -241,9 +269,15 @@ def test_concurrent_drafts_reserve_credits_only_on_submission(
         "items": plan_items,
     }
 
+    distinct_plan = {
+        **candidate_plan,
+        "items": [
+            {**item, "course_id": distinct_free_offering} if item["is_free_elective"] else item for item in plan_items
+        ],
+    }
     first, second = _concurrent_requests(
         lambda: TestClient(app).post(PLAN_URL, json=candidate_plan),
-        lambda: TestClient(app).post(PLAN_URL, json=candidate_plan),
+        lambda: TestClient(app).post(PLAN_URL, json=distinct_plan),
         lambda db: any(isinstance(row, IndividualPlan) for row in db.new),
     )
 

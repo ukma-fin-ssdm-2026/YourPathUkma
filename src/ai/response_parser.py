@@ -131,7 +131,8 @@ def parse(raw_text: str) -> LLMResponse:
         raise ParseError("План має містити дисципліни з непорожніми поясненнями")
     plan_ids_list = [item.course_id for item in response.plan]
     slot_ids = [slot.for_course_id for slot in response.alternatives]
-    if len(set(plan_ids_list)) != len(plan_ids_list) or len(set(slot_ids)) != len(slot_ids):
+    plan_slots = [(item.course_id, item.trimester) for item in response.plan]
+    if len(set(plan_slots)) != len(plan_slots) or len(set(slot_ids)) != len(slot_ids):
         raise ParseError("Дисципліни та слоти альтернатив не можуть повторюватися")
     for slot in response.alternatives:
         ids = [alt.course_id for alt in slot.alternatives]

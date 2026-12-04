@@ -29,6 +29,7 @@ export function DisciplineDetailDrawer({
 
   const directions = discipline.directions ?? [];
   const semesters = discipline.semesters ?? [];
+  const offerings = discipline.offerings ?? [];
   const certificates = discipline.certificate_programs ?? [];
 
   return (
@@ -51,20 +52,19 @@ export function DisciplineDetailDrawer({
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-wrap gap-1.5">
-            {directions.length === 0 ? (
+            {(discipline.credit_category === "free_choice" || directions.length === 0) && (
               <span className="rounded-full px-2.5 py-0.5 text-xs font-medium text-violet-text ring-1 ring-inset ring-violet">
                 вільний вибір
               </span>
-            ) : (
-              directions.map((direction) => (
-                <span
-                  key={direction}
-                  className="rounded-full px-2.5 py-0.5 text-xs font-medium text-cobalt ring-1 ring-inset ring-cobalt"
-                >
-                  {direction}
-                </span>
-              ))
             )}
+            {directions.map((direction) => (
+              <span
+                key={direction}
+                className="rounded-full px-2.5 py-0.5 text-xs font-medium text-cobalt ring-1 ring-inset ring-cobalt"
+              >
+                {direction}
+              </span>
+            ))}
           </div>
           <button
             type="button"
@@ -89,13 +89,40 @@ export function DisciplineDetailDrawer({
             <BookOpen aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
             <span>
               {discipline.recommended_year} курс ·{" "}
-              {trimesterLabel(discipline.trimester as Trimester)} ·{" "}
+              {offerings.length === 0
+                ? "Семестри потребують уточнення"
+                : trimesterLabel(discipline.trimester as Trimester)}{" "}
+              ·{" "}
               <b className="font-semibold text-ink">
                 {formatCredits(discipline.credits)} {creditsWord(discipline.credits)}
               </b>
             </span>
           </div>
+          {discipline.faculty && (
+            <div className="text-xs text-ink-2">Факультет: {discipline.faculty}</div>
+          )}
         </div>
+
+        {offerings.length > 1 && (
+          <div className="grid gap-1.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-2">
+              {discipline.semester_mode === "continuation"
+                ? "Обов’язкове продовження"
+                : "Варіанти викладання"}
+            </h3>
+            <ul className="grid gap-1.5">
+              {offerings.map((o) => (
+                <li
+                  key={`${o.trimester}-${o.credits}`}
+                  className="flex items-center justify-between rounded-lg border border-rule bg-paper px-3 py-2 text-sm tabular-nums"
+                >
+                  <span>{trimesterLabel(o.trimester as Trimester)}</span>
+                  <span className="text-ink-2">{formatCredits(o.credits)} кр.</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {semesters.length > 0 && (
           <div className="grid gap-2">

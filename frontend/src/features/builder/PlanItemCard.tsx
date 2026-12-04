@@ -42,7 +42,9 @@ export function PlanItemCard({
     >
       <div className="flex items-start justify-between gap-2">
         <span className="break-words font-medium">{item.title}</span>
-        <b className="font-display text-sm tabular-nums">{formatCredits(item.credits)}</b>
+        <b className="font-display text-sm tabular-nums">
+          {item.credits_complete === false ? "Кредити невідомі" : formatCredits(item.credits)}
+        </b>
       </div>
       <div className="flex items-center justify-between gap-2 text-xs">
         {item.is_free_elective ? <span className="text-violet-text">вільний вибір</span> : <span />}
@@ -108,11 +110,15 @@ export function PlanItemCard({
                 {item.alternatives.map((alternative) => (
                   <li key={alternative.course_id} className="grid gap-1">
                     <span className="wrap-break-word">
-                      {alternative.title} · {formatCredits(alternative.credits)} кр.
+                      {alternative.title} ·{" "}
+                      {alternative.credits_complete === false
+                        ? "кредити невідомі"
+                        : `${formatCredits(alternative.credits)} кр.`}
                     </span>
                     <button
                       type="button"
-                      className="cursor-pointer justify-self-start rounded-md px-1 py-1 font-medium text-cobalt-d hover:underline focus-visible:outline-2"
+                      disabled={alternative.credits_complete === false}
+                      className="cursor-pointer justify-self-start rounded-md px-1 py-1 font-medium text-cobalt-d hover:underline disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2"
                       aria-label={`Замінити на ${alternative.title}`}
                       onClick={() => onAlternative(item.course_id, alternative)}
                     >
