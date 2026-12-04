@@ -1,5 +1,6 @@
-// Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: ui.test.tsx.
+// Використання ШІ: файл створено за допомогою Claude (Anthropic), оновлено іконки за допомогою Antigravity (Google DeepMind). Перевірка: ui.test.tsx.
 import type { ReactNode } from "react";
+import { CheckCircle2, Clock, FileEdit, Send } from "lucide-react";
 
 export type PlanStatus = "draft" | "submitted" | "awaiting_deanery" | "approved";
 
@@ -13,24 +14,45 @@ const tones: Record<Tone, string> = {
   bad: "bg-bad-bg text-bad",
 };
 
-export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
+export function Badge({
+  tone,
+  icon,
+  children,
+}: {
+  tone: Tone;
+  icon?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <span
-      className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${tones[tone]}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${tones[tone]}`}
     >
+      {icon && <span aria-hidden="true" className="shrink-0">{icon}</span>}
       {children}
     </span>
   );
 }
 
-const statusView: Record<PlanStatus, { tone: Tone; label: string }> = {
-  draft: { tone: "neutral", label: "Чернетка" },
-  submitted: { tone: "info", label: "Подано" },
-  awaiting_deanery: { tone: "warn", label: "Очікує деканату" },
-  approved: { tone: "ok", label: "Затверджено" },
+const statusView: Record<PlanStatus, { tone: Tone; label: string; icon: ReactNode }> = {
+  draft: { tone: "neutral", label: "Чернетка", icon: <FileEdit className="size-3" strokeWidth={2} /> },
+  submitted: { tone: "info", label: "Подано", icon: <Send className="size-3" strokeWidth={2} /> },
+  awaiting_deanery: {
+    tone: "warn",
+    label: "Очікує деканату",
+    icon: <Clock className="size-3" strokeWidth={2} />,
+  },
+  approved: {
+    tone: "ok",
+    label: "Затверджено",
+    icon: <CheckCircle2 className="size-3" strokeWidth={2} />,
+  },
 };
 
 export function StatusBadge({ status }: { status: PlanStatus }) {
   const view = statusView[status];
-  return <Badge tone={view.tone}>{view.label}</Badge>;
+  return (
+    <Badge tone={view.tone} icon={view.icon}>
+      {view.label}
+    </Badge>
+  );
 }

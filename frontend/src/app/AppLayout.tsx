@@ -1,8 +1,19 @@
-// Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: AppLayout.test.tsx.
+// Використання ШІ: файл створено за допомогою Claude (Anthropic), оновлено шапку та іконки за допомогою Antigravity (Google DeepMind). Перевірка: AppLayout.test.tsx.
+import type { ReactNode } from "react";
+import { Award, BookOpen, Compass, LogOut, Shield, User } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { Button } from "../ui/Button";
+import { ThemeToggle } from "../ui/ThemeToggle";
 import { initials } from "../lib/initials";
 import { NAV_ITEMS, type Role } from "./nav";
+
+const NAV_ICONS: Record<string, ReactNode> = {
+  "/": <User aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />,
+  "/path/plan": <Compass aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />,
+  "/catalog": <BookOpen aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />,
+  "/certificates": <Award aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />,
+  "/admin": <Shield aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />,
+};
 
 export function AppLayout({
   role,
@@ -19,16 +30,25 @@ export function AppLayout({
     <div className="min-h-screen bg-paper text-ink">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-20 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:font-semibold focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-40 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:font-semibold focus:shadow-lg"
       >
         Перейти до вмісту
       </a>
-      <header className="border-b border-rule bg-surface">
+      <header className="sticky top-0 z-30 border-b border-rule bg-surface/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-[1160px] flex-wrap items-center gap-x-4 px-4 sm:h-[60px] sm:flex-nowrap sm:gap-8 sm:px-6">
           <Link
             to="/"
-            className="flex h-[52px] items-center font-display text-[15px] font-semibold sm:h-auto"
+            className="flex h-[52px] items-center gap-2.5 font-display text-[15px] font-semibold sm:h-auto"
           >
+            <span
+              aria-hidden="true"
+              className="grid size-6 shrink-0 grid-cols-2 gap-[2px] rounded-md bg-paper p-[3px] ring-1 ring-inset ring-rule"
+            >
+              <i className="rounded-[1px] bg-normative" />
+              <i className="rounded-[1px] bg-cobalt" />
+              <i className="rounded-[1px] bg-cobalt" />
+              <i className="rounded-[1px] bg-violet" />
+            </span>
             YourPath
           </Link>
           <nav
@@ -41,18 +61,20 @@ export function AppLayout({
                 to={item.to}
                 end={item.to === "/"}
                 className={({ isActive }) =>
-                  "-mb-px flex items-center whitespace-nowrap border-b-[3px] px-3.5 font-medium transition-colors duration-150 ease-out " +
+                  "-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-[3px] px-3.5 font-medium transition-colors duration-150 ease-out " +
                   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cobalt " +
                   (isActive
                     ? "border-cobalt text-ink"
                     : "border-transparent text-ink-2 hover:text-ink")
                 }
               >
+                {NAV_ICONS[item.to]}
                 {item.label}
               </NavLink>
             ))}
           </nav>
           <div className="ml-auto flex h-[52px] min-w-0 items-center gap-2.5 font-medium sm:h-auto">
+            <ThemeToggle />
             <span
               title={userName}
               className="min-w-0 max-w-[140px] truncate sm:max-w-none sm:whitespace-nowrap"
@@ -66,7 +88,13 @@ export function AppLayout({
               {initials(userName)}
             </span>
             {onSignOut && (
-              <Button variant="ghost" size="sm" className="shrink-0" onClick={onSignOut}>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="shrink-0"
+                leadingIcon={<LogOut className="size-3.5" strokeWidth={1.75} />}
+                onClick={onSignOut}
+              >
                 Вийти
               </Button>
             )}

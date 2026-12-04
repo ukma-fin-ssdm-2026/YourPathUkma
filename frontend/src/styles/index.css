@@ -40,6 +40,12 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-display {
+  letter-spacing: -0.02em;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -228,4 +234,49 @@ table {
 .leave-out {
   animation: leave-out 180ms var(--ease-out) forwards;
   pointer-events: none;
+}
+
+/* Плавне розкриття акордеона без анімації height. */
+.accordion-content {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms var(--ease-out);
+}
+.accordion-item[data-open="true"] .accordion-content {
+  grid-template-rows: 1fr;
+}
+.accordion-inner {
+  overflow: hidden;
+}
+
+/* Виїзний дровер для швидкого перегляду дисципліни. */
+@keyframes drawer-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+@keyframes drawer-out-right {
+  to {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+.drawer-panel {
+  animation: drawer-in-right 220ms var(--ease-out);
+}
+.drawer-panel.is-closing {
+  animation: drawer-out-right 160ms var(--ease-out) forwards;
+}
+
+@keyframes ai-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+.ai-pulse {
+  animation: ai-pulse 1.8s ease-in-out infinite;
 }

@@ -1,5 +1,6 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: upload.test.tsx.
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { UploadCloud } from "lucide-react";
 import { Button } from "../../ui/Button";
 import { validateDeaneryFile } from "./validateFile";
 
@@ -56,6 +57,11 @@ export function Dropzone({
           (dragging ? "scale-[1.01] border-cobalt bg-info-bg" : "border-rule bg-paper")
         }
       >
+        <UploadCloud
+          aria-hidden="true"
+          className={`size-8 transition-colors duration-150 ${dragging ? "text-cobalt" : "text-ink-2"}`}
+          strokeWidth={1.5}
+        />
         <b className="text-base">Перетягніть файл сюди</b>
         <span className="text-ink-2">або</span>
         <Button size="sm" disabled={disabled} onClick={() => inputRef.current?.click()}>

@@ -7,6 +7,7 @@ import { useSession } from "../../auth/session";
 // Codex узгодив дії з доступністю конструктора. Перевірка — фронтенд-тести.
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
 import { useEffect, useMemo, useState } from "react";
+import { CheckCircle2, FileText, RotateCcw, SlidersHorizontal, Sparkles } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { useConfig } from "../../api/config";
@@ -17,6 +18,7 @@ import { trimesterKey, type Trimester } from "../../lib/trimester";
 import { useSessionDraft } from "../../lib/useSessionDraft";
 import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
+import { BuilderSkeleton } from "../../ui/Skeleton";
 import { linkGhostClass } from "../../ui/linkButton";
 import { useDeaneryDocument, useDeaneryDocuments } from "../deanery/useDeanery";
 import { useDirections } from "../catalog/useDisciplines";
@@ -135,6 +137,7 @@ export function BuilderPage() {
   }, [student, planId, planQuery.data, prefs.data, year]);
 
   const [draft, setDraft] = useSessionDraft<BuilderPlan>(`plan:${planId ?? `new:${year}`}`);
+  const [undoStack, setUndoStack] = useState<BuilderPlan[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const plan = base && (draft ?? base);
   const validation = useValidatePlan(plan ?? EMPTY_PLAN);
@@ -175,11 +178,7 @@ export function BuilderPage() {
 
   if (me.isError) return <Notice>Не вдалося завантажити профіль. Оновіть сторінку.</Notice>;
   if (!me.data) {
-    return (
-      <p role="status" className="text-ink-2">
-        Завантаження…
-      </p>
-    );
+    return <BuilderSkeleton />;
   }
   if (!student?.can_create_plan) {
     return (
@@ -243,17 +242,24 @@ export function BuilderPage() {
     return <Notice>Не вдалося завантажити побажання. Оновіть сторінку.</Notice>;
   }
   if (!plan) {
-    return (
-      <p role="status" className="text-ink-2">
-        Завантаження…
-      </p>
-    );
+    return <BuilderSkeleton />;
   }
 
   function edit(next: BuilderPlan) {
     if (busy) return;
+    if (plan) setUndoStack((stack) => [...stack.slice(-19), plan]);
     setDraft(next);
     setSaved(null);
+    setErrors(NO_ERRORS);
+    setChecked(false);
+  }
+
+  function undo() {
+    if (busy || undoStack.length === 0) return;
+    const prev = undoStack[undoStack.length - 1];
+    if (!prev) return;
+    setUndoStack((stack) => stack.slice(0, -1));
+    setDraft(prev);
     setErrors(NO_ERRORS);
     setChecked(false);
   }
@@ -352,17 +358,50 @@ export function BuilderPage() {
         <h1 className="flex flex-wrap items-center gap-3 font-display text-[22px]">
           План на {plan.academic_year}/{plan.academic_year + 1}
           <Badge tone="neutral">{planId !== null ? "Чернетка" : "Новий план"}</Badge>
+          {dirty && (
+            <Badge tone="warn">
+              Є незбережені зміни
+            </Badge>
+          )}
         </h1>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Link to={`/path/create/document?year=${year}`} className={linkGhostClass}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to={`/path/create/document?year=${year}`}
+            className={`${linkGhostClass} inline-flex items-center gap-1.5`}
+          >
+            {latestParsed ? (
+              <CheckCircle2 aria-hidden="true" className="size-3.5 text-ok" strokeWidth={2} />
+            ) : (
+              <FileText aria-hidden="true" className="size-3.5 text-ink-2" strokeWidth={1.75} />
+            )}
             Документ деканату
           </Link>
-          <Link to={`/path/create/preferences?year=${year}`} className={linkGhostClass}>
+          <Link
+            to={`/path/create/preferences?year=${year}`}
+            className={`${linkGhostClass} inline-flex items-center gap-1.5`}
+          >
+            {prefs.data?.updated_at ? (
+              <CheckCircle2 aria-hidden="true" className="size-3.5 text-ok" strokeWidth={2} />
+            ) : (
+              <SlidersHorizontal aria-hidden="true" className="size-3.5 text-ink-2" strokeWidth={1.75} />
+            )}
             Побажання
           </Link>
+          {undoStack.length > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              leadingIcon={<RotateCcw className="size-3.5" strokeWidth={1.75} />}
+              onClick={undo}
+            >
+              Скасувати
+            </Button>
+          )}
           {aiEnabled && (
             <Button
               variant="ghost"
+              leadingIcon={<Sparkles className="size-4 text-cobalt" strokeWidth={1.75} />}
               disabled={
                 prefs.isPending ||
                 prefs.isError ||

@@ -15,11 +15,12 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
+import { GripVertical } from "lucide-react";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Discipline } from "../../api/types";
 import { creditsWord, formatCredits } from "../../lib/credits";
-import type { Trimester } from "../../lib/trimester";
+import { trimesterLabel, type Trimester } from "../../lib/trimester";
 import { dropVerdict } from "./plan";
 
 export type DropDecision =
@@ -91,10 +92,11 @@ export const useActiveDiscipline = () => useContext(ActiveContext);
  */
 function DragPreview({ discipline }: { discipline: Discipline }) {
   return (
-    <div className="cursor-grabbing rounded-[10px] bg-surface px-3 py-2.5 shadow-lg ring-2 ring-cobalt">
+    <div className="rotate-[1.5deg] cursor-grabbing rounded-[10px] bg-surface px-3.5 py-2.5 shadow-xl ring-2 ring-cobalt">
       <b className="block break-words font-semibold">{discipline.title}</b>
       <small className="block text-ink-2">
-        {formatCredits(discipline.credits)} {creditsWord(discipline.credits)}
+        {trimesterLabel(discipline.trimester as Trimester)} · {formatCredits(discipline.credits)}{" "}
+        {creditsWord(discipline.credits)}
       </small>
     </div>
   );
@@ -160,9 +162,9 @@ export function DraggableRow({
           disabled={disabled}
           {...attributes}
           {...listeners}
-          className="cursor-grab touch-none px-1 text-ink-2 focus-visible:outline-2 focus-visible:outline-cobalt disabled:cursor-not-allowed disabled:opacity-40"
+          className="grid cursor-grab touch-none place-items-center rounded-md px-0.5 text-ink-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-cobalt disabled:cursor-not-allowed disabled:opacity-40"
         >
-          ⋮⋮
+          <GripVertical aria-hidden="true" className="size-4" strokeWidth={1.75} />
         </button>
         <div className="min-w-0 flex-1">{children}</div>
       </div>
@@ -180,13 +182,18 @@ export function DroppableColumn({
   const active = useActiveDiscipline();
   const { setNodeRef, isOver } = useDroppable({ id: `column-${trimester}`, data: { trimester } });
   const { over, hint } = columnState(active, trimester, isOver);
+  const compatible = active !== null && active.trimester === trimester;
   return (
     <div
       ref={setNodeRef}
       data-over={over}
       className={
         "rounded-2xl transition-[box-shadow,scale] duration-200 ease-out " +
-        (over ? "scale-[1.01] ring-2 ring-cobalt" : "")
+        (over
+          ? "scale-[1.01] ring-2 ring-cobalt"
+          : compatible
+            ? "ring-1 ring-cobalt/40"
+            : "")
       }
     >
       {children(hint)}

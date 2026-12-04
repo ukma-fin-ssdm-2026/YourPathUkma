@@ -32,5 +32,9 @@ export function CountUp({ value }: { value: number }) {
     return () => cancelAnimationFrame(frame);
   }, [value]);
 
-  return <span ref={ref}>{formatCredits(value)}</span>;
+  return (
+    <span ref={ref} className="tabular-nums">
+      {formatCredits(value)}
+    </span>
+  );
 }

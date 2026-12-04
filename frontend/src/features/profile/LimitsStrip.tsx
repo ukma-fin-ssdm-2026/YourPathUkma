@@ -8,16 +8,25 @@ function Limit({
   used,
   limit,
   barClass,
+  warnNearLimit = false,
 }: {
   label: string;
   used: number;
   limit: number;
   barClass: string;
+  warnNearLimit?: boolean;
 }) {
   const percent = creditsPercent(used, limit);
+  const remaining = Math.max(0, limit - used);
+  const near = warnNearLimit && percent >= 90;
   return (
     <div className="p-1">
-      <div className="text-sm text-ink-2">{label}</div>
+      <div className="flex items-baseline justify-between gap-2 text-sm text-ink-2">
+        <span>{label}</span>
+        <span className={`text-xs tabular-nums ${near ? "font-semibold text-warn" : ""}`}>
+          залишилось {formatCredits(remaining)}
+        </span>
+      </div>
       <div className="font-display text-2xl">
         <CountUp value={used} />{" "}
         <small className="font-sans text-sm text-ink-2">з {formatCredits(limit)}</small>
@@ -57,6 +66,7 @@ export function LimitsStrip({ credits }: { credits: Credits }) {
         used={credits.free_choice_used}
         limit={credits.free_choice_limit}
         barClass="bg-violet"
+        warnNearLimit
       />
     </div>
   );

@@ -1,11 +1,13 @@
-// Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: profile.test.tsx.
+// Використання ШІ: файл створено за допомогою Claude (Anthropic), додано скелетон і картки швидкого доступу за допомогою Antigravity (Google DeepMind). Перевірка: profile.test.tsx.
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
 import type { CSSProperties } from "react";
+import { ArrowRight, Award, BookOpen, Compass, Plus } from "lucide-react";
 import { Link } from "react-router";
 import { useConfig } from "../../api/config";
 import { defaultPlanYear } from "../../lib/planParams";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
+import { ProfileSkeleton } from "../../ui/Skeleton";
 import { linkButtonClass } from "../../ui/linkButton";
 import { CreditsLedger } from "./CreditsLedger";
 import { LimitsStrip } from "./LimitsStrip";
@@ -27,11 +29,7 @@ export function ProfilePage() {
     );
   }
   if (!me.data) {
-    return (
-      <p role="status" className="text-ink-2">
-        Завантаження…
-      </p>
-    );
+    return <ProfileSkeleton />;
   }
   if (!student) {
     return (
@@ -61,7 +59,11 @@ export function ProfilePage() {
         </div>
         <div className="grid justify-items-end gap-1">
           {student.can_create_plan ? (
-            <Link to="/path/create" className={linkButtonClass}>
+            <Link
+              to="/path/create"
+              className={`${linkButtonClass} inline-flex items-center gap-1.5`}
+            >
+              <Plus aria-hidden="true" className="size-4" strokeWidth={2} />
               Створити план на {year}
             </Link>
           ) : (
@@ -96,6 +98,65 @@ export function ProfilePage() {
           )}
         </div>
       </Card>
+
+      <div className="rise grid gap-3 sm:grid-cols-3" style={{ "--i": 2 } as CSSProperties}>
+        <Link
+          to="/path/plan"
+          className="group flex items-center justify-between gap-3 rounded-2xl border border-rule bg-surface p-4 transition-colors duration-150 hover:border-cobalt/50 focus-visible:outline-2 focus-visible:outline-cobalt"
+        >
+          <div className="flex items-center gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-info-bg text-cobalt">
+              <Compass aria-hidden="true" className="size-4" strokeWidth={1.75} />
+            </span>
+            <div>
+              <b className="block text-sm font-semibold">Мої плани</b>
+              <small className="text-xs text-ink-2">Перегляд та історія</small>
+            </div>
+          </div>
+          <ArrowRight
+            aria-hidden="true"
+            className="size-4 text-ink-2 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-cobalt"
+          />
+        </Link>
+
+        <Link
+          to="/catalog"
+          className="group flex items-center justify-between gap-3 rounded-2xl border border-rule bg-surface p-4 transition-colors duration-150 hover:border-cobalt/50 focus-visible:outline-2 focus-visible:outline-cobalt"
+        >
+          <div className="flex items-center gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-info-bg text-cobalt">
+              <BookOpen aria-hidden="true" className="size-4" strokeWidth={1.75} />
+            </span>
+            <div>
+              <b className="block text-sm font-semibold">Каталог дисциплін</b>
+              <small className="text-xs text-ink-2">Пошук за напрямками</small>
+            </div>
+          </div>
+          <ArrowRight
+            aria-hidden="true"
+            className="size-4 text-ink-2 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-cobalt"
+          />
+        </Link>
+
+        <Link
+          to="/certificates"
+          className="group flex items-center justify-between gap-3 rounded-2xl border border-rule bg-surface p-4 transition-colors duration-150 hover:border-cobalt/50 focus-visible:outline-2 focus-visible:outline-cobalt"
+        >
+          <div className="flex items-center gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-info-bg text-cobalt">
+              <Award aria-hidden="true" className="size-4" strokeWidth={1.75} />
+            </span>
+            <div>
+              <b className="block text-sm font-semibold">Сертифікати</b>
+              <small className="text-xs text-ink-2">Перевірка доступності</small>
+            </div>
+          </div>
+          <ArrowRight
+            aria-hidden="true"
+            className="size-4 text-ink-2 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-cobalt"
+          />
+        </Link>
+      </div>
     </div>
   );
 }

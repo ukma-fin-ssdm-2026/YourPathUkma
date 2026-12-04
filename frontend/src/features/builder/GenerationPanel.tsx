@@ -1,10 +1,18 @@
 // Використання ШІ: Codex додав безпечні повідомлення помилок; перевірка: Vitest.
 // Використання ШІ: Codex додав пояснення помилок відбору; перевірка: Vitest і TypeScript.
-// Використання ШІ: Codex створив блок стану генерації. Перевірка: Vitest і Chromium.
+// Використання ШІ: Codex створив блок стану генерації, оновлено поетапний прогрес за допомогою Antigravity (Google DeepMind). Перевірка: Vitest і Chromium.
+import { useEffect, useState } from "react";
+import { CheckCircle2, Sparkles } from "lucide-react";
 import { formatCredits } from "../../lib/credits";
 import { Button } from "../../ui/Button";
 import { usePlan } from "./useBuilderData";
 import { generationStartError, type usePlanGeneration } from "./usePlanGeneration";
+
+const AI_STAGES = [
+  "Аналізуємо ваші напрямки та історію…",
+  "Підбираємо дисципліни за триместрами…",
+  "Формуємо резервні альтернативи…",
+];
 
 export function GenerationPanel({
   task,
@@ -17,6 +25,18 @@ export function GenerationPanel({
   const planId = generation?.status === "succeeded" ? generation.plan_id ?? null : null;
   const ready = planId !== null;
   const result = usePlan(planId);
+  const [stage, setStage] = useState(0);
+
+  const pending = (starting || generation?.status === "pending") && !ready && !startError;
+  useEffect(() => {
+    if (!pending) return;
+    const id = window.setInterval(() => {
+      setStage((s) => (s + 1) % AI_STAGES.length);
+    }, 3200);
+    return () => window.clearInterval(id);
+  }, [pending]);
+  const displayStage = pending ? stage : 0;
+
   if (!starting && !generation && !startError) return null;
 
   const failed = generation?.status === "failed" || (generation?.status === "succeeded" && !ready);
@@ -38,12 +58,21 @@ export function GenerationPanel({
         <div role={error ? "alert" : "status"} className="grid min-w-0 gap-1">
           <h2 className="flex items-center gap-2 font-display text-sm">
             {!ready && !error && (
-              <span aria-hidden="true" className="size-4 shrink-0 animate-spin rounded-full border-2 border-cobalt/25 border-t-cobalt motion-reduce:animate-none" />
+              <Sparkles
+                aria-hidden="true"
+                className="ai-pulse size-4 shrink-0 text-cobalt"
+                strokeWidth={1.75}
+              />
+            )}
+            {ready && (
+              <CheckCircle2 aria-hidden="true" className="size-4 shrink-0 text-ok" strokeWidth={2} />
             )}
             {heading}
           </h2>
           {!ready && !error && (
-            <p className="text-sm text-ink-2">Поки готується чернетка, можна редагувати поточний план.</p>
+            <p className="text-sm text-ink-2">
+              {AI_STAGES[displayStage]} Поки готується чернетка, можна редагувати поточний план.
+            </p>
           )}
           {ready && result.data && (
             <p className="text-sm text-ink-2">

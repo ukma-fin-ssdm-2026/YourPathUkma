@@ -1,6 +1,7 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: view.test.tsx.
 // Codex узгодив дії з доступністю конструктора. Перевірка — фронтенд-тести.
 import type { CSSProperties } from "react";
+import { ExternalLink, FileDown, Pencil } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { useConfig } from "../../api/config";
 import { ApiError } from "../../api/errors";
@@ -11,6 +12,7 @@ import { StatusBadge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { CountUp } from "../../ui/CountUp";
+import { BuilderSkeleton } from "../../ui/Skeleton";
 import { linkButtonClass, linkGhostClass } from "../../ui/linkButton";
 import { usePlan } from "../builder/useBuilderData";
 import { useMe } from "../profile/useMe";
@@ -68,11 +70,7 @@ export function PlanViewPage() {
   }
   const plan = query.data;
   if (!plan) {
-    return (
-      <p role="status" className="text-ink-2">
-        Завантаження…
-      </p>
-    );
+    return <BuilderSkeleton />;
   }
 
   const exportError = exportPlan.error;
@@ -93,14 +91,19 @@ export function PlanViewPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           {plan.status === "draft" && canEdit && (
-            <Link to={`/path/create?plan=${plan.id}`} className={linkButtonClass}>
+            <Link
+              to={`/path/create?plan=${plan.id}`}
+              className={`${linkButtonClass} inline-flex items-center gap-1.5`}
+            >
+              <Pencil aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
               Редагувати
             </Link>
           )}
           {config.data?.features.plan_export && (
             <Button
               variant="ghost"
-              disabled={exportPlan.isPending}
+              loading={exportPlan.isPending}
+              leadingIcon={<FileDown className="size-4" strokeWidth={1.75} />}
               onClick={() => exportPlan.mutate({ id: plan.id, academicYear: plan.academic_year })}
             >
               {exportPlan.isPending ? "Готуємо PDF…" : "Експорт PDF"}
@@ -111,9 +114,10 @@ export function PlanViewPage() {
               href={config.data.reviews_url}
               target="_blank"
               rel="noopener noreferrer"
-              className={linkGhostClass}
+              className={`${linkGhostClass} inline-flex items-center gap-1.5`}
             >
-              Почитати відгуки ↗
+              Почитати відгуки
+              <ExternalLink aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
             </a>
           )}
           <Link to="/path/plan" className={linkGhostClass}>
@@ -142,11 +146,17 @@ export function PlanViewPage() {
           const items = plan.items.filter((item) => item.trimester === trimester);
           const subtotal = items.reduce((sum, item) => sum + item.credits, 0);
           const level = plan.load_levels[trimesterKey(trimester)] ?? "medium";
+          const accent =
+            trimester === 1
+              ? "border-t-autumn"
+              : trimester === 2
+                ? "border-t-spring"
+                : "border-t-summer";
           return (
             <section
               key={trimester}
               aria-label={trimesterLabel(trimester)}
-              className="rise grid content-start gap-2 rounded-2xl border border-rule bg-surface p-3"
+              className={`rise grid content-start gap-2 rounded-2xl border border-t-4 border-rule bg-surface p-3 ${accent}`}
               style={{ "--i": trimester } as CSSProperties}
             >
               <div className="flex items-baseline justify-between">
