@@ -118,41 +118,34 @@ describe("SummaryStrip: числа", () => {
     expect(bar("Кредитів за рік")).toHaveStyle({ width: "96.66666666666667%" });
   });
 
-  it("вільний вибір за весь час поєднує історію та поточний план", () => {
+  it("показує серверний прогноз, коли дисципліна чернетки вже врахована в профілі", () => {
     render(
       <SummaryStrip
         plan={planWith([item(1, 5), item(2, 3, true)])}
-        validation={validation({ total: 8, used: 3 })}
+        validation={validation({ total: 8, used: 9, program: 123.5, professional: 32 })}
         credits={credits}
         normativeCredits={0}
       />,
     );
-    metric("з 25", "12 з 25");
-    expect(bar("Вільний вибір")).toHaveStyle({ width: "48%" });
-  });
-
-  it("без відповіді сервера вільний вибір рахується на клієнті з профілю та плану", () => {
-    render(
-      <SummaryStrip
-        plan={planWith([item(1, 5), item(2, 3, true)])}
-        validation={undefined}
-        credits={credits}
-        normativeCredits={0}
-      />,
-    );
-    metric("з 25", "12 з 25");
-  });
-
-  it("профорієнтовні враховують профорієнтовні кредити цього плану", () => {
-    render(
-      <SummaryStrip
-        plan={planWith([item(1, 5), item(2, 3, true)])}
-        validation={undefined}
-        credits={credits}
-        normativeCredits={0}
-      />,
-    );
+    metric("з 25", "9 з 25");
     metric("з 54", "32 з 54");
+    metric("з 240", "123,5 з 240");
+    expect(bar("Вільний вибір")).toHaveStyle({ width: "36%" });
+  });
+
+  it("очікує серверний прогноз для непорожнього плану", () => {
+    render(
+      <SummaryStrip
+        plan={planWith([item(1, 5), item(2, 3, true)])}
+        validation={undefined}
+        credits={credits}
+        normativeCredits={0}
+      />,
+    );
+    metric("з 25", "— з 25");
+    metric("з 54", "— з 54");
+    metric("з 240", "— з 240");
+    expect(screen.getByRole("status")).toHaveTextContent("Прогноз кредитів за програму");
   });
 });
 
