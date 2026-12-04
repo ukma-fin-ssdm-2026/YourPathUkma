@@ -334,12 +334,6 @@ export const coreHandlers = [
         (!get("min_credits") || d.credits >= Number(get("min_credits"))) &&
         (!get("max_credits") || d.credits <= Number(get("max_credits"))),
     );
-    if (get("sort") === "faculty") {
-      found.sort((a, b) =>
-        (a.faculty ?? "").localeCompare(b.faculty ?? "", "uk")
-        || a.title.localeCompare(b.title, "uk") || a.id - b.id,
-      );
-    }
     const { page, pagination } = paginate(found, url, 20);
     return HttpResponse.json({ disciplines: page, pagination });
   }),

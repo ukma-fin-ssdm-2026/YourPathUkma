@@ -146,7 +146,6 @@ def list_disciplines(
     offset: int = Query(0, ge=0, description="Кількість дисциплін, які треба пропустити"),
     q: Optional[str] = Query(None, max_length=120, description="Частина назви дисципліни"),
     faculty: Optional[str] = Query(None, max_length=300, description="Назва факультету"),
-    sort: Optional[Literal["faculty"]] = Query(None, description="Сортування за факультетом"),
     direction: Optional[str] = Query(
         None,
         min_length=2,
@@ -200,8 +199,6 @@ def list_disciplines(
         query = query.where(Course.kind == CourseKind(discipline_type.value))
 
     query = query.options(selectinload(Course.course_instructors), selectinload(Course.directions))
-    if sort == "faculty":
-        query = query.order_by(_ordered_faculty(Course.faculty).asc().nulls_last(), Course.title_normalized)
     query = query.order_by(Course.id)
     if trimester is not None or min_credits is not None or max_credits is not None:
         matching = [

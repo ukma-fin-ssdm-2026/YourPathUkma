@@ -827,17 +827,6 @@ paths:
           description: Назва факультету
           title: Faculty
         description: Назва факультету
-      - name: sort
-        in: query
-        required: false
-        schema:
-          anyOf:
-          - const: faculty
-            type: string
-          - type: 'null'
-          description: Сортування за факультетом
-          title: Sort
-        description: Сортування за факультетом
       - name: direction
         in: query
         required: false

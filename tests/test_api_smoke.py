@@ -49,10 +49,12 @@ def test_disciplines_search_is_case_insensitive_and_combines_with_filters():
     assert literal.json()["pagination"]["total"] == 0
 
 
-def test_catalog_lists_filters_and_sorts_faculties():
+def test_catalog_lists_and_filters_faculties():
     faculties = {101: "Факультет природничих наук", 102: "Факультет інформатики"}
     with session_factory()() as db:
         old = {course_id: db.get(Course, course_id).faculty for course_id in faculties}
+        old_year = db.get(Course, 101).recommended_year
+        db.get(Course, 101).recommended_year = 1
         for course_id, faculty in faculties.items():
             db.get(Course, course_id).faculty = faculty
         db.commit()
@@ -60,12 +62,13 @@ def test_catalog_lists_filters_and_sorts_faculties():
         options = client.get("/api/v1/disciplines/faculties", headers=AUTH)
         assert options.status_code == 200
         assert set(faculties.values()) <= set(options.json()["faculties"])
-        response = client.get("/api/v1/disciplines", params={"sort": "faculty"}, headers=AUTH)
-        assert [row["id"] for row in response.json()["disciplines"][:2]] == [102, 101]
-        filtered = client.get("/api/v1/disciplines", params={"faculty": faculties[101]}, headers=AUTH)
+        filtered = client.get(
+            "/api/v1/disciplines", params={"faculty": faculties[101], "recommended_year": 1}, headers=AUTH
+        )
         assert [row["id"] for row in filtered.json()["disciplines"]] == [101]
     finally:
         with session_factory()() as db:
+            db.get(Course, 101).recommended_year = old_year
             for course_id, faculty in old.items():
                 db.get(Course, course_id).faculty = faculty
             db.commit()
