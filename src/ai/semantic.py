@@ -5,7 +5,6 @@
 import hashlib
 import json
 import logging
-import os
 import threading
 import time
 
@@ -150,7 +149,7 @@ def schedule_refresh(background_tasks, *, course_ids=(), direction_ids=()):
 
 
 def direction_suggestions_enabled():
-    return os.getenv("DIRECTION_SUGGESTIONS_ENABLED", "0") == "1" and settings() is not None
+    return settings() is not None
 
 
 def suggest_course_directions(db, course):

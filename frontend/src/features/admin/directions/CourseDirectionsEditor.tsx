@@ -1,4 +1,4 @@
-// Використання ШІ: Codex додав ручне призначення та рекомендації напрямків.
+// Використання ШІ: Codex додав ручне призначення й перемикач підказок. Перевірка: Vitest.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useConfig } from "../../../api/config";
@@ -57,13 +57,20 @@ function DirectionChoices({ course, directions, suggestionsEnabled }: {
 }) {
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState(() => directions.filter((item) => course.directions?.includes(item.name)).map((item) => item.id));
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const path = `/admin/disciplines/${course.id}`;
   const save = useMutation({
     mutationFn: () => request<Discipline>(`${path}/directions`, { method: "PUT", body: { direction_ids: selected } }),
     onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["disciplines"] }); },
   });
-  const suggest = useMutation({
-    mutationFn: () => request<{ suggestions: { direction_id: number }[] }>(`${path}/direction-suggestions`, { method: "POST" }),
+  const suggest = useQuery({
+    queryKey: ["admin", "direction-suggestions", course.id],
+    enabled: showSuggestions && suggestionsEnabled,
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: ({ signal }) => request<{ suggestions: { direction_id: number }[] }>(
+      `${path}/direction-suggestions`, { method: "POST", signal },
+    ),
   });
   const recommended = directions.filter((item) => suggest.data?.suggestions.some((entry) => entry.direction_id === item.id));
   return (
@@ -81,12 +88,20 @@ function DirectionChoices({ course, directions, suggestionsEnabled }: {
           </label>
         ))}
       </fieldset>
-      {suggestionsEnabled && (
+      <label className="flex items-center gap-2 text-sm font-medium">
+        <input type="checkbox" checked={showSuggestions} onChange={(event) => setShowSuggestions(event.target.checked)} />
+        Показувати підказки напрямків
+      </label>
+      {showSuggestions && !suggestionsEnabled && <p role="status">Підказки напрямків зараз недоступні.</p>}
+      {showSuggestions && suggestionsEnabled && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="ghost" onClick={() => suggest.mutate()} disabled={suggest.isPending}>
-            {suggest.isPending ? "Шукаємо напрямки…" : "Запропонувати напрямки"}
-          </Button>
-          {suggest.isError && <p role="alert">Не вдалося отримати рекомендації.</p>}
+          {suggest.isFetching && <p role="status">Шукаємо напрямки…</p>}
+          {suggest.isError && (
+            <>
+              <p role="alert">Не вдалося отримати рекомендації.</p>
+              <Button variant="ghost" onClick={() => void suggest.refetch()}>Повторити</Button>
+            </>
+          )}
           {suggest.isSuccess && !recommended.length && <p>Рекомендацій поки немає.</p>}
           {recommended.map((direction) => (
             <Button key={direction.id} size="sm" variant="ghost" disabled={selected.includes(direction.id) || save.isPending}
