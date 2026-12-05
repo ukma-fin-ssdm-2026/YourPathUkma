@@ -6,6 +6,8 @@ Codex узгодив курс тестового плану з профілем.
 за допомогою Antigravity (Gemini 2.5 Pro) для issue #288. Перевірка: pytest.
 Використання ШІ: Codex узгодив чернетки без резервування та перевірив гонку подання
 для обох лімітів (#320). Перевірка: відтворення падінь і pytest на PostgreSQL.
+Використання ШІ: Codex уточнив очікуваний підсумок з нормативними кредитами (#288);
+перевірка: лог PostgreSQL CI та регресії обліку кредитів.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -310,5 +312,6 @@ def test_concurrent_drafts_reserve_credits_only_on_submission(
         statuses = [db.get(IndividualPlan, plan_id).status for plan_id in plan_ids]
         assert statuses == [PlanStatus.SUBMITTED, PlanStatus.DRAFT]
         summary = get_student_credit_summary(db, history_student)
-        assert summary.committed_plans_total == 8
+        # 8 ECTS вибіркових і 4 ECTS нормативних із прив’язаного документа.
+        assert summary.committed_plans_total == 12
         assert summary.committed_plans_free == 3
