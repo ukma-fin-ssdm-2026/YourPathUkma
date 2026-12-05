@@ -4,6 +4,41 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.17.2] - 2026-12-05
+
+### Bug Fixes
+
+- Allow only one active plan per academic year
+  ([`8d73b3b`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/8d73b3b0f8746951dfaab8afb86b87044856e5a5))
+
+- Avoid double-counting normative credits in auto allocation
+  ([`19db42b`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/19db42be9fc4e66b247abb32de4d3f619e8b1182))
+
+- Clarify workload status before plan submission
+  ([`aabee44`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/aabee44027644e51d9befa31c3a073b352270309))
+
+- Count normative credits toward the program limit
+  ([`c792e6a`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/c792e6a604452c78c45b2b8d883984df9e401a73))
+
+- Explain active plan conflicts in the builder
+  ([`7f44176`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/7f441767b032f8e4a62fb42791d68cde6acd4743))
+
+- Expose structured plan validation errors
+  ([`3803a1f`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/3803a1f75509155e435138cfec84bf349203827c))
+
+- Find exact credit combinations in the catalog
+  ([`5f0b773`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/5f0b7731cb806165c11f88f4cd29b7921e285d11))
+
+- Report incomplete workload validation
+  ([`710f319`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/710f319d3988d1f609b76e4fa89bbbaefcf7a4ff))
+
+- Validate fourth-year credit allocation against the catalog
+  ([`1d4aa63`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/1d4aa63622ad048ca6208e07b29fc89a4c63ad0e))
+
+- Warn about fourth-year credit shortfall
+  ([`58d4f53`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/58d4f5368f672a91656d77322db4b95dc082b06e))
+
+
 ## [0.17.1] - 2026-12-05
 
 ### Bug Fixes
