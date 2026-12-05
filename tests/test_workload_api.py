@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав регресії неповної звірки документа для #288; перевірка: pytest.
 # Використання ШІ: Codex узгодив тестові напрямки з серверною класифікацією; перевірка: pytest.
 # Використання ШІ: Codex оновив фікстуру знімка задачі; перевірка: pytest.
 # Використання ШІ: Codex додав набір кандидатів у регресії годин; перевірка: pytest PostgreSQL.
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 from test_weekly_workload import course, document
 
 from src.api.main import app
+from src.db.enums import DocumentParseStatus
 from src.db.models.catalog import Course
 from src.db.models.users import StudentProfile
 from src.db.session import get_db, session_factory
@@ -96,13 +98,51 @@ def test_missing_document_keeps_validation_available(api):
     c.legacy_professional = True
     db.flush()
     data = client.post("/api/v1/plans/validate", json=payload(c)).json()
-    assert data["valid"]
+    assert not data["valid"]
+    assert not data["errors"]
+    assert "WORKLOAD_DATA_INCOMPLETE" in {v["code"] for v in data["warnings"]}
     assert not data["summary"]["workload_complete"]
     draft = client.post("/api/v1/plans", json=payload(c))
     assert draft.status_code == 201, draft.text
     submitted = client.post(f"/api/v1/plans/{draft.json()['id']}/submit")
     assert submitted.status_code == 200, submitted.text
     assert submitted.json()["deanery_document_id"] is None
+
+
+@pytest.mark.parametrize("elective_hours,submit_code", [(23, 200), (23.1, 422)])
+def test_partially_reconciled_document_keeps_known_workload(api, elective_hours, submit_code):
+    client, db = api
+    elective = course(db, "partial-elective", hours=elective_hours)
+    elective.legacy_professional = True
+    normative = course(db, "partial-normative", hours=2)
+    doc = document(db, [(normative, 4)])
+    doc.parse_status = DocumentParseStatus.FAILED
+    doc.parse_rows = [
+        {"course_id": normative.id, "error": None},
+        {"course_id": None, "error": "Не знайдено в каталозі"},
+    ]
+    db.flush()
+
+    body = payload(elective)
+    data = client.post("/api/v1/plans/validate", json=body).json()
+    assert not data["valid"]
+    assert not data["summary"]["workload_complete"]
+    assert data["summary"]["year_total_credits"] == 9
+    autumn = data["summary"]["workload_by_trimester"]["1"]
+    assert autumn["known_weekly_hours"] == elective_hours + 2
+    assert not autumn["complete"]
+    assert autumn["level"] is None
+    assert "WORKLOAD_DATA_INCOMPLETE" in {warning["code"] for warning in data["warnings"]}
+    assert ("WEEKLY_LOAD_EXCEEDED" in {error["code"] for error in data["errors"]}) == (submit_code == 422)
+
+    draft = client.post("/api/v1/plans", json=body)
+    assert draft.status_code == 201, draft.text
+    submit = client.post(f"/api/v1/plans/{draft.json()['id']}/submit")
+    assert submit.status_code == submit_code, submit.text
+    if submit_code == 200:
+        assert submit.json()["deanery_document_id"] == doc.id
+    else:
+        assert "WEEKLY_LOAD_EXCEEDED" in submit.text
 
 
 @pytest.mark.parametrize("hours", [26, None, 24])

@@ -1,3 +1,4 @@
+# Використання ШІ: Codex узгодив ознаку повної перевірки #288; перевірка: pytest і генерація OpenAPI.
 # Використання ШІ: Codex додав прогноз програмних кредитів для #288; перевірка: регресія API.
 # Використання ШІ: Codex додав повторну перевірку змін AI-плану; перевірка: pytest.
 # Використання ШІ: Codex додав перевірку каталогу у validate; перевірка: pytest.
@@ -274,7 +275,7 @@ class PlanSummary(BaseModel):
 
 class PlanValidationResponse(BaseModel):
     valid: bool = Field(
-        ..., description="true, якщо немає помилок і дані тижневих годин повні; неповнота повертається в warnings"
+        ..., description="true, якщо немає помилок, документ деканату звірено й дані про навантаження повні"
     )
     errors: List[RuleIssue] = Field(..., description="Порушення правил")
     warnings: List[RuleIssue] = Field(..., description="Попередження")
@@ -768,8 +769,7 @@ def validate_plan(
     errors.extend(RuleIssue(code=v.code, message=v.message, field=v.field) for v in evaluation.errors)
 
     return PlanValidationResponse(
-        valid=not errors
-        and (evaluation.complete or latest_parsed_document(db, student_id, payload.academic_year) is None),
+        valid=not errors and evaluation.complete,
         errors=errors,
         warnings=[RuleIssue(code=v.code, message=v.message, field=v.field) for v in evaluation.warnings],
         summary=PlanSummary(

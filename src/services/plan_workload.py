@@ -2,6 +2,7 @@
 
 Використання ШІ: Codex реалізував #291; перевірка: pytest, PostgreSQL.
 Використання ШІ: Codex виправив вибір семестрових кредитів; перевірка: pytest.
+Використання ШІ: Codex уточнив повноту звірки документа для #288; перевірка: API-регресії pytest.
 ECTS never becomes contact hours. Legacy unknown values stay unknown.
 """
 
@@ -130,15 +131,16 @@ def evaluate_plan_workload(db, student_id, academic_year, items, load_levels=Non
 
     total = round(float(sum(credits.values())), 1)
     errors, warnings = [], []
-    complete = doc is not None and not any(missing.values()) and not missing_credits
+    document_complete = doc is not None and doc.parse_status == enums.DocumentParseStatus.PARSED
+    complete = document_complete and not any(missing.values())
     workload = {}
     for tri in ("1", "2", "3"):
         known = float(hours[tri])
         workload[tri] = {
             "known_weekly_hours": known,
-            "complete": doc is not None and not missing[tri],
+            "complete": document_complete and not missing[tri],
             "missing_courses": missing[tri],
-            "level": classify_load_level(known) if known <= 25 and doc is not None and not missing[tri] else None,
+            "level": classify_load_level(known) if known <= 25 and document_complete and not missing[tri] else None,
         }
         if known > 25:
             errors.append(
@@ -149,10 +151,13 @@ def evaluate_plan_workload(db, student_id, academic_year, items, load_levels=Non
                 )
             )
     if not complete:
+        message = "Перевірка неповна: бракує кредитів або контактних годин окремих дисциплін"
+        if not document_complete:
+            message = "Перевірка неповна: документ деканату відсутній або звірений частково"
         warnings.append(
             Violation(
                 "WORKLOAD_DATA_INCOMPLETE",
-                "Перевірка неповна: потрібні кредити й години всіх дисциплін і розпізнаний документ деканату",
+                message,
                 "workload",
             )
         )
