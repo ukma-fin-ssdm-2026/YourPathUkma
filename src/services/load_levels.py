@@ -8,13 +8,18 @@
 Перевірка: pytest (tests/test_load_levels.py, tests/test_auto_load_4th_year.py), ruff.
 Додатково (Antigravity): узгоджено з єдиним модулем обліку кредитів get_student_credit_summary для issue #288.
 Використання ШІ: Codex підключив нормативні кредити без повторів; перевірка: pytest.
+Використання ШІ: Codex додав перевірку реального набору дисциплін для #288; перевірка: pytest.
 Перевірка: pytest.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import TYPE_CHECKING, Dict
+
+from .catalog_credit_fit import TRIMESTERS, CreditOption, credit_units, find_elective_distribution
+from .plan_rules import FREE_ELECTIVE_LIMIT, free_elective_remaining
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -112,6 +117,10 @@ def distribute_auto_load(
     total_program_credits: float = TOTAL_PROGRAM_CREDITS,
     max_hours_per_week: float = MAX_HOURS_PER_WEEK,
     weekly_by_trimester: Dict[str, float | None] | None = None,
+    *,
+    catalog_options: list[tuple[CreditOption, ...]] | None = None,
+    free_credits_used: float = 0.0,
+    known_hours_by_trimester: Dict[str, float] | None = None,
 ) -> AutoLoadResult:
     """Розподіляє навантаження 4 курсу за залишком кредитів до 240 (чиста бізнес-логіка).
 
@@ -201,12 +210,38 @@ def distribute_auto_load(
                 final_totals[k] = round(final_totals[k] + final_diff, 1)
                 break
 
+    if catalog_options is not None and remaining_elective > 0:
+        available_hours = tuple(
+            Decimal(str(max_hours_per_week)) - Decimal(str((known_hours_by_trimester or {}).get(term, 0)))
+            for term in TRIMESTERS
+        )
+        target = credit_units(remaining_elective)
+        args = (
+            catalog_options,
+            target,
+            credit_units(free_elective_remaining(free_credits_used)),
+            credit_units(FREE_ELECTIVE_LIMIT),
+            available_hours,
+            30,
+        )
+        desired = tuple(credit_units(final_totals[term] - norm[term]) for term in TRIMESTERS)
+        selection = find_elective_distribution(*args, credit_limits=desired)
+        if selection is None:
+            selection = find_elective_distribution(*args)
+        if selection is None:
+            raise LoadDistributionFailedError(
+                f"немає набору доступних дисциплін рівно на {remaining_elective:g} кр. "
+                "з дотриманням категорій, ліміту вільного вибору й відомих контактних годин"
+            )
+        final_totals = {term: round(norm[term] + value / 10, 1) for term, value in zip(TRIMESTERS, selection)}
+
     actual_hours = weekly_by_trimester or {}
     levels = {}
     for k in ("autumn", "spring", "summer"):
         hours = actual_hours.get(k)
-        if hours is not None and hours > max_hours_per_week:
-            raise LoadDistributionFailedError(f"Триместр {k}: {hours:g} год/тиждень перевищує 25")
+        known_hours = (known_hours_by_trimester or {}).get(k, hours)
+        if known_hours is not None and known_hours > max_hours_per_week:
+            raise LoadDistributionFailedError(f"Триместр {k}: {known_hours:g} год/тиждень перевищує 25")
         levels[k] = classify_load_level(hours) if hours is not None else "medium"
     autumn_lvl, spring_lvl, summer_lvl = (levels[k] for k in ("autumn", "spring", "summer"))
 
@@ -220,6 +255,8 @@ def distribute_auto_load(
 
     if any(actual_hours.get(k) is None for k in levels):
         explanation += " Години неповні; medium є тимчасовим значенням, а не підтвердженим рівнем."
+    if catalog_options is not None and remaining_elective > 0:
+        explanation += " Рівні для вибраних дисциплін уточнюються після формування плану."
 
     return AutoLoadResult(
         autumn_level=autumn_lvl,
@@ -250,40 +287,71 @@ def calculate_auto_load_levels(
     from sqlalchemy import select
 
     # 1. Зараховані кредити без подвійного обліку (спільний облік історії та активних планів)
-    from ..api.plan_checks import get_student_credit_summary
+    from ..api.plan_checks import (
+        already_counted,
+        conflicting_offering,
+        get_student_credit_summary,
+        normative_course_ids,
+    )
     from ..db import enums as db_enums
     from ..db.models.catalog import Course
+    from ..db.models.users import StudentProfile
+    from .course_classification import credit_category
+    from .plan_workload import evaluate_plan_workload
+    from .semester_offerings import available_offerings
 
-    summary = get_student_credit_summary(
-        db, student_id, exclude_academic_year=academic_year, candidate_academic_year=academic_year
-    )
+    summary = get_student_credit_summary(db, student_id, candidate_academic_year=academic_year)
     normative_by_trimester = summary.candidate_normative_by_trimester
     earned_credits = round(summary.total_used - sum(normative_by_trimester.values()), 1)
-    recorded_course_ids = set(summary.recorded_course_ids) | set(summary.seen_committed_course_ids)
+    profile = db.get(StudentProfile, student_id)
+    normative_ids = normative_course_ids(db, student_id, academic_year)
+    evaluation = evaluate_plan_workload(db, student_id, academic_year, [])
 
     # 3. Доступні вибіркові дисципліни з каталогу по триместрах
     catalog_courses = db.scalars(
-        select(Course).where(
+        select(Course)
+        .where(
             Course.kind == db_enums.CourseKind.ELECTIVE,
             Course.publication_status == db_enums.PublicationStatus.PUBLISHED,
         )
+        .order_by(Course.id)
     ).all()
 
-    catalog_available = {"autumn": 0.0, "spring": 0.0, "summer": 0.0}
-    from .semester_offerings import available_offerings
-
-    for c in catalog_courses:
-        if c.id in recorded_course_ids and c.semester_mode != "continuation":
+    catalog_available = dict.fromkeys(TRIMESTERS, 0.0)
+    catalog_options = []
+    for course in catalog_courses:
+        category = credit_category(course, profile.specialty if profile else None)
+        if course.id in normative_ids or category == db_enums.AcademicCategory.NORMATIVE:
             continue
-        for offering in available_offerings(c):
-            if (c.id, academic_year, offering.trimester) in summary.counted_offerings:
+        offerings = available_offerings(course)
+        bundles = [offerings] if course.semester_mode == "continuation" else [(offering,) for offering in offerings]
+        free = category == db_enums.AcademicCategory.FREE_CHOICE
+        options = []
+        for bundle in bundles:
+            if any(offering.credits > 30 for offering in bundle):
                 continue
-            tri_key = db_enums.Trimester.from_number(offering.trimester).value
-            catalog_available[tri_key] = round(catalog_available[tri_key] + offering.credits, 1)
+            if any(conflicting_offering(summary, course, academic_year, o.trimester, free) for o in bundle):
+                continue
+            credits = [0, 0, 0]
+            hours = [Decimal(0)] * len(TRIMESTERS)
+            for offering in bundle:
+                index = offering.trimester - 1
+                if not already_counted(summary, course, academic_year, offering.trimester):
+                    credits[index] = credit_units(offering.credits)
+                    term = TRIMESTERS[index]
+                    catalog_available[term] += offering.credits
+                if (course.id, offering.trimester) not in evaluation.included_offerings:
+                    hours[index] = Decimal(str(offering.weekly_hours or 0))
+            if any(credits):
+                free_credits = sum(credit_units(o.credits) for o in bundle) if free else 0
+                options.append(CreditOption(tuple(credits), tuple(hours), len(bundle), free_credits))
+        if options:
+            catalog_options.append(tuple(options))
 
-    from .plan_workload import evaluate_plan_workload
-
-    evaluation = evaluate_plan_workload(db, student_id, academic_year, [])
+    known_hours = {
+        TRIMESTERS[int(t) - 1]: workload["known_weekly_hours"]
+        for t, workload in evaluation.workload_by_trimester.items()
+    }
     weekly = {
         db_enums.Trimester.from_number(int(t)).value: (w["known_weekly_hours"] if w["complete"] else None)
         for t, w in evaluation.workload_by_trimester.items()
@@ -294,4 +362,7 @@ def calculate_auto_load_levels(
         normative_by_trimester=normative_by_trimester,
         catalog_available_by_trimester=catalog_available,
         total_program_credits=total_program_credits,
+        catalog_options=catalog_options,
+        free_credits_used=summary.free_choice_used,
+        known_hours_by_trimester=known_hours,
     )
