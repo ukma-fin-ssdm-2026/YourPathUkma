@@ -12,6 +12,7 @@
 - повернення пояснення розрахунку та load_levels_mode='auto' в API.
 
 Використання ШІ: файл створено за допомогою Antigravity (Gemini 2.5 Pro, Google DeepMind).
+Codex перевірив відсутність повторного обліку нормативних у розподілі #288.
 Перевірка: pytest, ruff.
 """
 
@@ -300,7 +301,10 @@ def test_api_preferences_4th_year_insufficient_catalog_raises_422(setup_4th_year
     assert response.json()["code"] == "INSUFFICIENT_CATALOG_COURSES"
 
 
-def test_api_preferences_4th_year_with_deanery_document(setup_4th_year_student, seed_catalog_electives):
+@pytest.mark.parametrize("recorded_autumn", [False, True])
+def test_api_preferences_4th_year_with_deanery_document(
+    setup_4th_year_student, seed_catalog_electives, recorded_autumn
+):
     """Нормативні дисципліни поточного року враховуються при авторозподілі."""
     _record_academic_credits(180.0, "180 кредитів")
 
@@ -328,6 +332,19 @@ def test_api_preferences_4th_year_with_deanery_document(setup_4th_year_student, 
                     trimester=tri,
                 )
             )
+        if recorded_autumn:
+            db.add(
+                AcademicRecord(
+                    student_id=STUDENT_4TH_YEAR_ID,
+                    academic_year=ACADEMIC_YEAR,
+                    course_year=4,
+                    title="  НОРМАТИВНА ДИСЦИПЛІНА autumn  ",
+                    credits=10.0,
+                    trimester=db_enums.Trimester.AUTUMN,
+                    category=db_enums.AcademicCategory.NORMATIVE,
+                    source=db_enums.RecordSource.SELF_DECLARED,
+                )
+            )
         db.commit()
 
     response = client.put(f"/api/v1/preferences/{ACADEMIC_YEAR}", json=_make_dummy_preferences("low"))
@@ -338,7 +355,7 @@ def test_api_preferences_4th_year_with_deanery_document(setup_4th_year_student, 
     assert data["load_levels"]["autumn"] == "medium"
     assert data["load_levels"]["spring"] == "medium"
     assert data["load_levels"]["summer"] == "medium"
-    assert "нормативних у поточному році 30 кр." in data["auto_load_explanation"]
+    assert f"нормативних у поточному році {20 if recorded_autumn else 30} кр." in data["auto_load_explanation"]
     assert "залишок вибіркових 30 кр." in data["auto_load_explanation"]
 
 

@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав регресії програмного ліміту з нормативними кредитами; перевірка: pytest.
 # Використання ШІ: Codex додав регресію прогнозу кредитів #288; перевірка: pytest.
 """
 Тести узгодженого обліку кредитів між історією та планами (issue #288, AGENTS.md §4, §10).
@@ -26,6 +27,7 @@ from src.api.main import app
 from src.api.plan_checks import get_student_credit_summary
 from src.db import enums as db_enums
 from src.db.models import Course, IndividualPlan, PlanItem, User
+from src.db.models.deanery import DeaneryPlanDocument
 from src.db.models.history import AcademicRecord
 from src.db.models.users import StudentProfile
 from src.db.session import session_factory
@@ -165,8 +167,11 @@ def test_reproduced_audit_scenario_240_credits_and_25_free_rejected(clean_studen
             db.commit()
 
 
-def test_boundary_exact_240_and_25_credits_allowed(clean_student_42_records, verified_deanery_document):
-    """Граничні рівно 240 кредитів за програму та 25 кредитів вільного вибору успішно проходять."""
+@pytest.mark.parametrize("total_with_document", [240, 241])
+def test_program_limit_includes_deanery_credits(
+    clean_student_42_records, verified_deanery_document, total_with_document
+):
+    """Чотири нормативні кредити впливають на ліміт і потрапляють до профілю після подання."""
     student_id = clean_student_42_records
 
     with session_factory()() as db:
@@ -174,12 +179,11 @@ def test_boundary_exact_240_and_25_credits_allowed(clean_student_42_records, ver
         if p2:
             p2.status = db_enums.PlanStatus.DRAFT
 
-        # 210 профорієнтовних + 22 вільного вибору = 232 сумарно в історії
-        _add_record(db, student_id, "Історія проф", 210.0, db_enums.AcademicCategory.PROFESSIONAL)
+        _add_record(db, student_id, "Історія проф", total_with_document - 34, db_enums.AcademicCategory.PROFESSIONAL)
         _add_record(db, student_id, "Історія вільний", 22.0, db_enums.AcademicCategory.FREE_CHOICE)
         db.commit()
 
-    # План на 8 кредитів (5 проф + 3 вільний вибір) -> рівно 240 і 25
+    # 8 вибіркових кредитів, з яких 3 вільного вибору
     candidate_plan = {
         "academic_year": YEAR,
         "course": 2,
@@ -200,11 +204,41 @@ def test_boundary_exact_240_and_25_credits_allowed(clean_student_42_records, ver
     created_id = create_res.json()["id"]
 
     try:
-        verified_deanery_document(YEAR, student_id)
-        # Подання також проходить успішно
-        submit_res = client.post(f"/api/v1/plans/{created_id}/submit", headers=AUTH_STUDENT_42)
-        assert submit_res.status_code == 200, submit_res.text
-        assert submit_res.json()["status"] == "submitted"
+        document_id = verified_deanery_document(YEAR, student_id)
+        headers = AUTH_STUDENT_42
+        validation = client.post("/api/v1/plans/validate", json=candidate_plan, headers=headers)
+        assert validation.status_code == 200, validation.text
+        data = validation.json()
+        assert data["summary"]["total_credits_used_all_years"] == total_with_document
+        assert data["summary"]["free_elective_used_all_years"] == 25
+        assert ("TOTAL_CREDITS_EXCEEDED" in {issue["code"] for issue in data["errors"]}) == (total_with_document > 240)
+
+        if total_with_document > 240:
+            for response in (
+                client.post("/api/v1/plans", json=candidate_plan, headers=headers),
+                client.put(f"/api/v1/plans/{created_id}", json=candidate_plan, headers=headers),
+                client.post(f"/api/v1/plans/{created_id}/submit", headers=headers),
+            ):
+                assert response.status_code == 422, response.text
+                assert "TOTAL_CREDITS_EXCEEDED" in response.text
+        else:
+            submit = client.post(f"/api/v1/plans/{created_id}/submit", headers=headers)
+            assert submit.status_code == 200, submit.text
+            assert submit.json()["deanery_document_id"] == document_id
+            before = client.get("/api/v1/me", headers=headers).json()["student"]["credits"]
+            assert before["total_used"] == 240
+            with session_factory()() as db:
+                doc = db.get(DeaneryPlanDocument, document_id)
+                entry = doc.normative_courses[0]
+                record = _add_record(
+                    db, student_id, entry.raw_title, entry.credits, db_enums.AcademicCategory.NORMATIVE, entry.course_id
+                )
+                record.academic_year = YEAR
+                record.trimester = entry.trimester
+                db.commit()
+            after = client.get("/api/v1/me", headers=headers).json()["student"]["credits"]
+            assert after["total_used"] == 240
+            assert after["free_choice_used"] == 25
     finally:
         with session_factory()() as db:
             db.execute(delete(PlanItem).where(PlanItem.plan_id == created_id))

@@ -7,6 +7,7 @@
 за допомогою Antigravity (Gemini 2.5 Pro, Google DeepMind) для задачі #292.
 Перевірка: pytest (tests/test_load_levels.py, tests/test_auto_load_4th_year.py), ruff.
 Додатково (Antigravity): узгоджено з єдиним модулем обліку кредитів get_student_credit_summary для issue #288.
+Використання ШІ: Codex підключив нормативні кредити без повторів; перевірка: pytest.
 Перевірка: pytest.
 """
 
@@ -252,28 +253,13 @@ def calculate_auto_load_levels(
     from ..api.plan_checks import get_student_credit_summary
     from ..db import enums as db_enums
     from ..db.models.catalog import Course
-    from ..db.models.deanery import DeaneryPlanDocument
 
-    summary = get_student_credit_summary(db, student_id, exclude_academic_year=academic_year)
-    earned_credits = summary.total_used
-    recorded_course_ids = set(summary.recorded_course_ids) | set(summary.seen_committed_course_ids)
-
-    # 2. Нормативні дисципліни поточного року з документа деканату
-    doc = db.scalar(
-        select(DeaneryPlanDocument)
-        .where(
-            DeaneryPlanDocument.student_id == student_id,
-            DeaneryPlanDocument.academic_year == academic_year,
-            DeaneryPlanDocument.parse_status == db_enums.DocumentParseStatus.PARSED,
-        )
-        .order_by(DeaneryPlanDocument.id.desc())
+    summary = get_student_credit_summary(
+        db, student_id, exclude_academic_year=academic_year, candidate_academic_year=academic_year
     )
-
-    normative_by_trimester = {"autumn": 0.0, "spring": 0.0, "summer": 0.0}
-    if doc and doc.normative_courses:
-        for nc in doc.normative_courses:
-            tri_key = nc.trimester.value
-            normative_by_trimester[tri_key] = round(normative_by_trimester[tri_key] + nc.credits, 1)
+    normative_by_trimester = summary.candidate_normative_by_trimester
+    earned_credits = round(summary.total_used - sum(normative_by_trimester.values()), 1)
+    recorded_course_ids = set(summary.recorded_course_ids) | set(summary.seen_committed_course_ids)
 
     # 3. Доступні вибіркові дисципліни з каталогу по триместрах
     catalog_courses = db.scalars(

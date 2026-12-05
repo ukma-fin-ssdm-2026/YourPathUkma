@@ -1,3 +1,4 @@
+# Використання ШІ: Codex включив нормативні кредити кандидата в прогноз #288; перевірка: pytest.
 # Використання ШІ: Codex узгодив ознаку повної перевірки #288; перевірка: pytest і генерація OpenAPI.
 # Використання ШІ: Codex додав прогноз програмних кредитів для #288; перевірка: регресія API.
 # Використання ШІ: Codex додав повторну перевірку змін AI-плану; перевірка: pytest.
@@ -724,7 +725,7 @@ def validate_plan(
         )
     total = round(sum(item.credits for item in normalized), 1)
     free = round(sum(item.credits for item in normalized if item.is_free_elective), 1)
-    credit_summary = get_student_credit_summary(db, student_id)
+    credit_summary = get_student_credit_summary(db, student_id, candidate_academic_year=payload.academic_year)
     if not credit_summary.complete:
         errors.append(
             RuleIssue(code="CREDITS_DATA_INCOMPLETE", message="Бракує кредитів у зобов’язаннях", field="items")
