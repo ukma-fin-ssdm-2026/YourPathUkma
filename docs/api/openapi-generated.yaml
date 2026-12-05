@@ -7797,8 +7797,8 @@ components:
         valid:
           type: boolean
           title: Valid
-          description: true, якщо немає помилок і дані тижневих годин повні; неповнота
-            повертається в warnings
+          description: true, якщо немає помилок, документ деканату звірено й дані
+            про навантаження повні
         errors:
           items:
             $ref: '#/components/schemas/RuleIssue'
