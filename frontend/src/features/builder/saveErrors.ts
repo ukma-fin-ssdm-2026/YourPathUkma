@@ -1,3 +1,4 @@
+// Використання ШІ: Codex додав пояснення конфлікту подання за навчальний рік; перевірка: save.test.tsx.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: save.test.tsx.
 import { fieldErrors, type ApiError } from "../../api/errors";
 import type { PlanItem } from "../../api/types";
@@ -12,6 +13,7 @@ const ITEM_TEXT: Record<string, string> = {
 const CODE_TEXT: Record<string, string> = {
   PLAN_NOT_EDITABLE: "Цей план уже подано, редагувати його не можна",
   PLAN_NOT_SUBMITTABLE: "Подати можна лише чернетку",
+  ACTIVE_PLAN_ALREADY_EXISTS: "На цей навчальний рік уже є активний план. Перегляньте його в списку планів.",
 };
 
 /** Текст для коду з відповіді сервера; лише власні ключі таблиці, щоб "constructor" чи "__proto__" не читали прототип. */

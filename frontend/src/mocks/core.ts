@@ -400,9 +400,21 @@ export const coreHandlers = [
 
   http.post(`${API}/plans/:id/submit`, ({ params }) => {
     const existing = find(params.id);
-    return existing
-      ? HttpResponse.json(replace({ ...existing, status: "submitted" }))
-      : planNotFound();
+    if (!existing) return planNotFound();
+    if (existing.status !== "draft")
+      return apiError(409, "PLAN_NOT_SUBMITTABLE", "Подати можна лише чернетку");
+    if (
+      state.plans.some(
+        (plan) =>
+          plan.student_id === existing.student_id &&
+          plan.academic_year === existing.academic_year &&
+          plan.status !== "draft",
+      )
+    ) {
+      return apiError(409, "ACTIVE_PLAN_ALREADY_EXISTS", "На цей навчальний рік уже є активний план");
+    }
+    return HttpResponse.json(replace({ ...existing, status: "submitted" }));
   }),
 ];
 // Використання ШІ: Codex узгодив моки з неповними годинами #291; перевірка: Vitest і typecheck.
+// Використання ШІ: Codex узгодив mock подання з правилом одного активного плану; перевірка: Vitest.
