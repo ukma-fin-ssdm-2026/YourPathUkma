@@ -248,6 +248,7 @@ OpenAPI описує `429`, `Retry-After` і `X-Request-ID` для всіх оп
 | Конфлікт з документом деканату на цей рік | 422 `NORMATIVE_CONFLICT` 🟡 | 422 |
 | `course_id` існує в каталозі, `credits`/`trimester` збігаються з каталогом | 422 ✅ (`COURSE_NOT_FOUND` / `COURSE_DATA_MISMATCH` у `details[].message`, `field = items.N.course_id`) | 422 |
 | Сума за рік (вибіркові + нормативні + історія без повторів) < 57 | **попередження** `YEAR_CREDITS_BELOW_MIN` | попередження |
+| Прогноз за програму з планом 4 курсу < 240 ECTS | **попередження** `PROGRAM_CREDITS_BELOW_TARGET` у `POST /plans/validate` | попередження в діалозі підтвердження |
 | Відомий підсумок >25 год/тиждень у триместрі | чернетка дозволена | 422 `WEEKLY_LOAD_EXCEEDED` |
 | Невідомі години | чернетка дозволена | попередження `WORKLOAD_DATA_INCOMPLETE` |
 | Документ відсутній або звірений частково | чернетка дозволена | подання дозволене, якщо дотримано інших правил |
@@ -894,7 +895,7 @@ Query-параметри: `limit`, `offset` (§1.5), `status` (`PlanStatus`), `a
 }
 ```
 
-Коди `errors`: `DUPLICATE_COURSE`, `ONLY_FREE_ELECTIVES`, `FREE_ELECTIVE_LIMIT_EXCEEDED`, `NORMATIVE_CONFLICT`, `NORMATIVE_NOT_ALLOWED`, `COURSE_NOT_FOUND`, `COURSE_DATA_MISMATCH`, `YEAR_CREDITS_BELOW_MIN`. Помилки HTTP: `401`, `422` (лише якщо тіло не відповідає схемі, напр. `trimester: 5`).
+Коди `errors`: `DUPLICATE_COURSE`, `ONLY_FREE_ELECTIVES`, `FREE_ELECTIVE_LIMIT_EXCEEDED`, `NORMATIVE_CONFLICT`, `NORMATIVE_NOT_ALLOWED`, `COURSE_NOT_FOUND`, `COURSE_DATA_MISMATCH`. Попередження про недобір `YEAR_CREDITS_BELOW_MIN` і `PROGRAM_CREDITS_BELOW_TARGET` повертаються в `warnings`. Помилки HTTP: `401`, `422` (лише якщо тіло не відповідає схемі, напр. `trimester: 5`).
 
 #### `POST /plans/{plan_id}/submit` ✅
 
@@ -1746,3 +1747,7 @@ Codex уточнив контракт знімка, дедлайну, коду �
 **Використання ШІ (#288).** Codex описав облік нормативних у програмному ліміті. Перевірка — API-регресії для 240 і 241 ECTS та звірка з `/me`.
 
 **Використання ШІ (#288).** Codex описав обмеження подання за навчальний рік. Перевірка — регресії переходів стану й паралельного подання.
+
+**Використання ШІ (#288).** Codex додав машинні коди окремих порушень плану та лімітів кредитів. Перевірка — API-регресії, OpenAPI й тести конструктора.
+
+**Використання ШІ (#288).** Codex описав попередження про недобір 240 ECTS на 4 курсі. Перевірка — API-регресії й тест діалогу подання.

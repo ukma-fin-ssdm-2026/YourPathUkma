@@ -356,6 +356,14 @@ export function BuilderPage() {
 
   const busy = save.isPending || submit.isPending;
   const empty = plan.items.length === 0;
+  const programCreditWarning = validation.data?.warnings.find(
+    (warning) => warning.code === "PROGRAM_CREDITS_BELOW_TARGET",
+  );
+  const submitWarning = validation.data
+    ? validation.data.summary.workload_complete
+      ? "Після подання змінити його не можна."
+      : "Перевірка навантаження неповна. Перегляньте дані дисциплін і документа деканату. Після подання змінити план не можна."
+    : "Попередня перевірка ще не завершилася. Сервер перевірить план під час подання. Після подання змінити його не можна.";
 
   const loadLocked = student.load_levels_mode === "auto";
   const normativeCredits = normative.reduce((sum, course) => sum + course.credits, 0);
@@ -548,20 +556,14 @@ export function BuilderPage() {
       <ConfirmDialog
         open={confirmOpen}
         title="Подати план?"
-        description={
-          validation.data
-            ? validation.data.summary.workload_complete
-              ? "Після подання змінити його не можна."
-              : "Перевірка навантаження неповна. Перегляньте дані дисциплін і документа деканату. Після подання змінити план не можна."
-            : "Попередня перевірка ще не завершилася. Сервер перевірить план під час подання. Після подання змінити його не можна."
-        }
+        description={programCreditWarning ? `${programCreditWarning.message} ${submitWarning}` : submitWarning}
         confirmLabel="Подати"
         variant="primary"
-        busy={busy}
+        busy={busy || (plan.course === 4 && validation.isPending)}
         onConfirm={() => void confirmSubmit()}
         onCancel={() => setConfirmOpen(false)}
       />
     </div>
   );
 }
-// Використання ШІ: Codex розрізнив очікування й неповну перевірку у діалозі подання (#288); перевірка: Vitest і typecheck.
+// Використання ШІ: Codex додав серверне попередження про недобір 240 ECTS до діалогу подання (#288); перевірка: Vitest і typecheck.

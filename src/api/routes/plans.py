@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав машинні коди перевірок і попередження про недобір 240 ECTS (#288); перевірка: pytest.
 # Використання ШІ: Codex обмежив подання до одного активного плану на рік (#288); перевірка: pytest.
 # Використання ШІ: Codex включив нормативні кредити кандидата в прогноз #288; перевірка: pytest.
 # Використання ШІ: Codex узгодив ознаку повної перевірки #288; перевірка: pytest і генерація OpenAPI.
@@ -766,6 +767,7 @@ def validate_plan(
     new_professional = round(sum(item.credits for item in new_items if not item.is_free_elective), 1)
     new_total = round(sum(item.credits for item in new_items), 1)
     free_all_years = round(credit_summary.free_choice_used + new_free, 1)
+    program_total = round(credit_summary.total_used + new_total, 1)
 
     for v in plan_rules.check_free_elective_total(new_free, credit_summary.free_choice_used):
         errors.append(RuleIssue(code=v.code, message=v.message, field=v.field))
@@ -783,17 +785,28 @@ def validate_plan(
         db, student_id, payload.academic_year, normalized, payload.load_levels.model_dump()
     )
     errors.extend(RuleIssue(code=v.code, message=v.message, field=v.field) for v in evaluation.errors)
+    warnings = [RuleIssue(code=v.code, message=v.message, field=v.field) for v in evaluation.warnings]
+    if payload.course == 4 and program_total < plan_rules.TOTAL_PROGRAM_CREDITS:
+        warnings.append(
+            RuleIssue(
+                code="PROGRAM_CREDITS_BELOW_TARGET",
+                message=(
+                    f"За врахованими даними план дає {program_total:g} із "
+                    f"{plan_rules.TOTAL_PROGRAM_CREDITS:g} ECTS за програму."
+                ),
+            )
+        )
 
     return PlanValidationResponse(
         valid=not errors and evaluation.complete,
         errors=errors,
-        warnings=[RuleIssue(code=v.code, message=v.message, field=v.field) for v in evaluation.warnings],
+        warnings=warnings,
         summary=PlanSummary(
             total_credits=total,
             free_elective_credits=free,
             free_elective_used_all_years=free_all_years,
             free_elective_remaining=max(0.0, round(plan_rules.FREE_ELECTIVE_LIMIT - free_all_years, 1)),
-            total_credits_used_all_years=round(credit_summary.total_used + new_total, 1),
+            total_credits_used_all_years=program_total,
             professional_credits_used_all_years=round(credit_summary.professional_used + new_professional, 1),
             year_total_credits=evaluation.year_total_credits,
             credits_by_trimester=evaluation.credits_by_trimester,
