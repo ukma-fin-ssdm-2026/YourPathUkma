@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав спільний облік нормативних кредитів #288; перевірка: pytest і Ruff.
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
 """
 Перевірки плану, яким потрібні каталог і історія студента в БД. Точки входу: enforce_plan_rules (POST/PUT)
@@ -22,12 +23,13 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..db import enums as db_enums
+from ..db.base import normalize_text
 from ..db.models import Course, IndividualPlan
 from ..db.models.history import AcademicRecord
 from ..db.models.users import StudentProfile
 from ..services import plan_rules
 from ..services.course_classification import credit_category
-from ..services.plan_workload import semester_credits
+from ..services.plan_workload import latest_parsed_document, semester_credits
 from .common import ApiError, ErrorDetail
 
 _COUNTED_STATUSES = (
@@ -55,6 +57,7 @@ class StudentCreditSummary:
     counted_offerings: set
     counted_credits: dict
     complete: bool
+    candidate_normative_by_trimester: dict[str, float]
 
 
 def get_student_credit_summary(
@@ -62,6 +65,8 @@ def get_student_credit_summary(
     student_id: int,
     exclude_plan_id: Optional[int] = None,
     exclude_academic_year: Optional[int] = None,
+    *,
+    candidate_academic_year: Optional[int] = None,
 ) -> StudentCreditSummary:
     """
     Спільний облік кредитів студента:
@@ -69,6 +74,7 @@ def get_student_credit_summary(
     2. Актуальні зобов'язання за активними планами (SUBMITTED, AWAITING_DEANERY, APPROVED), крім exclude_plan_id.
        Чернетки (DRAFT) не резервують кредити одночасно.
     3. Виключення подвійного обліку: якщо план або дисципліна вже є в AcademicRecord, вона не рахується з плану.
+    4. Нормативні з документів активних планів та документа року кандидата додаються один раз.
     """
     records = db.scalars(
         select(AcademicRecord).where(
@@ -83,6 +89,7 @@ def get_student_credit_summary(
     recorded_course_ids: Set[int] = set()
     recorded_offerings = set()
     counted_credits = {}
+    counted_titles = {}
     complete = True
 
     for r in records:
@@ -91,6 +98,8 @@ def get_student_credit_summary(
             history_free += r.credits
         elif r.category == db_enums.AcademicCategory.PROFESSIONAL:
             history_prof += r.credits
+        title_key = (normalize_text(r.title), r.academic_year, r.trimester.number)
+        counted_titles.setdefault(title_key, set()).add(r.course_id)
         if r.course_id is not None:
             recorded_course_ids.add(r.course_id)
             recorded_offerings.add((r.course_id, r.academic_year, r.trimester.number))
@@ -145,13 +154,66 @@ def get_student_credit_summary(
                 complete = False
             credits = float(credits or 0)
             counted_credits[key] = (credits, item.category == db_enums.PlanItemCategory.FREE_CHOICE)
+            title_key = (normalize_text(item.course.title), plan.academic_year, item.trimester.number)
+            counted_titles.setdefault(title_key, set()).add(item.course_id)
             committed_total += credits
             if item.category == db_enums.PlanItemCategory.FREE_CHOICE:
                 committed_free += credits
             elif item.category == db_enums.PlanItemCategory.PROFESSIONAL:
                 committed_prof += credits
 
-    total_used = round(history_total + committed_total, 1)
+    committed_course_ids = {key[0] for key in seen_offerings - recorded_offerings}
+    documents = {
+        plan.deanery_document.id: plan.deanery_document
+        for plan in committed_plans
+        if plan.deanery_document is not None
+        and plan.deanery_document.student_id == student_id
+        and plan.deanery_document.academic_year == plan.academic_year
+    }
+    candidate_document = (
+        latest_parsed_document(db, student_id, candidate_academic_year) if candidate_academic_year is not None else None
+    )
+    candidate_document_id = None
+    if candidate_document is not None and candidate_document.id not in documents:
+        candidate_document_id = candidate_document.id
+        documents[candidate_document_id] = candidate_document
+
+    # A legacy row without an ID only matches by title when the identity is unambiguous.
+    normative_entries = [
+        (document, entry, (normalize_text(entry.raw_title), document.academic_year, entry.trimester.number))
+        for document in documents.values()
+        for entry in document.normative_courses
+    ]
+    title_aliases = {key: ids - {None} for key, ids in counted_titles.items()}
+    for _, entry, title_key in normative_entries:
+        if entry.course_id is not None:
+            title_aliases.setdefault(title_key, set()).add(entry.course_id)
+
+    candidate_normative_by_trimester: dict[str, float] = {}
+    for document, entry, title_key in normative_entries:
+        key = (entry.course_id, document.academic_year, entry.trimester.number)
+        title_ids = counted_titles.setdefault(title_key, set())
+        aliases = title_aliases.get(title_key, set())
+        matches_legacy_title = len(aliases) <= 1 and (
+            (None in title_ids and entry.course_id is not None) or (entry.course_id is None and bool(title_ids))
+        )
+        already_counted_entry = key in seen_offerings or entry.course_id in title_ids or matches_legacy_title
+        title_ids.add(entry.course_id)
+        if entry.course_id is not None:
+            seen_offerings.add(key)
+        if already_counted_entry:
+            continue
+        if entry.course_id is not None:
+            counted_credits[key] = (float(entry.credits), False)
+        if document.id == candidate_document_id:
+            trimester = entry.trimester.value
+            candidate_normative_by_trimester[trimester] = round(
+                candidate_normative_by_trimester.get(trimester, 0.0) + entry.credits, 1
+            )
+        else:
+            committed_total += entry.credits
+
+    total_used = round(history_total + committed_total + sum(candidate_normative_by_trimester.values()), 1)
     free_choice_used = round(history_free + committed_free, 1)
     professional_used = round(history_prof + committed_prof, 1)
 
@@ -166,10 +228,11 @@ def get_student_credit_summary(
         free_choice_used=free_choice_used,
         professional_used=professional_used,
         recorded_course_ids=recorded_course_ids,
-        seen_committed_course_ids={key[0] for key in seen_offerings - recorded_offerings},
+        seen_committed_course_ids=committed_course_ids,
         counted_offerings=seen_offerings,
         counted_credits=counted_credits,
         complete=complete,
+        candidate_normative_by_trimester=candidate_normative_by_trimester,
     )
 
 
@@ -192,8 +255,6 @@ def free_elective_used_in_other_plans(db: Session, student_id: int, exclude_plan
 
 def normative_course_ids(db: Session, student_id: int, academic_year: int) -> Set[int]:
     """Дисципліни каталогу, на які студента записав деканат у документі за цей рік."""
-    from ..services.plan_workload import latest_parsed_document
-
     doc = latest_parsed_document(db, student_id, academic_year)
     return {entry.course_id for entry in doc.normative_courses if entry.course_id is not None} if doc else set()
 
@@ -259,7 +320,7 @@ def _collect_violations(
     violations += plan_rules.check_not_only_free_electives([item.is_free_elective for item in items])
     violations += student_category_violations(db, student_id, academic_year, items, courses)
 
-    credit_summary = get_student_credit_summary(db, student_id, exclude_plan_id)
+    credit_summary = get_student_credit_summary(db, student_id, exclude_plan_id, candidate_academic_year=academic_year)
     if not credit_summary.complete:
         violations.append(plan_rules.Violation("CREDITS_DATA_INCOMPLETE", "Бракує кредитів у зобов’язаннях", "items"))
     for index, item in enumerate(items):
