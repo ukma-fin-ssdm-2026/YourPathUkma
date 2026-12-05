@@ -3,6 +3,7 @@
 Використання ШІ: Codex реалізував #291; перевірка: pytest, PostgreSQL.
 Використання ШІ: Codex виправив вибір семестрових кредитів; перевірка: pytest.
 Використання ШІ: Codex уточнив повноту звірки документа для #288; перевірка: API-регресії pytest.
+Використання ШІ: Codex повертає враховані пропозиції для авторозподілу без повторних годин; перевірка: pytest.
 ECTS never becomes contact hours. Legacy unknown values stay unknown.
 """
 
@@ -49,6 +50,7 @@ class WorkloadEvaluation:
     errors: list
     warnings: list
     complete: bool
+    included_offerings: set[tuple[int, int]]
 
 
 def latest_parsed_document(db, student_id, academic_year):
@@ -173,4 +175,7 @@ def evaluate_plan_workload(db, student_id, academic_year, items, load_levels=Non
                 "load_levels",
             )
         )
-    return WorkloadEvaluation(total, {t: float(c) for t, c in credits.items()}, workload, errors, warnings, complete)
+    offerings = {(course_id, term) for course_id, term in seen if isinstance(course_id, int)}
+    return WorkloadEvaluation(
+        total, {t: float(c) for t, c in credits.items()}, workload, errors, warnings, complete, offerings
+    )

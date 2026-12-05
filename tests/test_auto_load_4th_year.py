@@ -13,8 +13,11 @@
 
 Використання ШІ: файл створено за допомогою Antigravity (Gemini 2.5 Pro, Google DeepMind).
 Codex перевірив відсутність повторного обліку нормативних у розподілі #288.
+Codex додав перевірку доступності точного залишку кредитів #288.
 Перевірка: pytest, ruff.
 """
+
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -28,6 +31,7 @@ from src.db.models.history import AcademicRecord
 from src.db.models.preferences import PlanPreferences, TrimesterLoad
 from src.db.models.users import StudentProfile
 from src.db.session import session_factory
+from src.services.catalog_credit_fit import CreditOption
 from src.services.load_levels import (
     InsufficientCatalogCoursesError,
     LoadDistributionFailedError,
@@ -159,6 +163,9 @@ def setup_4th_year_student():
         assert profile is not None
         original_course = profile.course_year
         profile.course_year = 4
+        seed_plan = db.get(IndividualPlan, 2)
+        original_status = seed_plan.status
+        seed_plan.status = db_enums.PlanStatus.DRAFT
         db.commit()
 
     yield
@@ -167,6 +174,7 @@ def setup_4th_year_student():
         profile = db.get(StudentProfile, STUDENT_4TH_YEAR_ID)
         if profile:
             profile.course_year = original_course
+        db.get(IndividualPlan, 2).status = original_status
         # Очищуємо тестові записи історії та побажань
         db.execute(delete(AcademicRecord).where(AcademicRecord.student_id == STUDENT_4TH_YEAR_ID))
         db.execute(delete(TrimesterLoad))
@@ -197,6 +205,7 @@ def seed_catalog_electives():
                     recommended_year=4,
                     kind=db_enums.CourseKind.ELECTIVE,
                     publication_status=db_enums.PublicationStatus.PUBLISHED,
+                    legacy_professional=True,
                 )
                 db.add(course)
                 added_course_ids.append(course_id)
@@ -299,6 +308,60 @@ def test_api_preferences_4th_year_insufficient_catalog_raises_422(setup_4th_year
     response = client.put(f"/api/v1/preferences/{ACADEMIC_YEAR}", json=_make_dummy_preferences())
     assert response.status_code == 422
     assert response.json()["code"] == "INSUFFICIENT_CATALOG_COURSES"
+
+
+@pytest.mark.parametrize("needed,status", [(5, 200), (6, 422)])
+def test_api_preferences_requires_exact_catalog_fit(setup_4th_year_student, needed, status):
+    _record_academic_credits(240 - needed)
+    response = client.put(f"/api/v1/preferences/{ACADEMIC_YEAR}", json=_make_dummy_preferences())
+    assert response.status_code == status, response.text
+    if status == 200:
+        assert "Осінь — 5 кр." in response.json()["auto_load_explanation"]
+    else:
+        assert response.json()["code"] == "LOAD_DISTRIBUTION_FAILED"
+
+
+def test_auto_allocation_keeps_same_year_commitments(setup_4th_year_student):
+    _record_academic_credits(232)
+    with session_factory()() as db:
+        db.get(IndividualPlan, 2).status = db_enums.PlanStatus.SUBMITTED
+        db.commit()
+
+    response = client.put(f"/api/v1/preferences/{ACADEMIC_YEAR}", json=_make_dummy_preferences())
+    assert response.status_code == 200, response.text
+    assert "залишок вибіркових 0 кр." in response.json()["auto_load_explanation"]
+
+
+@pytest.mark.parametrize(
+    "case,needed,groups,used,known_hours,expected",
+    [
+        ("alternatives", 10, [[((50, 0, 0), 0), ((0, 50, 0), 0)]], 0, 0, None),
+        ("continuation", 5, [[((50, 50, 0), 0)]], 0, 0, None),
+        ("free cap", 10, [[((50, 0, 0), 0)], [((0, 50, 0), 50)]], 21, 0, None),
+        ("free only", 5, [[((0, 50, 0), 50)]], 0, 0, None),
+        ("known hours", 5, [[((50, 0, 0), 0)]], 0, 25, None),
+        ("fractional", 7.5, [[((35, 0, 0), 0)], [((0, 40, 0), 0)]], 0, 0, (3.5, 4.0, 0)),
+    ],
+)
+def test_catalog_fit_rules(case, needed, groups, used, known_hours, expected):
+    options = [
+        tuple(
+            CreditOption(credits, (Decimal(1), Decimal(0), Decimal(0)), sum(c > 0 for c in credits), free)
+            for credits, free in group
+        )
+        for group in groups
+    ]
+    kwargs = {
+        "earned_credits": 240 - needed,
+        "catalog_options": options,
+        "free_credits_used": used,
+        "known_hours_by_trimester": {"autumn": known_hours},
+    }
+    if expected is None:
+        with pytest.raises(LoadDistributionFailedError, match="рівно"):
+            distribute_auto_load(**kwargs)
+    else:
+        assert tuple(distribute_auto_load(**kwargs).trimester_credits.values()) == expected, case
 
 
 @pytest.mark.parametrize("recorded_autumn", [False, True])
