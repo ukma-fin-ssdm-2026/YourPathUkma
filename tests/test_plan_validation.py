@@ -1,5 +1,6 @@
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
 # Використання ШІ: Codex додав регресію перевірки кредитів каталогу; перевірка: pytest.
+# Використання ШІ: Codex перевірив підміну категорії в ручному плані (#288); перевірка: pytest.
 """Тести POST /api/v1/plans/validate і регресія POST /api/v1/plans після винесення правил.
 
 Використання ШІ: Codex налаштував профіль четвертокурсника для тесту навантаження. Перевірка: pytest.
@@ -42,6 +43,39 @@ def test_validate_reports_catalog_credit_mismatch():
     assert data["valid"] is False
     assert "COURSE_DATA_MISMATCH" in {error["code"] for error in data["errors"]}
     assert data["summary"]["total_credits"] == 5.0
+
+
+def test_manual_plan_cannot_hide_free_choice_credits():
+    with session_factory()() as db:
+        record = AcademicRecord(
+            student_id=42,
+            academic_year=2025,
+            course_year=2,
+            title="Раніше зарахований вільний вибір",
+            credits=23,
+            trimester=enums.Trimester.AUTUMN,
+            category=enums.AcademicCategory.FREE_CHOICE,
+            source=enums.RecordSource.SELF_DECLARED,
+        )
+        db.add(record)
+        db.commit()
+        record_id = record.id
+
+    try:
+        for free, expected_code in [(False, "FREE_ELECTIVE_FLAG_MISMATCH"), (True, "FREE_ELECTIVE_TOTAL_EXCEEDED")]:
+            body = _plan([_item(101, 5.0), _item(205, 3.0, trimester=2, free=free)])
+            preview = client.post("/api/v1/plans/validate", json=body, headers=AUTH)
+            assert preview.status_code == 200, preview.text
+            assert preview.json()["valid"] is False
+            assert expected_code in {error["code"] for error in preview.json()["errors"]}
+
+            create = client.post("/api/v1/plans", json=body, headers=AUTH)
+            assert create.status_code == 422, create.text
+            assert expected_code in {detail["code"] for detail in create.json()["details"]}
+    finally:
+        with session_factory()() as db:
+            db.execute(delete(AcademicRecord).where(AcademicRecord.id == record_id))
+            db.commit()
 
 
 def test_validate_requires_token():
