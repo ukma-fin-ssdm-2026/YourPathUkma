@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав прогноз програмних кредитів для #288; перевірка: регресія API.
 # Використання ШІ: Codex додав повторну перевірку змін AI-плану; перевірка: pytest.
 # Використання ШІ: Codex додав перевірку каталогу у validate; перевірка: pytest.
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
@@ -260,6 +261,10 @@ class PlanSummary(BaseModel):
         ...,
         description="Скільки кредитів вільного вибору ще можна обрати",
         examples=[22.0],
+    )
+    total_credits_used_all_years: float = Field(..., description="Програмні кредити з урахуванням кандидата")
+    professional_credits_used_all_years: float = Field(
+        ..., description="Профорієнтовні кредити з урахуванням кандидата"
     )
     year_total_credits: float = Field(..., description="Сума кредитів за рік", examples=[8.0])
     credits_by_trimester: Dict[str, float] = Field(..., description="Кредити по триместрах (ключі 1, 2, 3)")
@@ -741,6 +746,7 @@ def validate_plan(
         or not already_counted(credit_summary, catalog[item.course_id], payload.academic_year, item.trimester)
     ]
     new_free = round(sum(item.credits for item in new_items if item.is_free_elective), 1)
+    new_professional = round(sum(item.credits for item in new_items if not item.is_free_elective), 1)
     new_total = round(sum(item.credits for item in new_items), 1)
     free_all_years = round(credit_summary.free_choice_used + new_free, 1)
 
@@ -771,6 +777,8 @@ def validate_plan(
             free_elective_credits=free,
             free_elective_used_all_years=free_all_years,
             free_elective_remaining=max(0.0, round(plan_rules.FREE_ELECTIVE_LIMIT - free_all_years, 1)),
+            total_credits_used_all_years=round(credit_summary.total_used + new_total, 1),
+            professional_credits_used_all_years=round(credit_summary.professional_used + new_professional, 1),
             year_total_credits=evaluation.year_total_credits,
             credits_by_trimester=evaluation.credits_by_trimester,
             workload_by_trimester=evaluation.workload_by_trimester,

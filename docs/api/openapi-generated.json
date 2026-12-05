@@ -11774,6 +11774,16 @@
               22.0
             ]
           },
+          "total_credits_used_all_years": {
+            "type": "number",
+            "title": "Total Credits Used All Years",
+            "description": "Програмні кредити з урахуванням кандидата"
+          },
+          "professional_credits_used_all_years": {
+            "type": "number",
+            "title": "Professional Credits Used All Years",
+            "description": "Профорієнтовні кредити з урахуванням кандидата"
+          },
           "year_total_credits": {
             "type": "number",
             "title": "Year Total Credits",
@@ -11809,6 +11819,8 @@
           "free_elective_credits",
           "free_elective_used_all_years",
           "free_elective_remaining",
+          "total_credits_used_all_years",
+          "professional_credits_used_all_years",
           "year_total_credits",
           "credits_by_trimester"
         ],
@@ -12660,7 +12672,7 @@
     }
   ],
   "x-ai-use": {
-    "Використання ШІ": "Codex оновив схему семестрових пропозицій.",
-    "Перевірка": "Повторна генерація OpenAPI, API-тести та перевірка типів клієнта."
+    "Використання ШІ": "Codex оновив схему семестрових пропозицій та прогнозу кредитів #288.",
+    "Перевірка": "Звірка OpenAPI з моделями API та генерація типів клієнта."
   }
 }

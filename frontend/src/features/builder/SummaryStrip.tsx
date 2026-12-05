@@ -1,3 +1,4 @@
+// Використання ШІ: Codex підключив серверний прогноз кредитів #288; перевірка: Vitest і typecheck.
 // Використання ШІ: Codex додав серверні години й повноту #291; перевірка: Vitest, typecheck, lint і build.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic), додано шкали тижневого навантаження й іконки за допомогою Antigravity (Google DeepMind). Перевірка: summary.test.tsx.
 // Codex уточнив підсумок кредитів і живу валідацію. Перевірка — фронтенд-тести.
@@ -25,17 +26,15 @@ function Metric({
   title,
   value,
   of,
-  barLabel,
-  barValue,
+  barLabel = title,
   barMax,
   barClass,
   mark,
 }: {
   title: string;
-  value: number;
+  value: number | undefined;
   of: string;
-  barLabel: string;
-  barValue: number;
+  barLabel?: string;
   barMax: number;
   barClass: string;
   mark?: number;
@@ -44,7 +43,8 @@ function Metric({
     <div className="p-4">
       <div className="text-[13px] text-ink-2">{title}</div>
       <div className="font-display text-lg">
-        <CountUp value={value} /> <small className="font-sans text-[13px] text-ink-2">{of}</small>
+        {value === undefined ? "—" : <CountUp value={value} />}{" "}
+        <small className="font-sans text-[13px] text-ink-2">{of}</small>
       </div>
       <div className="relative mt-2 h-1.5 rounded-full bg-rule">
         <div
@@ -52,9 +52,9 @@ function Metric({
           aria-label={barLabel}
           aria-valuemin={0}
           aria-valuemax={barMax}
-          aria-valuenow={barValue}
+          aria-valuenow={value === undefined ? undefined : Math.min(value, barMax)}
           className={`bar-grow h-full rounded-full ${barClass}`}
-          style={{ width: `${creditsPercent(barValue, barMax)}%` }}
+          style={{ width: `${creditsPercent(value ?? 0, barMax)}%` }}
         />
         {mark !== undefined && (
           <u
@@ -83,14 +83,19 @@ export function SummaryStrip({
   showIssues?: boolean;
 }) {
   const local = summarize(plan.items);
-  const currentValidation = plan.items.length > 0 ? validation : undefined;
-  const selected = currentValidation?.summary.total_credits ?? local.total;
-  const yearTotal = currentValidation?.summary.year_total_credits ?? selected + normativeCredits;
-  const freeUsed = (credits?.free_choice_used ?? 0) + local.free;
-  const professional = (credits?.professional_used ?? 0) + (local.total - local.free);
+  const hasItems = plan.items.length > 0;
+  const currentValidation = hasItems ? validation : undefined;
+  const projected = currentValidation?.summary;
+  const yearTotal = projected?.year_total_credits ?? local.total + normativeCredits;
+  const currentCredits = hasItems ? undefined : credits;
+  const totalUsed = projected?.total_credits_used_all_years ?? currentCredits?.total_used;
+  const freeUsed = projected?.free_elective_used_all_years ?? currentCredits?.free_choice_used;
+  const professional = projected?.professional_credits_used_all_years ?? currentCredits?.professional_used;
+  const totalLimit = credits?.total_limit ?? 240;
+  const freeLimit = credits?.free_choice_limit ?? FREE_LIMIT;
 
   const warnings: RuleIssue[] = [...(currentValidation?.warnings ?? [])];
-  if (!currentValidation && plan.items.length > 0 && yearTotal < MIN_YEAR_CREDITS) {
+  if (!currentValidation && hasItems && yearTotal < MIN_YEAR_CREDITS) {
     warnings.push({
       code: "YEAR_CREDITS_BELOW_MIN",
       message: "За рік менше 57 кредитів",
@@ -103,32 +108,34 @@ export function SummaryStrip({
 
   return (
     <section aria-label="Підсумок плану" className="grid gap-3">
-      <div className="grid divide-rule overflow-hidden rounded-2xl border border-rule bg-surface sm:grid-cols-2 sm:divide-x lg:grid-cols-4">
+      <div className="grid divide-rule overflow-hidden rounded-2xl border border-rule bg-surface sm:grid-cols-2 sm:divide-x lg:grid-cols-5">
         <Metric
           title="Кредитів за рік"
           value={yearTotal}
           of={`із ${MIN_YEAR_CREDITS}–${YEAR_MAX}`}
-          barLabel="Кредитів за рік"
-          barValue={yearTotal}
           barMax={YEAR_MAX}
           barClass="bg-cobalt"
           mark={(MIN_YEAR_CREDITS / YEAR_MAX) * 100}
         />
         <Metric
+          title="Кредитів за програму"
+          value={totalUsed}
+          of={`з ${totalLimit}`}
+          barMax={totalLimit}
+          barClass="bg-cobalt"
+        />
+        <Metric
           title="Вільний вибір за весь час"
           value={freeUsed}
-          of={`з ${FREE_LIMIT}`}
+          of={`з ${freeLimit}`}
           barLabel="Вільний вибір"
-          barValue={freeUsed}
-          barMax={FREE_LIMIT}
+          barMax={freeLimit}
           barClass="bg-violet"
         />
         <Metric
           title="Профорієнтовні"
           value={professional}
           of={`з ${credits?.professional_limit ?? 54}`}
-          barLabel="Профорієнтовні"
-          barValue={professional}
           barMax={credits?.professional_limit ?? 54}
           barClass="bg-cobalt"
         />
@@ -163,6 +170,11 @@ export function SummaryStrip({
           </div>
         </div>
       </div>
+      {hasItems && !currentValidation && (
+        <p role="status" className="text-xs text-ink-2">
+          Прогноз кредитів за програму з’явиться після перевірки плану.
+        </p>
+      )}
 
       <div
         className="rounded-2xl border border-rule bg-surface p-4"

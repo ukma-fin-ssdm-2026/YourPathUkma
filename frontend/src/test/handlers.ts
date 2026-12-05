@@ -1,3 +1,4 @@
+// Використання ШІ: Codex додав поля прогнозу #288 до тестової відповіді; перевірка: Vitest.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: тести, що його використовують.
 // Рефакторинг (Replace Magic Literal with Constant, S1313): імпортовано та використано DEFAULT_MOCK_AUDIT_IP за допомогою Gemini.
 // Тестові відповіді ✅-ендпоінтів (які в dev ходять на реальний бекенд) для `server.use(...)`.
@@ -159,6 +160,8 @@ export function validateHandler(
         free_elective_credits: free,
         free_elective_used_all_years: free,
         free_elective_remaining: 25 - free,
+        total_credits_used_all_years: total,
+        professional_credits_used_all_years: total - free,
         year_total_credits: total,
         credits_by_trimester: byTrimester,
       },
