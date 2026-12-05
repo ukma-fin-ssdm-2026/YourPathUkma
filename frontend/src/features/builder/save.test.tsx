@@ -1,3 +1,4 @@
+// Використання ШІ: Codex додав перевірку підтвердження за неповних даних (#288); перевірка: Vitest.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: npm test (тести спершу впали).
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -322,6 +323,7 @@ describe("подання", () => {
     await userEvent.click(submitButton());
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("Подати план?")).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Перевірка навантаження неповна/)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Подати" }));
     expect(await screen.findByText("список планів")).toBeInTheDocument();
     expect(crud.calls.post).toBe(1);
