@@ -1,3 +1,4 @@
+# Використання ШІ: Codex обмежив подання до одного активного плану на рік (#288); перевірка: pytest.
 # Використання ШІ: Codex включив нормативні кредити кандидата в прогноз #288; перевірка: pytest.
 # Використання ШІ: Codex узгодив ознаку повної перевірки #288; перевірка: pytest і генерація OpenAPI.
 # Використання ШІ: Codex додав прогноз програмних кредитів для #288; перевірка: регресія API.
@@ -69,6 +70,7 @@ from ..common import (
 )
 from ..onboarding import get_onboarded_student
 from ..plan_checks import (
+    ACTIVE_PLAN_STATUSES,
     already_counted,
     conflicting_offering,
     enforce_plan_rules,
@@ -822,6 +824,18 @@ def submit_plan(
         raise ApiError(409, "PLAN_NOT_SUBMITTABLE", "Подати можна лише план у статусі draft")
 
     _check_course_year(plan.course_year, profile)
+    existing_plan_id = db.scalar(
+        select(IndividualPlan.id)
+        .where(
+            IndividualPlan.student_id == student_id,
+            IndividualPlan.academic_year == plan.academic_year,
+            IndividualPlan.status.in_(ACTIVE_PLAN_STATUSES),
+        )
+        .limit(1)
+    )
+    if existing_plan_id is not None:
+        raise ApiError(409, "ACTIVE_PLAN_ALREADY_EXISTS", "На цей навчальний рік уже є активний план")
+
     items = _plan_items(plan)
     courses = _check_catalog(db, items)  # дисципліну могли заархівувати чи змінити після створення чернетки
     _ensure_credits_up_to_date(plan, items, courses)

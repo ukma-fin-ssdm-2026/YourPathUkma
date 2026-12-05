@@ -1,4 +1,4 @@
-// Використання ШІ: Codex додав перевірку підтвердження за неповних даних (#288); перевірка: Vitest.
+// Використання ШІ: Codex перевірив пояснення конфлікту активних планів та підтвердження за неповних даних (#288); перевірка: Vitest.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: npm test (тести спершу впали).
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -343,12 +343,15 @@ describe("подання", () => {
     expect(crud.calls.post).toBe(0);
   });
 
-  it("409 PLAN_NOT_SUBMITTABLE лишає користувача на сторінці з поясненням", async () => {
+  it.each([
+    ["PLAN_NOT_SUBMITTABLE", "Подати можна лише чернетку"],
+    ["ACTIVE_PLAN_ALREADY_EXISTS", "На цей навчальний рік уже є активний план. Перегляньте його в списку планів."],
+  ])("409 %s лишає користувача на сторінці з поясненням", async (code, message) => {
     server.use(
       ...plansCrudHandlers().handlers,
       http.post("*/api/v1/plans/:id/submit", () =>
         HttpResponse.json(
-          { code: "PLAN_NOT_SUBMITTABLE", message: "x", details: [] },
+          { code, message: "x", details: [] },
           { status: 409 },
         ),
       ),
@@ -359,7 +362,7 @@ describe("подання", () => {
     await userEvent.click(
       within(screen.getByRole("dialog")).getByRole("button", { name: "Подати" }),
     );
-    expect(await screen.findByText("Подати можна лише чернетку")).toBeInTheDocument();
+    expect(await screen.findByText(message)).toBeInTheDocument();
     expect(screen.queryByText("список планів")).not.toBeInTheDocument();
   });
 });
