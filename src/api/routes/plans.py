@@ -415,20 +415,33 @@ def _check_catalog(db: Session, items: List[PlanItem]) -> Dict[int, Course]:
         course = courses.get(item.course_id)
         if course is None:
             details.append(
-                ErrorDetail(field=field, message=f"COURSE_NOT_FOUND: дисципліни {item.course_id} немає в каталозі")
+                ErrorDetail(
+                    field=field,
+                    code="COURSE_NOT_FOUND",
+                    message=f"COURSE_NOT_FOUND: дисципліни {item.course_id} немає в каталозі",
+                )
             )
         elif course.kind == db_enums.CourseKind.NORMATIVE:
             details.append(
-                ErrorDetail(field=field, message=f"NORMATIVE_NOT_ALLOWED: «{course.title}» — нормативна дисципліна")
+                ErrorDetail(
+                    field=field,
+                    code="NORMATIVE_NOT_ALLOWED",
+                    message=f"NORMATIVE_NOT_ALLOWED: «{course.title}» — нормативна дисципліна",
+                )
             )
         elif len({i.is_free_elective for i in items if i.course_id == course.id}) > 1:
             details.append(
-                ErrorDetail(field=field, message="COURSE_CATEGORY_MISMATCH: категорії семестрів не збігаються")
+                ErrorDetail(
+                    field=field,
+                    code="COURSE_CATEGORY_MISMATCH",
+                    message="COURSE_CATEGORY_MISMATCH: категорії семестрів не збігаються",
+                )
             )
         elif not validate_selection(course, [(i.trimester, i.credits) for i in items if i.course_id == course.id]):
             details.append(
                 ErrorDetail(
                     field=field,
+                    code="COURSE_DATA_MISMATCH",
                     message=(f"COURSE_DATA_MISMATCH: семестри або кредити «{course.title}» не відповідають каталогу"),
                 )
             )
@@ -719,7 +732,7 @@ def validate_plan(
     except ApiError as exc:
         for detail in exc.details:
             code, _, message = detail.message.partition(": ")
-            errors.append(RuleIssue(code=code, message=message, field=detail.field))
+            errors.append(RuleIssue(code=detail.code or code, message=message, field=detail.field))
     if len(catalog) == len({item.course_id for item in normalized}):
         errors.extend(
             RuleIssue(code=v.code, message=v.message, field=v.field)

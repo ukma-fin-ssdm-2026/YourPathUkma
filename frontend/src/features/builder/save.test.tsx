@@ -48,7 +48,7 @@ describe("describeSaveError", () => {
   it("422 по елементу: повідомлення за кодом біля course_id цього елемента", () => {
     const error = new ApiError(422, "VALIDATION_ERROR", "x", [
       { field: "items.1.course_id", message: "COURSE_DATA_MISMATCH: у каталозі інші кредити" },
-      { field: "items.0.course_id", message: "NORMATIVE_NOT_ALLOWED: нормативна" },
+      { field: "items.0.course_id", code: "NORMATIVE_NOT_ALLOWED", message: "Нормативна дисципліна" },
     ]);
     expect(describeSaveError(error, items)).toEqual({
       itemErrors: {

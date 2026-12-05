@@ -1,6 +1,7 @@
 """Shared validation support for AI-generated plans.
 
 Використання ШІ: Codex додав серверне визначення категорії; перевірка: pytest.
+Використання ШІ: Codex зберіг коди порушень при редагуванні AI-чернетки; перевірка: pytest.
 """
 
 from ..db.enums import AcademicCategory
@@ -12,7 +13,7 @@ def validate_ai_items(db, generation, ctx, items, course_map, exclude_plan_id=No
     from types import SimpleNamespace
 
     from ..api.common import ApiError
-    from ..api.plan_checks import enforce_plan_rules, lock_student_for_credits
+    from ..api.plan_checks import _to_details, enforce_plan_rules, lock_student_for_credits
     from ..api.routes.plans import PlanItem, _check_catalog
     from ..services.plan_workload import evaluate_plan_workload, semester_credits
 
@@ -55,8 +56,12 @@ def validate_ai_items(db, generation, ctx, items, course_map, exclude_plan_id=No
         )
         enforce_plan_rules(db, generation.student_id, payload, courses, exclude_plan_id=exclude_plan_id)
     except ApiError as exc:
+        if exclude_plan_id is not None:
+            raise
         raise ValueError("План не відповідає правилам конструктора") from exc
     workload = evaluate_plan_workload(db, generation.student_id, generation.academic_year, normalized, ctx.load_levels)
     if workload.errors:
+        if exclude_plan_id is not None:
+            raise ApiError(422, "VALIDATION_ERROR", "План порушує правила навантаження", _to_details(workload.errors))
         raise ValueError("; ".join(error.message for error in workload.errors))
     return normalized

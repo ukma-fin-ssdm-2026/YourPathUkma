@@ -6750,6 +6750,14 @@ components:
           description: Опис проблеми
           examples:
           - Input should be greater than 0
+        code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Code
+          description: Машинозчитуваний код порушення
+          examples:
+          - TOTAL_CREDITS_EXCEEDED
       type: object
       required:
       - field

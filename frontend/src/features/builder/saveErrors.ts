@@ -1,3 +1,4 @@
+// Використання ШІ: Codex додав обробку машинних кодів порушень плану; перевірка: save.test.tsx.
 // Використання ШІ: Codex додав пояснення конфлікту подання за навчальний рік; перевірка: save.test.tsx.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: save.test.tsx.
 import { fieldErrors, type ApiError } from "../../api/errors";
@@ -22,9 +23,9 @@ function textFor(table: Record<string, string>, code: string | undefined): strin
 }
 
 /** Бекенд пише помилки плану як «КОД: текст». Відомий код перекладаємо, в іншому прибираємо префікс. */
-function planMessage(message: string): string {
+function planMessage(message: string, code?: string | null): string {
   const match = /^([A-Z_]+): (.*)$/s.exec(message);
-  return match ? (textFor(ERROR_TEXT, match[1]) ?? match[2]!) : message;
+  return textFor(ERROR_TEXT, code ?? match?.[1]) ?? match?.[2] ?? message;
 }
 
 export interface SaveErrors {
@@ -45,14 +46,14 @@ export function describeSaveError(error: ApiError, items: PlanItem[]): SaveError
     for (const detail of error.details) {
       const match = /^items\.(\d+)\./.exec(detail.field);
       const item = match ? items[Number(match[1])] : undefined;
-      const text = textFor(ITEM_TEXT, /^([A-Z_]+):/.exec(detail.message)?.[1]);
+      const text = textFor(ITEM_TEXT, detail.code ?? /^([A-Z_]+):/.exec(detail.message)?.[1]);
       if (item && text) itemErrors[item.course_id] = text;
       else rest.push(detail);
     }
     return {
       itemErrors,
       form: fieldErrors(rest).form.concat(
-        rest.filter((d) => d.field && d.field !== "body").map((d) => planMessage(d.message)),
+        rest.filter((d) => d.field && d.field !== "body").map((d) => planMessage(d.message, d.code)),
       ),
     };
   }
