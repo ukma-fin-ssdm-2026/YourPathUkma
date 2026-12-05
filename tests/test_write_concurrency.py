@@ -238,7 +238,7 @@ def distinct_free_offering():
                 },
                 {"course_id": 205, "title": "Дисципліна 205", "trimester": 2, "credits": 3, "is_free_elective": True},
             ],
-            [("Попередні кредити", 230.0, "professional")],
+            [("Попередні кредити", 228.0, "professional")],
             "TOTAL_CREDITS_EXCEEDED",
         ),
     ],
@@ -271,6 +271,8 @@ def test_concurrent_drafts_reserve_credits_only_on_submission(
 
     distinct_plan = {
         **candidate_plan,
+        # Використання ШІ: Codex розніс подання за різними роками, щоб перевірити програмний ліміт; перевірка: pytest.
+        "academic_year": 2027,
         "items": [
             {**item, "course_id": distinct_free_offering} if item["is_free_elective"] else item for item in plan_items
         ],

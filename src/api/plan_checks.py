@@ -1,3 +1,4 @@
+# Використання ШІ: Codex уніфікував статуси для обліку й подання планів (#288); перевірка: pytest.
 # Використання ШІ: Codex додав спільний облік нормативних кредитів #288; перевірка: pytest і Ruff.
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
 """
@@ -32,7 +33,7 @@ from ..services.course_classification import credit_category
 from ..services.plan_workload import latest_parsed_document, semester_credits
 from .common import ApiError, ErrorDetail
 
-_COUNTED_STATUSES = (
+ACTIVE_PLAN_STATUSES = (
     db_enums.PlanStatus.SUBMITTED,
     db_enums.PlanStatus.AWAITING_DEANERY,
     db_enums.PlanStatus.APPROVED,
@@ -110,7 +111,7 @@ def get_student_credit_summary(
 
     query = select(IndividualPlan).where(
         IndividualPlan.student_id == student_id,
-        IndividualPlan.status.in_(_COUNTED_STATUSES),
+        IndividualPlan.status.in_(ACTIVE_PLAN_STATUSES),
     )
     if exclude_plan_id is not None:
         query = query.where(IndividualPlan.id != exclude_plan_id)

@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав регресії одного активного плану за рік (#288); перевірка: pytest.
 """
 Тестування переходів між станами плану (техніка тест-дизайну, бонус Лаб 7).
 
@@ -40,9 +41,9 @@ def make_plan(auth_headers):
 
     def factory(status):
         response = client.post("/api/v1/plans", json={**BODY, "items": [FP]}, headers=auth_headers())
-        assert (
-            response.status_code == 201
-        ), f"не вдалося створити план для тесту: {response.status_code} {response.text}"
+        assert response.status_code == 201, (
+            f"не вдалося створити план для тесту: {response.status_code} {response.text}"
+        )
         plan_id = response.json()["id"]
         created.append(plan_id)
         with session_factory()() as db:
@@ -140,3 +141,29 @@ def test_submit_with_rule_violation_keeps_draft(make_plan, auth_headers):
     assert response.json()["code"] == "PLAN_VALIDATION_FAILED"
     assert "ONLY_FREE_ELECTIVES" in response.text
     assert _stored_status(plan_id) == DRAFT
+
+
+@pytest.mark.parametrize("active_status", [SUBMITTED, AWAITING_DEANERY, APPROVED])
+def test_submit_rejects_second_active_plan_for_same_year(make_plan, auth_headers, active_status):
+    active_id = make_plan(active_status)
+    draft_id = make_plan(DRAFT)
+
+    response = _request("SUBMIT", draft_id, auth_headers())
+
+    assert response.status_code == 409, response.text
+    assert response.json()["code"] == "ACTIVE_PLAN_ALREADY_EXISTS"
+    assert _stored_status(active_id) == active_status
+    assert _stored_status(draft_id) == DRAFT
+
+
+def test_submit_ignores_active_plan_of_another_student(make_plan, auth_headers):
+    active_id = make_plan(APPROVED)
+    draft_id = make_plan(DRAFT)
+    with session_factory()() as db:
+        db.get(IndividualPlan, active_id).student_id = 7
+        db.commit()
+
+    response = _request("SUBMIT", draft_id, auth_headers())
+
+    assert response.status_code == 200, response.text
+    assert _stored_status(draft_id) == SUBMITTED
