@@ -802,13 +802,14 @@ def test_ai_plan_update_rejects_newly_nonprofessional_alternative(generation, el
         app.dependency_overrides.pop(get_onboarded_student, None)
 
 
-# Використання ШІ: Codex перевірив категорію альтернативи у відповіді API; перевірка: pytest.
-def test_alternative_response_uses_independent_credit_category(generation, elective_courses, student_id):
+# Використання ШІ: Codex перевірив серверну категорію альтернативи й ліміт 25 ECTS (#288); перевірка: pytest.
+def test_ai_alternative_uses_server_category_and_respects_free_choice_cap(generation, elective_courses, student_id):
     from fastapi.testclient import TestClient
 
     from src.api.common import get_current_student_id
     from src.api.main import app
     from src.api.onboarding import get_onboarded_student
+    from src.db.models.history import AcademicRecord
 
     main, second, free_alt = elective_courses
     with session_factory()() as db:
@@ -820,16 +821,46 @@ def test_alternative_response_uses_independent_credit_category(generation, elect
         adapter.run(generation)
     with session_factory()() as db:
         plan_id = db.get(PlanGeneration, generation).plan_id
-    assert plan_id is not None
+        assert plan_id is not None
+        record = AcademicRecord(
+            student_id=student_id,
+            academic_year=ACADEMIC_YEAR - 1,
+            course_year=2,
+            title="Раніше зарахований вільний вибір",
+            credits=25,
+            trimester=db_enums.Trimester.AUTUMN,
+            category=db_enums.AcademicCategory.FREE_CHOICE,
+            source=db_enums.RecordSource.SELF_DECLARED,
+        )
+        db.add(record)
+        db.commit()
+        record_id = record.id
     app.dependency_overrides[get_current_student_id] = lambda: student_id
     app.dependency_overrides[get_onboarded_student] = lambda: SimpleNamespace(user_id=student_id, course_year=3)
     try:
-        result = TestClient(app).get(f"/api/v1/plans/{plan_id}")
-        alt = next(a for a in result.json()["items"][0]["alternatives"] if a["course_id"] == free_alt)
+        client = TestClient(app)
+        url = f"/api/v1/plans/{plan_id}"
+        result = client.get(url)
+        assert result.status_code == 200, result.text
+        items = {item["course_id"]: item for item in result.json()["items"]}
+        alt = next(a for a in items[main]["alternatives"] if a["course_id"] == free_alt)
         assert alt["is_free_elective"] is True
+
+        body = {
+            "academic_year": ACADEMIC_YEAR,
+            "course": 3,
+            "items": [items[second], {**alt, "is_free_elective": False}],
+        }
+        update = client.put(url, json=body)
+        assert update.status_code == 422, update.text
+        assert "FREE_ELECTIVE_TOTAL_EXCEEDED" in {detail["code"] for detail in update.json()["details"]}
+        assert {item["course_id"] for item in client.get(url).json()["items"]} == {main, second}
     finally:
         app.dependency_overrides.pop(get_current_student_id, None)
         app.dependency_overrides.pop(get_onboarded_student, None)
+        with session_factory()() as db:
+            db.execute(delete(AcademicRecord).where(AcademicRecord.id == record_id))
+            db.commit()
 
 
 # Використання ШІ: Codex перевірив виключення небажаних практиків; перевірка: pytest.
