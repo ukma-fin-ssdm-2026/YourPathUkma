@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.17.1] - 2026-12-05
+
+### Bug Fixes
+
+- Expose projected credit totals in plan validation
+  ([`bcbe8cf`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/bcbe8cf6d986eede7b726408f566c76bb7c48827))
+
+- Show server credit totals in the plan builder
+  ([`65122d8`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/65122d8af3d42cdaa6d4be429b63c6bac076bc80))
+
+
 ## [0.17.0] - 2026-12-04
 
 ### Bug Fixes
