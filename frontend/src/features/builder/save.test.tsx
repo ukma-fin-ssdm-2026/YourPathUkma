@@ -1,4 +1,4 @@
-// Використання ШІ: Codex перевірив пояснення конфлікту активних планів та підтвердження за неповних даних (#288); перевірка: Vitest.
+// Використання ШІ: Codex додав регресії помилок і попереджень подання (#288); перевірка: Vitest.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: npm test (тести спершу впали).
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -48,7 +48,7 @@ describe("describeSaveError", () => {
   it("422 по елементу: повідомлення за кодом біля course_id цього елемента", () => {
     const error = new ApiError(422, "VALIDATION_ERROR", "x", [
       { field: "items.1.course_id", message: "COURSE_DATA_MISMATCH: у каталозі інші кредити" },
-      { field: "items.0.course_id", message: "NORMATIVE_NOT_ALLOWED: нормативна" },
+      { field: "items.0.course_id", code: "NORMATIVE_NOT_ALLOWED", message: "Нормативна дисципліна" },
     ]);
     expect(describeSaveError(error, items)).toEqual({
       itemErrors: {
@@ -328,6 +328,33 @@ describe("подання", () => {
     expect(await screen.findByText("список планів")).toBeInTheDocument();
     expect(crud.calls.post).toBe(1);
     expect(submits).toBe(1);
+  });
+
+  it("на 4 курсі показує недобір до 240 ECTS перед підтвердженням", async () => {
+    db.me.student = { ...db.me.student!, course_year: 4, load_levels_mode: "auto" };
+    const message = "За врахованими даними план дає 239 із 240 ECTS за програму.";
+    const crud = plansCrudHandlers();
+    server.use(
+      ...crud.handlers,
+      http.post("*/api/v1/plans/validate", () => HttpResponse.json({
+        valid: true,
+        errors: [],
+        warnings: [{ code: "PROGRAM_CREDITS_BELOW_TARGET", message, field: null }],
+        summary: { total_credits_used_all_years: 239, workload_complete: true },
+      })),
+      http.post("*/api/v1/plans/:id/submit", ({ params }) =>
+        HttpResponse.json(planFixture({ id: Number(params.id), status: "submitted" })),
+      ),
+    );
+    renderPage();
+    await add("Машинне навчання");
+    await userEvent.click(submitButton());
+    const dialog = within(screen.getByRole("dialog"));
+    const confirm = dialog.getByRole("button", { name: "Подати" });
+    expect(await dialog.findByText((content) => content.startsWith(message))).toBeInTheDocument();
+    expect(confirm).toBeEnabled();
+    await userEvent.click(confirm);
+    expect(await screen.findByText("список планів")).toBeInTheDocument();
   });
 
   it("скасування діалогу нічого не надсилає", async () => {

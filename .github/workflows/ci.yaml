@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав PostgreSQL-перевірку конкурентних запитів до мерджу (#288); перевірка: YAML.
 # Використання ШІ: Codex виправив #219; перевірка: YAML, lock та GitHub CI.
 # Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: ті самі кроки
 # (генерація, git diff, pytest) запущено локально; перший прогін у GitHub Actions після пушу.
@@ -79,6 +80,14 @@ jobs:
             echo "| Fast (not slow) | every PR and push | $((SECONDS - start)) | $status |"
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status
+      - name: Credit and submission concurrency on PostgreSQL
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          REQUIRE_POSTGRES: "1"
+        run: >-
+          pytest -q -rs
+          tests/integration/test_postgres_integration.py::test_server_is_real_postgres_16
+          tests/test_submit_concurrency.py tests/test_write_concurrency.py
       - name: Slow suite (real PostgreSQL integration, after merge to main)
         if: ${{ github.event_name != 'pull_request' }}
         shell: bash

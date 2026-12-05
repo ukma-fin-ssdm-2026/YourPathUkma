@@ -1,4 +1,4 @@
-# Використання ШІ: Codex уніфікував статуси для обліку й подання планів (#288); перевірка: pytest.
+# Використання ШІ: Codex уніфікував статуси й коди порушень плану (#288); перевірка: pytest.
 # Використання ШІ: Codex додав спільний облік нормативних кредитів #288; перевірка: pytest і Ruff.
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
 """
@@ -370,7 +370,7 @@ def _collect_violations(
 
 
 def _to_details(violations: List[plan_rules.Violation]) -> List[ErrorDetail]:
-    return [ErrorDetail(field=v.field or "items", message=f"{v.code}: {v.message}") for v in violations]
+    return [ErrorDetail(field=v.field or "items", code=v.code, message=f"{v.code}: {v.message}") for v in violations]
 
 
 def enforce_plan_rules(

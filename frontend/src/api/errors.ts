@@ -1,8 +1,10 @@
+// Використання ШІ: Codex додав поле коду порушення (#288); перевірка: TypeScript.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic).
 // Оновлено Antigravity (Gemini 4 Hydrogen): додано retryAfter та formatRetryAfter (#298). Перевірка: client.test.ts, lib.test.ts.
 export interface ErrorDetail {
   field: string;
   message: string;
+  code?: string | null;
 }
 
 export class ApiError extends Error {

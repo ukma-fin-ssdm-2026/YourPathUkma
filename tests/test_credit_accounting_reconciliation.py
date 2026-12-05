@@ -1,3 +1,4 @@
+# Використання ШІ: Codex перевірив машинні коди та частково перенесений approved-план із plan_id; перевірка: pytest.
 # Використання ШІ: Codex додав регресії програмного ліміту з нормативними кредитами; перевірка: pytest.
 # Використання ШІ: Codex додав регресію прогнозу кредитів #288; перевірка: pytest.
 """
@@ -127,6 +128,7 @@ def test_reproduced_audit_scenario_240_credits_and_25_free_rejected(clean_studen
     create_res = client.post("/api/v1/plans", json=candidate_plan, headers=AUTH_STUDENT_42)
     assert create_res.status_code == 422, create_res.text
     details = create_res.json()["details"]
+    assert {d["code"] for d in details} >= {"TOTAL_CREDITS_EXCEEDED", "FREE_ELECTIVE_TOTAL_EXCEEDED"}
     messages = [d["message"] for d in details]
     assert any("TOTAL_CREDITS_EXCEEDED" in m for m in messages)
     assert any("FREE_ELECTIVE_TOTAL_EXCEEDED" in m for m in messages)
@@ -157,6 +159,7 @@ def test_reproduced_audit_scenario_240_credits_and_25_free_rejected(clean_studen
         submit_res = client.post(f"/api/v1/plans/{draft_id}/submit", headers=AUTH_STUDENT_42)
         assert submit_res.status_code == 422, submit_res.text
         submit_details = submit_res.json()["details"]
+        assert {d["code"] for d in submit_details} >= {"TOTAL_CREDITS_EXCEEDED", "FREE_ELECTIVE_TOTAL_EXCEEDED"}
         submit_messages = [d["message"] for d in submit_details]
         assert any("TOTAL_CREDITS_EXCEEDED" in m for m in submit_messages)
         assert any("FREE_ELECTIVE_TOTAL_EXCEEDED" in m for m in submit_messages)
@@ -359,8 +362,14 @@ def test_approved_plan_unrecorded_items_are_counted():
         db.add(approved_plan)
         db.flush()
 
-        # Лише c101 є в AcademicRecord
-        _add_record(db, student_id, c101.title, c101.credits, db_enums.AcademicCategory.PROFESSIONAL, course_id=c101.id)
+        # Лише c101 перенесено в AcademicRecord із затвердженого плану.
+        record = _add_record(
+            db, student_id, c101.title, c101.credits, db_enums.AcademicCategory.PROFESSIONAL, course_id=c101.id
+        )
+        record.academic_year = approved_plan.academic_year
+        record.plan_id = approved_plan.id
+        record.source = db_enums.RecordSource.APPROVED_PLAN
+        record.verified = True
         db.commit()
 
         summary = get_student_credit_summary(db, student_id)
@@ -575,6 +584,7 @@ def test_add_academic_history_takes_committed_plans_into_account(clean_student_4
     }
     res = client.post("/api/v1/me/academic-history", json=payload_total, headers=AUTH_STUDENT_42)
     assert res.status_code == 422
+    assert "TOTAL_CREDITS_EXCEEDED" in {d.get("code") for d in res.json()["details"]}
     assert any("TOTAL_CREDITS_EXCEEDED" in d["message"] for d in res.json()["details"])
 
     # Спроба додати 23 кредити вільного вибору (23 + 3 = 26 > 25)

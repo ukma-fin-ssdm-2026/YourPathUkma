@@ -1,3 +1,4 @@
+# Використання ШІ: Codex додав окремі коди порушень лімітів кредитів (#288); перевірка: pytest.
 """
 Ресурс «Користувач» (User): профіль студента, онбординг, академічна історія (contract.md §3.2).
 
@@ -421,7 +422,11 @@ def add_academic_history(
         credit_summary = get_student_credit_summary(db, student_id)
         if not credit_summary.complete:
             details.append(
-                ErrorDetail(field="records", message="CREDITS_DATA_INCOMPLETE: бракує кредитів у зобов’язаннях")
+                ErrorDetail(
+                    field="records",
+                    code="CREDITS_DATA_INCOMPLETE",
+                    message="CREDITS_DATA_INCOMPLETE: бракує кредитів у зобов’язаннях",
+                )
             )
 
         adjustments = [
@@ -438,13 +443,14 @@ def add_academic_history(
                 f"FREE_ELECTIVE_LIMIT_EXCEEDED: вільний вибір за всі роки "
                 f"{free_total} > {limits.free_choice_credits} кредитів"
             )
-            details.append(ErrorDetail(field="records", message=msg))
+            details.append(ErrorDetail(field="records", code="FREE_ELECTIVE_LIMIT_EXCEEDED", message=msg))
 
         new_total = sum(r.credits - old for r, (old, _) in adjustments)
         if credit_summary.total_used + new_total > limits.total_credits:
             details.append(
                 ErrorDetail(
                     field="records",
+                    code="TOTAL_CREDITS_EXCEEDED",
                     message=(
                         f"TOTAL_CREDITS_EXCEEDED: усього за програму "
                         f"{round(credit_summary.total_used + new_total, 1)} > {limits.total_credits} кредитів"

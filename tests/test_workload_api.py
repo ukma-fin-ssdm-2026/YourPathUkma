@@ -1,4 +1,4 @@
-# Використання ШІ: Codex додав регресії неповної звірки документа для #288; перевірка: pytest.
+# Використання ШІ: Codex додав регресії неповної звірки документа й недобору 240 ECTS для #288; перевірка: pytest.
 # Використання ШІ: Codex узгодив тестові напрямки з серверною класифікацією; перевірка: pytest.
 # Використання ШІ: Codex оновив фікстуру знімка задачі; перевірка: pytest.
 # Використання ШІ: Codex додав набір кандидатів у регресії годин; перевірка: pytest PostgreSQL.
@@ -12,8 +12,10 @@ from sqlalchemy.orm import Session
 from test_weekly_workload import course, document
 
 from src.api.main import app
-from src.db.enums import DocumentParseStatus
+from src.api.plan_checks import get_student_credit_summary
+from src.db.enums import AcademicCategory, DocumentParseStatus, RecordSource, Trimester
 from src.db.models.catalog import Course
+from src.db.models.history import AcademicRecord
 from src.db.models.users import StudentProfile
 from src.db.session import get_db, session_factory
 
@@ -90,6 +92,54 @@ def test_validate_draft_submit_share_workload(api, hours, submit_code):
     assert response.status_code == submit_code, response.text
     if hours == 25.1:
         assert "WEEKLY_LOAD_EXCEEDED" in response.text
+
+
+@pytest.mark.parametrize("course_year,program_total", [(3, 239), (4, 239), (4, 240)])
+def test_program_credit_shortfall_does_not_block_submit(api, course_year, program_total):
+    client, db = api
+    db.get(StudentProfile, 42).course_year = course_year
+    elective = course(db, "api-program-elective", hours=4)
+    elective.legacy_professional = True
+    doc = document(db, [(course(db, "api-program-normative", hours=0), 4)])
+    doc.parse_rows = [{"course_id": doc.normative_courses[0].course_id}]
+    db.flush()
+    body = payload(elective)
+    body["course"] = course_year
+    if course_year == 4:
+        del body["load_levels"]
+
+    baseline = get_student_credit_summary(db, 42, candidate_academic_year=body["academic_year"])
+    db.add(
+        AcademicRecord(
+            student_id=42,
+            academic_year=2025,
+            course_year=2,
+            title="Попередні профорієнтовні дисципліни",
+            credits=program_total - baseline.total_used - float(elective.credits),
+            trimester=Trimester.AUTUMN,
+            category=AcademicCategory.PROFESSIONAL,
+            source=RecordSource.SELF_DECLARED,
+        )
+    )
+    db.flush()
+
+    response = client.post("/api/v1/plans/validate", json=body)
+    assert response.status_code == 200, response.text
+    validation = response.json()
+    assert validation["valid"] is True
+    assert validation["summary"]["total_credits_used_all_years"] == program_total
+    warnings = {issue["code"]: issue["message"] for issue in validation["warnings"]}
+    assert "YEAR_CREDITS_BELOW_MIN" in warnings
+    warning = warnings.get("PROGRAM_CREDITS_BELOW_TARGET")
+    if course_year == 4 and program_total < 240:
+        assert warning and "239 із 240 ECTS" in warning
+    else:
+        assert warning is None
+
+    draft = client.post("/api/v1/plans", json=body)
+    assert draft.status_code == 201, draft.text
+    submit = client.post(f"/api/v1/plans/{draft.json()['id']}/submit")
+    assert submit.status_code == 200, submit.text
 
 
 def test_missing_document_keeps_validation_available(api):

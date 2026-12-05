@@ -1,5 +1,6 @@
 """
 Використання ШІ: Codex додав логування 5xx та CORS для необроблених помилок; перевірка: pytest і Ruff.
+Використання ШІ: Codex додав машинний код конкретного порушення (#288); перевірка: pytest і OpenAPI.
 Antigravity (Gemini 4 Hydrogen) додав передачу заголовків (зокрема Retry-After) у _error_response (#298).
 
 Спільні елементи API YourPathUkma: єдиний формат помилок, пагінація, заглушка автентифікації.
@@ -42,6 +43,7 @@ _UNAUTHORIZED_MESSAGE = "Відсутній або некоректний ток
 class ErrorDetail(BaseModel):
     field: str = Field(..., description="Поле, до якого належить помилка", examples=["items.0.credits"])
     message: str = Field(..., description="Опис проблеми", examples=["Input should be greater than 0"])
+    code: str | None = Field(None, description="Машинозчитуваний код порушення", examples=["TOTAL_CREDITS_EXCEEDED"])
 
 
 class ErrorResponse(BaseModel):
@@ -196,7 +198,7 @@ def _error_response(
         resp_headers.update(headers)
     return JSONResponse(
         status_code=status_code,
-        content=body.model_dump(mode="json"),
+        content=body.model_dump(mode="json", exclude_none=True),
         headers=resp_headers,
     )
 
