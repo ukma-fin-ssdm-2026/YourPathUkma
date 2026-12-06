@@ -1,3 +1,4 @@
+// Використання ШІ: Codex оновив перевірки студентського сценарію #293. Перевірка — Vitest.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: npm test (тести спершу впали).
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
 import { useState } from "react";
@@ -32,7 +33,7 @@ describe("Button", () => {
 describe("StatusBadge", () => {
   const cases: [PlanStatus, string][] = [
     ["draft", "Чернетка"],
-    ["submitted", "Подано"],
+    ["submitted", "Актуальний план"],
     ["awaiting_deanery", "Очікує деканату"],
     ["approved", "Затверджено"],
   ];

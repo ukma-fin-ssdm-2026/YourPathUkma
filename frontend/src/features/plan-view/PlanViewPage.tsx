@@ -1,5 +1,6 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: view.test.tsx.
 // Codex узгодив дії з доступністю конструктора. Перевірка — фронтенд-тести.
+// Використання ШІ: Codex пояснив, як кредити актуального плану впливають на прогноз (#293). Перевірка — Vitest.
 import type { CSSProperties } from "react";
 import { ExternalLink, FileDown, Pencil } from "lucide-react";
 import { Link, useParams } from "react-router";
@@ -20,7 +21,7 @@ import { useExportPlan } from "./useExportPlan";
 
 const STATUS_NOTE: Record<PlanResponse["status"], string> = {
   draft: "Чернетка: ще можна редагувати",
-  submitted: "Подано на розгляд",
+  submitted: "Кредити цього плану враховуються в прогнозах наступних років",
   awaiting_deanery: "Очікує на затвердження деканатом",
   approved: "Затверджено деканатом",
 };

@@ -1,4 +1,5 @@
 import { useSession } from "../../auth/session";
+// Використання ШІ: Codex узгодив вибір актуального плану (#293). Перевірка — Vitest.
 // Використання ШІ: Codex підключив серверну перевірку заміни; перевірка: Vitest.
 // Використання ШІ: Codex виправив #220; перевірка: регресії Vitest, ESLint і TypeScript.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: page.test.tsx.
@@ -242,7 +243,7 @@ export function BuilderPage() {
   if (planQuery.data && planQuery.data.status !== "draft") {
     return (
       <Notice action={{ to: "/path/saved", label: "Збережені плани" }}>
-        Цей план уже подано, редагувати його не можна
+        Редагувати можна лише чернетку
       </Notice>
     );
   }
@@ -347,7 +348,7 @@ export function BuilderPage() {
     if (id === null) return;
     try {
       await submit.mutateAsync(id);
-      toast.success("План подано");
+      toast.success("План зроблено актуальним");
       navigate("/path/plan");
     } catch (error) {
       setErrors(describeSaveError(error as ApiError, plan!.items));
@@ -359,11 +360,16 @@ export function BuilderPage() {
   const programCreditWarning = validation.data?.warnings.find(
     (warning) => warning.code === "PROGRAM_CREDITS_BELOW_TARGET",
   );
-  const submitWarning = validation.data
+  const workloadNotice = validation.data
     ? validation.data.summary.workload_complete
-      ? "Після подання змінити його не можна."
-      : "Перевірка навантаження неповна. Перегляньте дані дисциплін і документа деканату. Після подання змінити план не можна."
-    : "Попередня перевірка ще не завершилася. Сервер перевірить план під час подання. Після подання змінити його не можна.";
+      ? null
+      : "Перевірка навантаження неповна. Перегляньте дані дисциплін і документа деканату."
+    : "Попередня перевірка ще не завершилася. Сервер перевірить план під час підтвердження.";
+  const selectionDescription = [
+    "Кредити цього плану враховуватимуться в прогнозах наступних років. Після вибору план буде доступний лише для перегляду.",
+    workloadNotice,
+    programCreditWarning?.message,
+  ].filter(Boolean).join(" ");
 
   const loadLocked = student.load_levels_mode === "auto";
   const normativeCredits = normative.reduce((sum, course) => sum + course.credits, 0);
@@ -449,7 +455,7 @@ export function BuilderPage() {
               setConfirmOpen(true);
             }}
           >
-            Подати на розгляд
+            Зробити актуальним
           </Button>
           <a href="#builder-catalog" className={`${linkGhostClass} lg:hidden`}>
             До каталогу дисциплін
@@ -555,9 +561,9 @@ export function BuilderPage() {
       />
       <ConfirmDialog
         open={confirmOpen}
-        title="Подати план?"
-        description={programCreditWarning ? `${programCreditWarning.message} ${submitWarning}` : submitWarning}
-        confirmLabel="Подати"
+        title="Зробити план актуальним?"
+        description={selectionDescription}
+        confirmLabel="Зробити актуальним"
         variant="primary"
         busy={busy || (plan.course === 4 && validation.isPending)}
         onConfirm={() => void confirmSubmit()}

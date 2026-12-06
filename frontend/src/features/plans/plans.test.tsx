@@ -1,11 +1,13 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: npm test (тести спершу впали).
 // Codex узгодив дії з доступністю конструктора. Перевірка — фронтенд-тести.
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
+// Використання ШІ: Codex перевірив статус актуального плану й доступ до власної чернетки без онбордингу (#293).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { RouterProvider, createMemoryRouter } from "react-router";
+import { appRoutes } from "../../app/routes";
 import type { PlanResponse } from "../../api/types";
 import { useSession } from "../../auth/session";
 import { db } from "../../mocks/db";
@@ -105,6 +107,24 @@ describe("PlansPage", () => {
     await userEvent.click(within(row).getByRole("link", { name: "Переглянути" }));
     expect(await screen.findByRole("heading", { name: /План на 2026/ })).toBeVisible();
     expect(screen.queryByRole("link", { name: "Редагувати" })).not.toBeInTheDocument();
+  });
+
+  it("студент без онбордингу читає власний план, а конструктор вимагає онбординг", async () => {
+    useSession.getState().setAuthenticated(authResponse());
+    db.me.student = { ...db.me.student!, onboarding_required: true, can_create_plan: false };
+    server.use(plansHandler([draft]), http.get("*/api/v1/plans/1", () => HttpResponse.json(draft)));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter(appRoutes, { initialEntries: ["/path/plan"] });
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(within(await screen.findByTestId("plan-1")).getByRole("link", { name: "Переглянути" }));
+    expect(await screen.findByRole("heading", { name: /План на 2026/ })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Редагувати" })).not.toBeInTheDocument();
+    await router.navigate("/path/create");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/onboarding"));
   });
 
   it("порожній список пояснює умову створення для адміна без профілю", async () => {
@@ -238,12 +258,12 @@ describe("PlansPage", () => {
     expect(screen.getAllByRole("link", { name: "Створити план" }).length).toBeGreaterThan(0);
   });
 
-  it("«Оновити з САЗ» неактивна з поясненням, доки синхронізація вимкнена", async () => {
-    server.use(plansHandler([draft]));
+  it("показує актуальний план поруч із чернетками й приховує персональну синхронізацію з САЗ", async () => {
+    server.use(plansHandler([draft, planFixture({ id: 2, status: "submitted" })]));
     renderPlans("all");
-    const button = await screen.findByRole("button", { name: "Оновити з САЗ" });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAttribute("title", expect.stringContaining("недоступн"));
+    expect(within(await screen.findByTestId("plan-2")).getByText("Актуальний план")).toBeVisible();
+    expect(within(screen.getByTestId("plan-1")).getByText("Чернетка")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Оновити з САЗ" })).not.toBeInTheDocument();
   });
 
   it("запитує 100 планів; «Збережені» додають status=draft, «Індивідуальний» ні", async () => {

@@ -1,4 +1,5 @@
 # Використання ШІ: Codex додав машинні коди перевірок і попередження про недобір 240 ECTS (#288); перевірка: pytest.
+# Використання ШІ: Codex узгодив вибір актуального плану (#293). Перевірка — pytest і OpenAPI.
 # Використання ШІ: Codex обмежив подання до одного активного плану на рік (#288); перевірка: pytest.
 # Використання ШІ: Codex включив нормативні кредити кандидата в прогноз #288; перевірка: pytest.
 # Використання ШІ: Codex узгодив ознаку повної перевірки #288; перевірка: pytest і генерація OpenAPI.
@@ -819,10 +820,13 @@ def validate_plan(
 @router.post(
     "/plans/{plan_id}/submit",
     response_model=PlanResponse,
-    summary="Подати індивідуальний план",
-    description="Переводить план зі статусу draft у submitted. Перевіряє всі нормативи.",
+    summary="Зробити індивідуальний план актуальним",
+    description=(
+        "Вибирає чернетку як актуальний план на навчальний рік (draft → submitted). "
+        "Перевіряє нормативи. Кредити актуального плану враховуються в прогнозах наступних років."
+    ),
     responses={
-        200: {"description": "План успішно подано"},
+        200: {"description": "План зроблено актуальним"},
         **error_responses(
             401,
             403,
@@ -831,7 +835,7 @@ def validate_plan(
             422,
             overrides={
                 404: _PLAN_NOT_FOUND,
-                409: ("PLAN_NOT_SUBMITTABLE", "Подати можна лише план у статусі draft"),
+                409: ("PLAN_NOT_SUBMITTABLE", "Зробити актуальною можна лише чернетку"),
                 422: ("PLAN_VALIDATION_FAILED", "План не проходить перевірку нормативів"),
             },
         ),
@@ -847,7 +851,7 @@ def submit_plan(
     _lock_student(db, student_id)  # перед перевіркою ліміту: див. _lock_student
     plan = _find_plan(db, plan_id, student_id, request, for_update=True)
     if plan.status != db_enums.PlanStatus.DRAFT:
-        raise ApiError(409, "PLAN_NOT_SUBMITTABLE", "Подати можна лише план у статусі draft")
+        raise ApiError(409, "PLAN_NOT_SUBMITTABLE", "Зробити актуальною можна лише чернетку")
 
     _check_course_year(plan.course_year, profile)
     existing_plan_id = db.scalar(
@@ -860,7 +864,7 @@ def submit_plan(
         .limit(1)
     )
     if existing_plan_id is not None:
-        raise ApiError(409, "ACTIVE_PLAN_ALREADY_EXISTS", "На цей навчальний рік уже є активний план")
+        raise ApiError(409, "ACTIVE_PLAN_ALREADY_EXISTS", "На цей навчальний рік уже є актуальний план")
 
     items = _plan_items(plan)
     courses = _check_catalog(db, items)  # дисципліну могли заархівувати чи змінити після створення чернетки
