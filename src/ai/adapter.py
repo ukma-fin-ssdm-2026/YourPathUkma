@@ -206,24 +206,14 @@ def _validate_and_save(
                     "INSUFFICIENT_COURSE_CANDIDATES", "Не вдалося підібрати допустимі альтернативи для плану."
                 ) from exc
 
-    # Shared evaluation uses catalog hours, never model-supplied estimates (#291).
-    from types import SimpleNamespace
-
+    # Використання ШІ: Codex підключив перевірені семестрові кредити до AI-оцінки (#289). Перевірка: pytest.
     from ..services.plan_workload import evaluate_plan_workload
 
     evaluation = evaluate_plan_workload(
         db,
         generation.student_id,
         generation.academic_year,
-        [
-            SimpleNamespace(
-                course_id=i.course_id,
-                title=course_map[i.course_id].title,
-                credits=float(course_map[i.course_id].credits),
-                trimester=db_enums.Trimester(i.trimester).number,
-            )
-            for i in plan_items_data
-        ],
+        validated_items,
         ctx.load_levels,
     )
     if evaluation.errors:

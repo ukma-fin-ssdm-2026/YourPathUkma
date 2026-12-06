@@ -1,3 +1,4 @@
+# Використання ШІ: Codex узгодив фікстури категорій із правилом #289. Перевірка: pytest.
 # Використання ШІ: Codex перевірив машинні коди та частково перенесений approved-план із plan_id; перевірка: pytest.
 # Використання ШІ: Codex додав регресії програмного ліміту з нормативними кредитами; перевірка: pytest.
 # Використання ШІ: Codex додав регресію прогнозу кредитів #288; перевірка: pytest.
@@ -434,8 +435,8 @@ def test_updating_own_draft_does_not_double_count_itself(clean_student_42_record
 
     with session_factory()() as db:
         free_course = db.get(Course, 102)
-        old_category = free_course.legacy_professional
-        free_course.legacy_professional = False
+        old_category = free_course.program_categories
+        free_course.program_categories = None
         p2 = db.get(IndividualPlan, 2)
         if p2:
             p2.status = db_enums.PlanStatus.DRAFT
@@ -472,7 +473,7 @@ def test_updating_own_draft_does_not_double_count_itself(clean_student_42_record
         assert put_res.json()["free_elective_credits"] == 4.0
     finally:
         with session_factory()() as db:
-            db.get(Course, 102).legacy_professional = old_category
+            db.get(Course, 102).program_categories = old_category
             db.execute(delete(PlanItem).where(PlanItem.plan_id == plan_id))
             db.execute(delete(IndividualPlan).where(IndividualPlan.id == plan_id))
             db.commit()

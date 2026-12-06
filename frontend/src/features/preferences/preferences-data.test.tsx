@@ -90,17 +90,21 @@ describe("usePreferences / useSavePreferences", () => {
     expect(read.result.current.data?.updated_at).toBeTruthy();
   });
 
-  it("сервер відхиляє 4 напрямки: 422 з полем direction_ids", async () => {
-    const { result } = renderHook(() => useSavePreferences(2026), { wrapper });
-    await act(async () => {
-      await expect(
-        result.current.mutateAsync({ ...defaultPreferences(2026), direction_ids: [1, 2, 3, 4] }),
-      ).rejects.toMatchObject({
-        status: 422,
-        details: [expect.objectContaining({ field: "direction_ids" })],
+  // Використання ШІ: Codex перевірив межі та посилання напрямків у деморежимі (#289). Перевірка: Vitest.
+  it.each([{ directionIds: [] }, { directionIds: [1, 2, 3, 4] }, { directionIds: [999] }])(
+    "сервер відхиляє некоректні напрямки $directionIds з полем direction_ids",
+    async ({ directionIds }) => {
+      const { result } = renderHook(() => useSavePreferences(2026), { wrapper });
+      await act(async () => {
+        await expect(
+          result.current.mutateAsync({ ...defaultPreferences(2026), direction_ids: directionIds }),
+        ).rejects.toMatchObject({
+          status: 422,
+          details: [expect.objectContaining({ field: "direction_ids" })],
+        });
       });
-    });
-  });
+    },
+  );
 
   it("сервер відхиляє викладача в обох списках: 422", async () => {
     const { result } = renderHook(() => useSavePreferences(2026), { wrapper });
@@ -108,6 +112,7 @@ describe("usePreferences / useSavePreferences", () => {
       await expect(
         result.current.mutateAsync({
           ...defaultPreferences(2026),
+          direction_ids: [1],
           preferred_instructor_ids: [7],
           unwanted_instructor_ids: [7],
         }),

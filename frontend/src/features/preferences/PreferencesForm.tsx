@@ -18,7 +18,7 @@ import { CertificateProgramField } from "./CertificateProgramField";
 import { DirectionsField } from "./DirectionsField";
 import { InstructorPicker } from "./InstructorPicker";
 import { LoadField } from "./LoadField";
-import { moveInstructor, toggleDirection } from "./preferences";
+import { hasValidDirectionCount, moveInstructor, toggleDirection } from "./preferences";
 import {
   useInstructorNames,
   usePreferences,
@@ -98,7 +98,8 @@ export function PreferencesForm({ year }: { year: number }) {
     ? `Низьке — до ${levels.low.max_hours_per_week} годин на тиждень, середнє — ${levels.medium.min_hours_per_week}–${levels.medium.max_hours_per_week}, високе — ${levels.high.min_hours_per_week}–${levels.high.max_hours_per_week}.`
     : undefined;
   const credits = me.data?.student?.credits;
-  const freeLeft = credits ? credits.free_choice_limit - credits.free_choice_used : null;
+  // Використання ШІ: Codex узгодив валідацію та залишок кредитів із сервером (#289). Перевірка: Vitest.
+  const freeLeft = credits ? Math.max(0, credits.free_choice_limit - credits.free_choice_used) : null;
   const certificatesOn = config.data?.features.certificate_programs === true;
 
   return (
@@ -202,7 +203,7 @@ export function PreferencesForm({ year }: { year: number }) {
         </p>
       ))}
       <div className="flex items-center gap-4">
-        <Button disabled={save.isPending} onClick={submit}>
+        <Button disabled={save.isPending || !hasValidDirectionCount(value.direction_ids)} onClick={submit}>
           Зберегти побажання
         </Button>
         {saved && (

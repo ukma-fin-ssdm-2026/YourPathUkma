@@ -1,4 +1,5 @@
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
+# Для #289 Codex зберіг фікстури категорій під час відкатів схеми. Перевірка: pytest.
 """
 Тести схеми БД: міграції збігаються з моделями, обмеження цілісності працюють на рівні БД.
 
@@ -22,6 +23,7 @@ def test_migrations_match_models():
     command.check(alembic_config())
 
 
+@pytest.mark.usefixtures("preserve_program_categories")
 def test_migration_0007_upgrade_downgrade():
     """Перевірка, що міграція 0007 чисто накочується і відкочується (issue #218)."""
     cfg = alembic_config()
@@ -31,6 +33,7 @@ def test_migration_0007_upgrade_downgrade():
     command.check(cfg)
 
 
+@pytest.mark.usefixtures("preserve_program_categories")
 def test_course_hours_migration_roundtrip():
     cfg = alembic_config()
     command.downgrade(cfg, "0007")

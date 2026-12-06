@@ -1,3 +1,4 @@
+# Використання ШІ: Codex узгодив тестові запити з FR-007 (#289). Перевірка: автоматизовані тести.
 """
 Схвалення елемента модерації з викладачами: `instructors` з payload потрапляють у каталог і в GET /disciplines.
 
@@ -130,7 +131,7 @@ def test_parsed_instructors_are_searchable_and_preferences_persist(admin_client,
         preferences = {
             "academic_year": 2026,
             "load_levels": {"autumn": "low", "spring": "medium", "summer": "high"},
-            "direction_ids": [],
+            "direction_ids": [1],
             "include_free_electives": True,
             "preferred_instructor_ids": [instructor["id"]],
             "unwanted_instructor_ids": [],

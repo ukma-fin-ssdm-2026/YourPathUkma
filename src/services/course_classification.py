@@ -1,6 +1,7 @@
 """Classify credits using the student's program, independently of interest tags.
 
 Використання ШІ: Codex відокремив категорії кредитів від напрямків.
+Для #289 Codex прибрав резервну категоризацію за старим прапорцем. Перевірка: pytest.
 """
 
 from ..db.base import normalize_text
@@ -22,7 +23,4 @@ def credit_category(course, specialty):
             return AcademicCategory.NORMATIVE
         if any(category.startswith("проф") for category in categories):
             return AcademicCategory.PROFESSIONAL
-        return AcademicCategory.FREE_CHOICE
-    if getattr(course, "legacy_professional", False):
-        return AcademicCategory.PROFESSIONAL
     return AcademicCategory.FREE_CHOICE

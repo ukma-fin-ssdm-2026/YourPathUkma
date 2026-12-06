@@ -2309,7 +2309,7 @@
           "Preferences"
         ],
         "summary": "Зберегти побажання на рік",
-        "description": "Створює або повністю замінює побажання. Напрямків 0–3; бажані й небажані викладачі не перетинаються, усі id мають існувати. Для 4 курсу `load_levels` ігноруються.",
+        "description": "Створює або повністю замінює побажання. Напрямків 1–3; бажані й небажані викладачі не перетинаються, усі id мають існувати. Для 4 курсу `load_levels` ігноруються.",
         "operationId": "save_preferences_api_v1_preferences__academic_year__put",
         "security": [
           {
@@ -11306,8 +11306,9 @@
             },
             "type": "array",
             "maxItems": 3,
+            "minItems": 1,
             "title": "Direction Ids",
-            "description": "0–3 напрямки"
+            "description": "1–3 напрямки"
           },
           "include_free_electives": {
             "type": "boolean",
@@ -11357,7 +11358,8 @@
         },
         "type": "object",
         "required": [
-          "academic_year"
+          "academic_year",
+          "direction_ids"
         ],
         "title": "PlanGenerationRequest",
         "description": "Тіло POST /plan-generations: як побажання, але `academic_year` обов'язковий (contract.md §3.7)."
@@ -11918,8 +11920,9 @@
             },
             "type": "array",
             "maxItems": 3,
+            "minItems": 1,
             "title": "Direction Ids",
-            "description": "0–3 напрямки"
+            "description": "1–3 напрямки"
           },
           "include_free_electives": {
             "type": "boolean",
@@ -11968,6 +11971,9 @@
           }
         },
         "type": "object",
+        "required": [
+          "direction_ids"
+        ],
         "title": "PreferencesRequest"
       },
       "PreferencesResponse": {
@@ -12699,7 +12705,7 @@
     }
   ],
   "x-ai-use": {
-    "Використання ШІ": "Codex оновив схему прогнозу кредитів (#288), збереження та вибору актуального плану (#293).",
+    "Використання ШІ": "Codex оновив схему прогнозу кредитів (#288), збереження та вибору актуального плану (#293), напрямків у побажаннях і AI-запитах (#289).",
     "Перевірка": "Звірка OpenAPI з моделями API та генерація типів клієнта."
   }
 }

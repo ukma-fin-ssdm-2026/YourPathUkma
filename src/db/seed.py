@@ -8,6 +8,7 @@
 
 Використання ШІ: файл створено за допомогою Claude (Claude Code) з даних колишніх заглушек
 src/api/routes/{disciplines,reference,plans}.py. Перевірка: pytest на SQLite і PostgreSQL.
+Для #289 Codex задав категорії демо-курсів за програмою. Перевірка: pytest.
 """
 
 from datetime import datetime, timezone
@@ -44,6 +45,9 @@ _DIRECTIONS = [
 ]
 
 _INSTRUCTORS = [(7, "Петренко І. М."), (8, "Коваленко О. В."), (9, "Мельник Т. С."), (10, "Шевченко А. П.")]
+
+_DEMO_SPECIALTY = "Інженерія програмного забезпечення"
+_PROFESSIONAL_DEMO_COURSES = {101, 102}
 
 _COURSES = [
     (101, "Функціональне програмування", "Основи функціональної парадигми.", CourseKind.ELECTIVE, 7, 2, 1, 5.0, [3, 1]),
@@ -91,7 +95,9 @@ def seed_demo_data(db: Session) -> bool:
                 saz_code=f"SAZ-{course_id}",
                 title=title,
                 title_normalized=normalize_text(title),
-                legacy_professional=bool(direction_ids),
+                program_categories=[{"name": _DEMO_SPECIALTY, "type": "Професійно-орієнтована"}]
+                if course_id in _PROFESSIONAL_DEMO_COURSES
+                else None,
                 description=description,
                 credits=credits,
                 trimester=Trimester.from_number(trimester),
@@ -114,7 +120,7 @@ def seed_demo_data(db: Session) -> bool:
         )
         if role == UserRole.STUDENT:
             user.student_profile = StudentProfile(
-                specialty="Інженерія програмного забезпечення",
+                specialty=_DEMO_SPECIALTY,
                 course_year=course_year,
                 course_year_source=CourseYearSource.SELF_DECLARED,
             )

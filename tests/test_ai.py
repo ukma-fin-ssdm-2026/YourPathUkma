@@ -1,3 +1,4 @@
+# Використання ШІ: Codex узгодив тестові запити з FR-007 (#289). Перевірка: автоматизовані тести.
 # Використання ШІ: Codex оновив налаштування тестів AI; перевірка: pytest.
 """Тести AI-генерації плану: POST/GET /plan-generations і моделі PlanGeneration (contract.md §3.7).
 
@@ -29,7 +30,7 @@ URL = "/api/v1/plan-generations"
 PAYLOAD = {
     "academic_year": 2027,
     "load_levels": {"autumn": "low", "spring": "medium", "summer": "high"},
-    "direction_ids": [],
+    "direction_ids": [1],
     "include_free_electives": True,
     "preferred_instructor_ids": [],
     "unwanted_instructor_ids": [],
@@ -305,10 +306,12 @@ def test_new_pending_generation_allowed_after_previous_finished(student_id):
         assert db.scalar(select(func.count()).select_from(PlanGeneration)) == 2
 
 
-# Використання ШІ: Codex додав перевірку знімка побажань; перевірка: pytest.
-def test_generation_rejects_missing_direction_without_creating_job(client):
-    response = client.post(URL, json={**PAYLOAD, "direction_ids": [2147483647]})
+# Використання ШІ: Codex розширив перевірку напрямків при генерації (#289). Перевірка: pytest.
+@pytest.mark.parametrize("direction_ids", [[], [1, 2, 3, 4], [2147483647]])
+def test_generation_rejects_invalid_directions_without_creating_job(client, direction_ids):
+    response = client.post(URL, json={**PAYLOAD, "direction_ids": direction_ids})
     assert response.status_code == 422
+    assert any(detail["field"] == "direction_ids" for detail in response.json()["details"])
     with session_factory()() as db:
         assert db.scalar(select(func.count()).select_from(PlanGeneration)) == 0
 

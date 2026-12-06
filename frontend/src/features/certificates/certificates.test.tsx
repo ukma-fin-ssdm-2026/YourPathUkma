@@ -153,7 +153,8 @@ describe("вибір програми в побажаннях", () => {
   });
 
   it("недоступну програму вибрати не можна, доступну можна зберегти", async () => {
-    db.preferences[2026] = { ...defaultPreferences(2026), wants_certificate: true };
+    // Використання ШІ: Codex додав обов'язковий напрямок до фікстури (#289). Перевірка: Vitest.
+    db.preferences[2026] = { ...defaultPreferences(2026), direction_ids: [1], wants_certificate: true };
     renderForm();
     const cloud = await screen.findByRole("radio", { name: /Cloud/ });
     expect(cloud).toBeDisabled();
