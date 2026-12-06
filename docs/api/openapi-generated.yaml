@@ -6718,6 +6718,10 @@ components:
           type: string
           title: Component
           default: normative
+        category:
+          anyOf:
+          - $ref: '#/components/schemas/AcademicCategory'
+          - type: 'null'
         saz_code:
           anyOf:
           - type: string
@@ -8371,5 +8375,6 @@ tags:
   description: Сертифікатні програми факультету
 x-ai-use:
   Використання ШІ: Codex оновив схему прогнозу кредитів (#288), збереження та вибору
-    актуального плану (#293).
+    актуального плану (#293). Додано категорію зіставленої дисципліни в документі
+    деканату.
   Перевірка: Звірка OpenAPI з моделями API та генерація типів клієнта.
