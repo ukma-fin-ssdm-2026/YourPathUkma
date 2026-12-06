@@ -1,3 +1,4 @@
+# Використання ШІ: Codex узгодив фікстури категорій із правилом #289. Перевірка: pytest.
 # Використання ШІ: Codex виправив фікстури змін каталогу; перевірка: pytest.
 # Використання ШІ: Codex оновив тестову задачу зі знімком; перевірка: pytest.
 # Використання ШІ: Codex забезпечив достатній каталог у тестах і додав preflight-регресії; перевірка pytest.
@@ -84,7 +85,9 @@ def cleanup_ai_data():
                         credits=3,
                         trimester=tri,
                         recommended_year=2,
-                        legacy_professional=True,
+                        program_categories=[
+                            {"name": "Інженерія програмного забезпечення", "type": "Професійно-орієнтована"}
+                        ],
                         kind=db_enums.CourseKind.ELECTIVE,
                         publication_status=db_enums.PublicationStatus.PUBLISHED,
                     )
@@ -778,7 +781,7 @@ def test_alternative_is_checked_as_complete_replacement(generation, elective_cou
     main, alt1, alt2 = elective_courses
     with session_factory()() as db:
         course = db.get(Course, alt1)
-        course.legacy_professional = False
+        course.program_categories = None
         db.commit()
     response = _make_valid_llm_response([main], [(main, [alt1, alt2])])
     with patch("src.ai.llm_client.generate", return_value=(response, 1)):
@@ -804,7 +807,7 @@ def test_ai_plan_update_rejects_newly_nonprofessional_alternative(generation, el
     with session_factory()() as db:
         plan_id = db.get(PlanGeneration, generation).plan_id
         course = db.get(Course, alt1)
-        course.legacy_professional = False
+        course.program_categories = None
         db.commit()
         item = {
             "course_id": alt1,
@@ -836,7 +839,7 @@ def test_ai_alternative_uses_server_category_and_respects_free_choice_cap(genera
     main, second, free_alt = elective_courses
     with session_factory()() as db:
         fourth = db.scalar(select(Course.id).where(Course.saz_code == "selection-fixture-autumn-2"))
-        db.get(Course, free_alt).legacy_professional = False
+        db.get(Course, free_alt).program_categories = None
         db.commit()
     response = _make_valid_llm_response([main, second], [(main, [free_alt, fourth]), (second, [free_alt, fourth])])
     with patch("src.ai.llm_client.generate", return_value=(response, 1)):

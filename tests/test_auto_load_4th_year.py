@@ -1,3 +1,4 @@
+# Використання ШІ: Codex узгодив фікстури категорій із правилом #289. Перевірка: pytest.
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
 """
 Тести автоматичного розрахунку навантаження для 4 курсу (FR-003, US-009, issue #292).
@@ -205,7 +206,9 @@ def seed_catalog_electives():
                     recommended_year=4,
                     kind=db_enums.CourseKind.ELECTIVE,
                     publication_status=db_enums.PublicationStatus.PUBLISHED,
-                    legacy_professional=True,
+                    program_categories=[
+                        {"name": "Інженерія програмного забезпечення", "type": "Професійно-орієнтована"}
+                    ],
                 )
                 db.add(course)
                 added_course_ids.append(course_id)
