@@ -899,7 +899,9 @@ Query-параметри: `limit`, `offset` (§1.5), `status` (`PlanStatus`), `a
 }
 ```
 
-Коди `errors`: `DUPLICATE_COURSE`, `ONLY_FREE_ELECTIVES`, `FREE_ELECTIVE_LIMIT_EXCEEDED`, `NORMATIVE_CONFLICT`, `NORMATIVE_NOT_ALLOWED`, `COURSE_NOT_FOUND`, `COURSE_DATA_MISMATCH`. Попередження про недобір `YEAR_CREDITS_BELOW_MIN` і `PROGRAM_CREDITS_BELOW_TARGET` повертаються в `warnings`. Помилки HTTP: `401`, `422` (лише якщо тіло не відповідає схемі, напр. `trimester: 5`).
+Сервер рахує прогноз і перевіряє ліміти за категорією освітньої програми та кредитами семестрової пропозиції. Якщо `is_free_elective` у ручному запиті не збігається з цією категорією, `validate` повертає `valid: false` і `FREE_ELECTIVE_FLAG_MISMATCH`. Та сама невідповідність під час створення, редагування чи подання ручного плану дає `422`. Під час застосування альтернативи AI-чернетки сервер заново визначає категорію й перевіряє ліміт 25 ECTS. Якщо передані кредити застаріли, запит відхиляється з `COURSE_DATA_MISMATCH`.
+
+Коди `errors`: `DUPLICATE_COURSE`, `ONLY_FREE_ELECTIVES`, `FREE_ELECTIVE_LIMIT_EXCEEDED`, `FREE_ELECTIVE_FLAG_MISMATCH`, `NORMATIVE_CONFLICT`, `NORMATIVE_NOT_ALLOWED`, `COURSE_NOT_FOUND`, `COURSE_DATA_MISMATCH`. Попередження про недобір `YEAR_CREDITS_BELOW_MIN` і `PROGRAM_CREDITS_BELOW_TARGET` повертаються в `warnings`. Помилки HTTP: `401`, `422` (лише якщо тіло не відповідає схемі, напр. `trimester: 5`).
 
 #### `POST /plans/{plan_id}/submit` ✅
 
@@ -1757,3 +1759,5 @@ Codex уточнив контракт знімка, дедлайну, коду �
 **Використання ШІ (#288).** Codex описав попередження про недобір 240 ECTS на 4 курсі. Перевірка — API-регресії й тест діалогу подання.
 
 **Використання ШІ (#293).** Codex узгодив контракт вибору актуального плану, збереження AI-пропозицій та відкладення персональної синхронізації із САЗ. Перевірка — OpenAPI й регресії API та UI.
+
+**Використання ШІ (#289).** Codex уточнив джерело категорій для прогнозу і перевірок, а також поведінку після змін каталогу. Перевірка — API-регресії ручних планів і AI-альтернатив.
