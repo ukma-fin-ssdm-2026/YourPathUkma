@@ -569,8 +569,10 @@ paths:
     post:
       tags:
       - Plans
-      summary: Подати індивідуальний план
-      description: Переводить план зі статусу draft у submitted. Перевіряє всі нормативи.
+      summary: Зробити індивідуальний план актуальним
+      description: Вибирає чернетку як актуальний план на навчальний рік (draft →
+        submitted). Перевіряє нормативи. Кредити актуального плану враховуються в
+        прогнозах наступних років.
       operationId: submit_plan_api_v1_plans__plan_id__submit_post
       security:
       - HTTPBearer: []
@@ -587,7 +589,7 @@ paths:
           title: Plan Id
       responses:
         '200':
-          description: План успішно подано
+          description: План зроблено актуальним
           content:
             application/json:
               schema:
@@ -631,7 +633,7 @@ paths:
             application/json:
               example:
                 code: PLAN_NOT_SUBMITTABLE
-                message: Подати можна лише план у статусі draft
+                message: Зробити актуальною можна лише чернетку
                 details: []
                 request_id: req_3f9a1c7e2b4d4a6e
               schema:
@@ -8359,6 +8361,6 @@ tags:
 - name: Certificates
   description: Сертифікатні програми факультету
 x-ai-use:
-  Використання ШІ: 'Codex оновив схему семестрових пропозицій та прогнозу кредитів
-    #288.'
+  Використання ШІ: Codex оновив схему прогнозу кредитів (#288), вибору актуального
+    плану (#293).
   Перевірка: Звірка OpenAPI з моделями API та генерація типів клієнта.
