@@ -111,14 +111,15 @@ const seedPlans = (): PlanResponse[] => [
   build(2, "approved", [item(DISCIPLINES[4]!), item(DISCIPLINES[8]!, true)], 2025),
 ];
 
-// Використання ШІ: Codex узгодив повідомлення про вибір актуального плану (#293). Перевірка — Vitest.
-const state = { plans: seedPlans(), nextId: 3 };
+// Використання ШІ: Codex узгодив видимість AI-пропозицій у деморежимі (#293). Перевірка — Vitest.
+const state = { plans: seedPlans(), nextId: 3, unsavedPlanIds: new Set<number>() };
 const generations = new Map<number, { task: PlanGeneration }>();
 let nextGenerationId = 1;
 
 export function resetCoreMocks(): void {
   state.plans = seedPlans();
   state.nextId = 3;
+  state.unsavedPlanIds.clear();
   generations.clear();
   nextGenerationId = 1;
 }
@@ -282,6 +283,7 @@ export const coreHandlers = [
         summer: levels.summer ?? "medium",
       };
       state.plans.push(draft);
+      state.unsavedPlanIds.add(draft.id);
       generation.task = {
         ...generation.task,
         status: "succeeded",
@@ -348,7 +350,7 @@ export const coreHandlers = [
     const url = new URL(request.url);
     const status = url.searchParams.get("status");
     const { page, pagination } = paginate(
-      state.plans.filter((p) => !status || p.status === status),
+      state.plans.filter((p) => !state.unsavedPlanIds.has(p.id) && (!status || p.status === status)),
       url,
       100,
     );
@@ -381,6 +383,9 @@ export const coreHandlers = [
     if (existing.status !== "draft")
       return apiError(409, "PLAN_NOT_EDITABLE", "Редагувати можна лише чернетку");
     const body = (await request.json()) as PlanBody;
+    if (new URL(request.url).searchParams.get("save_draft") !== "false") {
+      state.unsavedPlanIds.delete(existing.id);
+    }
     return HttpResponse.json(
       replace({
         ...build(existing.id, "draft", body.items, body.academic_year),
@@ -396,6 +401,7 @@ export const coreHandlers = [
     if (existing.status !== "draft")
       return apiError(409, "PLAN_NOT_EDITABLE", "Видалити можна лише чернетку");
     state.plans = state.plans.filter((p) => p.id !== existing.id);
+    state.unsavedPlanIds.delete(existing.id);
     return new HttpResponse(null, { status: 204 });
   }),
 
@@ -414,6 +420,7 @@ export const coreHandlers = [
     ) {
       return apiError(409, "ACTIVE_PLAN_ALREADY_EXISTS", "На цей навчальний рік уже є актуальний план");
     }
+    state.unsavedPlanIds.delete(existing.id);
     return HttpResponse.json(replace({ ...existing, status: "submitted" }));
   }),
 ];

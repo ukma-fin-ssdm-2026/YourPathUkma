@@ -186,7 +186,8 @@ def start_generation(
     "/plan-generations/{generation_id}",
     response_model=PlanGenerationResponse,
     summary="Статус AI-генерації",
-    description="Фронтенд опитує, доки статус `pending`. При `succeeded` є `plan_id` нового плану.",
+    # Використання ШІ: Codex уточнив контракт видимості пропозиції (#293). Перевірка — OpenAPI і pytest.
+    description="Фронтенд опитує, доки статус `pending`. При `succeeded` є `plan_id` незбереженої AI-пропозиції.",
     responses={
         200: {"description": "Статус отримано"},
         **error_responses(401, 404, 422, overrides={404: _GENERATION_NOT_FOUND}),

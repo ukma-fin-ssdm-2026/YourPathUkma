@@ -1,7 +1,7 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: data.test.tsx.
 // Codex уточнив підсумок кредитів і живу валідацію. Перевірка — фронтенд-тести.
 // Codex відокремив поля рекомендацій від тіла запису плану. Перевірка: Vitest.
-// Використання ШІ: Codex додав оновлення прогнозу після вибору (#293). Перевірка — Vitest.
+// Використання ШІ: Codex додав редагування AI-пропозицій до збереження й оновлення прогнозу після вибору (#293). Перевірка — Vitest.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { request } from "../../api/client";
 import type { ApiError } from "../../api/errors";
@@ -57,11 +57,15 @@ export function usePlan(id: number | null) {
 /** Новий план це POST, наявний (є id) це PUT з повною заміною. */
 export function useSavePlan() {
   const queryClient = useQueryClient();
-  return useMutation<PlanResponse, ApiError, { id: number | null; plan: BuilderPlan }>({
-    mutationFn: ({ id, plan }) =>
+  return useMutation<PlanResponse, ApiError, { id: number | null; plan: BuilderPlan; saveDraft?: boolean }>({
+    mutationFn: ({ id, plan, saveDraft }) =>
       id === null
         ? request<PlanResponse>("/plans", { method: "POST", body: planPayload(plan) })
-        : request<PlanResponse>(`/plans/${id}`, { method: "PUT", body: planPayload(plan) }),
+        : request<PlanResponse>(`/plans/${id}`, {
+            method: "PUT",
+            body: planPayload(plan),
+            query: { save_draft: saveDraft },
+          }),
     onSuccess: (saved) => {
       queryClient.setQueryData(["plan", saved.id], saved);
       void queryClient.invalidateQueries({ queryKey: ["plans"] });
