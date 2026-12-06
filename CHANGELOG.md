@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.17.3] - 2026-12-06
+
+### Bug Fixes
+
+- Clarify active plan selection and access
+  ([`5441d11`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/5441d11542f9e3e57b3bdb62efe318492a6c1ff6))
+
+
 ## [0.17.2] - 2026-12-05
 
 ### Bug Fixes
