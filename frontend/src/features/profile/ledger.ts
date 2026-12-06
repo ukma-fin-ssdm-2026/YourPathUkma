@@ -27,7 +27,8 @@ export function mergeArchivedCredits(history: AcademicYear[], documents: Deanery
   );
   const years = new Map(history.map((year) => [year.academic_year, { ...year, records: [...year.records] }]));
   const original = history.flatMap((year) => year.records);
-  const additions = original.filter((record) => record.source === "deanery_document" && !record.verified);
+  // Сервер уже додає історію до підсумків. Тут враховуємо лише рядки PDF, відсутні в історії.
+  const additions: AcademicRecord[] = [];
   const taken = new Set(original.filter((record) => record.course_id != null).map((record) => `${record.course_id}:${record.trimester}`));
 
   for (const document of documents) {

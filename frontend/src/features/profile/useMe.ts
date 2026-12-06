@@ -8,6 +8,8 @@ import type { AcademicYear, Me } from "../../api/types";
 import { useSession } from "../../auth/session";
 
 export const ME_KEY = ["me"] as const;
+// Використання ШІ: Codex узгодив оновлення кешу історії після зміни PDF. Перевірка: Vitest.
+export const ACADEMIC_HISTORY_KEY = ["academic-history"] as const;
 export const PLAN_PROFILE_REQUIRED =
   "Для створення плану потрібні курс і спеціальність у студентському профілі.";
 export const FIRST_YEAR_PLAN_NOTICE =
@@ -38,7 +40,7 @@ export function useOnboard() {
 export function useAcademicHistory() {
   const authenticated = useSession((s) => s.status === "authenticated");
   return useQuery({
-    queryKey: ["academic-history"],
+    queryKey: ACADEMIC_HISTORY_KEY,
     queryFn: ({ signal }) => request<{ years: AcademicYear[] }>("/me/academic-history", { signal }),
     enabled: authenticated,
   });
