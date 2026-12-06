@@ -2,6 +2,7 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: upload.test.tsx, documents.test.tsx.
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
 // Використання ШІ: Codex змінив компонування архіву. Перевірка: Vitest і TypeScript.
+// Використання ШІ: Codex обмежив вибір в архіві завершеними роками бакалаврату. Перевірка: upload.test.tsx.
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -14,6 +15,7 @@ import { formatCredits } from "../../lib/credits";
 import { trimesterLabel } from "../../lib/trimester";
 import { ConfirmDialog } from "../plans/ConfirmDialog";
 import { planYearFromParam } from "../../lib/planParams";
+import { useMe } from "../profile/useMe";
 import { DocumentCard } from "./DocumentCard";
 import { Dropzone } from "./Dropzone";
 import { NormativePanel } from "./NormativePanel";
@@ -47,12 +49,41 @@ function deleteMessage(error: ApiError): string {
 }
 
 export function DeaneryPage({ pollMs, archive = false }: { pollMs?: number; archive?: boolean }) {
+  return archive ? <DeaneryArchive pollMs={pollMs} /> : <DeaneryDocumentsPage pollMs={pollMs} />;
+}
+
+function DeaneryArchive({ pollMs }: { pollMs?: number }) {
+  const profile = useMe();
+  const courseYear = profile.data?.student?.course_year;
+  const today = new Date();
+  const currentYear = today.getFullYear() - Number(today.getMonth() < 8);
+
+  if (courseYear && courseYear > 1 && courseYear <= 4) {
+    return <DeaneryDocumentsPage pollMs={pollMs} archiveYears={{ min: currentYear - courseYear + 1, max: currentYear - 1 }} />;
+  }
+
+  return (
+    <Card className="grid gap-3 p-6">
+      <h1 className="font-display text-[22px]">Документи деканату</h1>
+      {profile.isPending && <p role="status">Завантажуємо навчальні роки…</p>}
+      {profile.isError && <p role="alert">Не вдалося завантажити дані профілю.</p>}
+      {profile.isSuccess && <p>{courseYear === 1
+        ? "У вас ще немає завершених навчальних років."
+        : "Архів доступний для студентів бакалаврату після завершення першого курсу."}</p>}
+    </Card>
+  );
+}
+
+function DeaneryDocumentsPage({ pollMs, archiveYears }: { pollMs?: number; archiveYears?: { min: number; max: number } }) {
+  const archive = archiveYears !== undefined;
   const [params, setParams] = useSearchParams();
   const limits = useConfig().data?.limits;
   const currentYear = new Date().getFullYear() - (new Date().getMonth() < 8 ? 1 : 0);
-  const minYear = Math.min(limits?.academic_year_min ?? 2024, currentYear - 3);
-  const year = planYearFromParam(params.get("year"), { ...limits, academic_year_min: minYear } as NonNullable<typeof limits>);
-  const maxYear = limits?.academic_year_max ?? 2030;
+  const minYear = archiveYears?.min ?? Math.min(limits?.academic_year_min ?? 2024, currentYear - 3);
+  const maxYear = archiveYears?.max ?? limits?.academic_year_max ?? 2030;
+  const year = planYearFromParam(params.get("year"), {
+    ...limits, academic_year_min: minYear, academic_year_max: maxYear,
+  } as NonNullable<typeof limits>);
   const years = Array.from({ length: maxYear - minYear + 1 }, (_, index) => minYear + index);
 
   const upload = useUploadDocument();
