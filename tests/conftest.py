@@ -88,6 +88,23 @@ def fake_session():
 
 
 @pytest.fixture
+def preserve_program_categories():
+    """Використання ШІ: Codex відновлює фікстури #289 після тестових відкатів схеми. Перевірка: pytest."""
+    from sqlalchemy import select
+
+    from src.db.models.catalog import Course
+
+    with session_factory()() as db:
+        categories = db.execute(select(Course.id, Course.program_categories)).all()
+    yield
+    with session_factory()() as db:
+        for course_id, program_categories in categories:
+            course = db.get(Course, course_id)
+            course.program_categories = program_categories
+        db.commit()
+
+
+@pytest.fixture
 def make_item():
     """Фабрика елементів модерації без БД: зміни за замовчуванням можна перевизначити іменованими аргументами."""
 

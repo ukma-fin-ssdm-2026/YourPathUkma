@@ -7,6 +7,7 @@
 Перевірка: pytest на PostgreSQL.
 Використання ШІ: оновлено перевірки експорту для реального PDF (#296) за допомогою Antigravity
 (Gemini 2.5 Pro). Перевірка: pytest.
+Для #289 Codex зберіг фікстури категорій під час відкату схеми. Перевірка: pytest.
 """
 
 from contextlib import contextmanager
@@ -241,6 +242,7 @@ def test_preferences_certificate_reference(client, program_with_entries):
     assert client.get(url).json()["certificate_program_id"] is None
 
 
+@pytest.mark.usefixtures("preserve_program_categories")
 def test_preferences_certificate_migration(test_database, program_with_entries):
     config = alembic_config(test_database)
     program_id = program_with_entries["program_id"]
