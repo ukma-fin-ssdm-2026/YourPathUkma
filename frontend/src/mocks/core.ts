@@ -111,6 +111,7 @@ const seedPlans = (): PlanResponse[] => [
   build(2, "approved", [item(DISCIPLINES[4]!), item(DISCIPLINES[8]!, true)], 2025),
 ];
 
+// Використання ШІ: Codex узгодив повідомлення про вибір актуального плану (#293). Перевірка — Vitest.
 const state = { plans: seedPlans(), nextId: 3 };
 const generations = new Map<number, { task: PlanGeneration }>();
 let nextGenerationId = 1;
@@ -402,7 +403,7 @@ export const coreHandlers = [
     const existing = find(params.id);
     if (!existing) return planNotFound();
     if (existing.status !== "draft")
-      return apiError(409, "PLAN_NOT_SUBMITTABLE", "Подати можна лише чернетку");
+      return apiError(409, "PLAN_NOT_SUBMITTABLE", "Зробити актуальною можна лише чернетку");
     if (
       state.plans.some(
         (plan) =>
@@ -411,7 +412,7 @@ export const coreHandlers = [
           plan.status !== "draft",
       )
     ) {
-      return apiError(409, "ACTIVE_PLAN_ALREADY_EXISTS", "На цей навчальний рік уже є активний план");
+      return apiError(409, "ACTIVE_PLAN_ALREADY_EXISTS", "На цей навчальний рік уже є актуальний план");
     }
     return HttpResponse.json(replace({ ...existing, status: "submitted" }));
   }),

@@ -1,3 +1,4 @@
+// Використання ШІ: Codex відкрив перегляд власних планів до завершення онбордингу (#293). Перевірка — Vitest і TypeScript.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: npm run typecheck, auth-ui.test.tsx.
 import { Navigate, useLocation, type RouteObject } from "react-router";
 import { CallbackPage } from "../auth/CallbackPage";
@@ -49,22 +50,27 @@ export const appRoutes: RouteObject[] = [
             element: <ConnectedLayout />,
             children: [
               {
-                element: <RequireOnboarded />,
+                path: "/path",
+                element: <PathLayout />,
                 children: [
-                  { path: "/", element: <ProfilePage /> },
+                  { path: "plan", element: <PlansPage mode="all" /> },
+                  { path: "saved", element: <PlansPage mode="saved" /> },
+                  { path: "plan/:id", element: <PlanViewPage /> },
                   {
-                    path: "/path",
-                    element: <PathLayout />,
+                    element: <RequireOnboarded />,
                     children: [
-                      { path: "plan", element: <PlansPage mode="all" /> },
-                      { path: "saved", element: <PlansPage mode="saved" /> },
                       { path: "create", element: <BuilderPage /> },
                       { path: "documents", element: <DeaneryPage archive /> },
                       { path: "create/document", element: <LegacyDeaneryRoute /> },
                       { path: "create/preferences", element: <PreferencesPage /> },
-                      { path: "plan/:id", element: <PlanViewPage /> },
                     ],
                   },
+                ],
+              },
+              {
+                element: <RequireOnboarded />,
+                children: [
+                  { path: "/", element: <ProfilePage /> },
                   { path: "/catalog", element: <CatalogPage /> },
                   { path: "/certificates", element: <CertificatesPage /> },
                   { path: "/certificates/:id", element: <CertificateDetailPage /> },

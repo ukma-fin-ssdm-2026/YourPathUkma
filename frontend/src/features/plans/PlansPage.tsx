@@ -1,6 +1,7 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: plans.test.tsx.
 // Codex узгодив дії з доступністю конструктора. Перевірка — фронтенд-тести.
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
+// Використання ШІ: Codex прибрав дію синхронізації та зберіг перегляд чернеток (#293). Перевірка — Vitest.
 import { useMemo, useState, type CSSProperties } from "react";
 import { Compass, Plus } from "lucide-react";
 import { Link } from "react-router";
@@ -179,7 +180,10 @@ function PlansList({ mode }: { mode: "all" | "saved" }) {
                   </td>
                   <td className="px-3.5 py-3">
                     <div className="flex justify-end gap-2">
-                      {plan.status === "draft" && canCreate ? (
+                      <Link to={`/path/plan/${plan.id}`} className={linkGhostClass}>
+                        Переглянути
+                      </Link>
+                      {plan.status === "draft" && canCreate && (
                         <>
                           <Link to={`/path/create?plan=${plan.id}`} className={linkButtonSmClass}>
                             Редагувати
@@ -195,10 +199,6 @@ function PlansList({ mode }: { mode: "all" | "saved" }) {
                             Видалити
                           </Button>
                         </>
-                      ) : (
-                        <Link to={`/path/plan/${plan.id}`} className={linkGhostClass}>
-                          Переглянути
-                        </Link>
                       )}
                     </div>
                   </td>
@@ -218,11 +218,6 @@ function PlansList({ mode }: { mode: "all" | "saved" }) {
           {mode === "saved" ? "Збережені плани" : "Індивідуальні плани"}
         </h1>
         <div className="flex gap-2.5">
-          {mode === "all" && (
-            <Button variant="ghost" disabled title="Синхронізація з САЗ поки недоступна">
-              Оновити з САЗ
-            </Button>
-          )}
           {canCreate && (
             <Link to="/path/create" className={linkButtonClass}>
               Новий план

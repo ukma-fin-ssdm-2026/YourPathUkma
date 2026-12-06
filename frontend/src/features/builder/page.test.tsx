@@ -1,3 +1,4 @@
+// Використання ШІ: Codex оновив перевірки студентського сценарію #293. Перевірка — Vitest.
 // Використання ШІ: Codex перевірив збереження заміни через API; перевірка: Vitest.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: npm test (тести спершу впали).
 // Codex додав регресії генерації й заміни. Перевірка: Vitest.
@@ -357,7 +358,7 @@ describe("BuilderPage: недоступний план", () => {
     server.use(...plansCrudHandlers([planFixture({ id: 3, status: "submitted" })]).handlers);
     renderPage("/path/create?year=2026&plan=3");
     expect(
-      await screen.findByText("Цей план уже подано, редагувати його не можна"),
+      await screen.findByText("Редагувати можна лише чернетку"),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Збережені плани" })).toHaveAttribute(
       "href",

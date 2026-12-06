@@ -1,3 +1,4 @@
+// Використання ШІ: Codex оновив перевірки студентського сценарію #293. Перевірка — Vitest.
 // Використання ШІ: Codex додав регресії помилок і попереджень подання (#288); перевірка: Vitest.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: npm test (тести спершу впали).
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
@@ -94,10 +95,10 @@ describe("describeSaveError", () => {
 
   it("409 коди мають людські тексти", () => {
     expect(describeSaveError(new ApiError(409, "PLAN_NOT_EDITABLE", "x"), items).form).toEqual([
-      "Цей план уже подано, редагувати його не можна",
+      "Редагувати можна лише чернетку",
     ]);
     expect(describeSaveError(new ApiError(409, "PLAN_NOT_SUBMITTABLE", "x"), items).form).toEqual([
-      "Подати можна лише чернетку",
+      "Зробити актуальною можна лише чернетку",
     ]);
   });
 
@@ -151,7 +152,7 @@ function asStudent3() {
 const add = async (title: string) =>
   userEvent.click(await screen.findByRole("button", { name: `Додати ${title}` }));
 const saveButton = () => screen.getByRole("button", { name: "Зберегти чернетку" });
-const submitButton = () => screen.getByRole("button", { name: "Подати на розгляд" });
+const submitButton = () => screen.getByRole("button", { name: "Зробити актуальним" });
 
 beforeEach(() => {
   useSession.getState().setAuthenticated(authResponse());
@@ -302,7 +303,7 @@ describe("збереження чернетки", () => {
     await userEvent.click(screen.getByRole("button", { name: "Прибрати Мова Haskell" }));
     await userEvent.click(saveButton());
     expect(
-      await screen.findByText("Цей план уже подано, редагувати його не можна"),
+      await screen.findByText("Редагувати можна лише чернетку"),
     ).toBeInTheDocument();
   });
 });
@@ -322,9 +323,10 @@ describe("подання", () => {
     await add("Машинне навчання");
     await userEvent.click(submitButton());
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText("Подати план?")).toBeInTheDocument();
+    expect(within(dialog).getByText("Зробити план актуальним?")).toBeInTheDocument();
+    expect(within(dialog).getByText(/Кредити цього плану враховуватимуться в прогнозах наступних років/)).toBeVisible();
     expect(await within(dialog).findByText(/Перевірка навантаження неповна/)).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Подати" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Зробити актуальним" }));
     expect(await screen.findByText("список планів")).toBeInTheDocument();
     expect(crud.calls.post).toBe(1);
     expect(submits).toBe(1);
@@ -350,8 +352,8 @@ describe("подання", () => {
     await add("Машинне навчання");
     await userEvent.click(submitButton());
     const dialog = within(screen.getByRole("dialog"));
-    const confirm = dialog.getByRole("button", { name: "Подати" });
-    expect(await dialog.findByText((content) => content.startsWith(message))).toBeInTheDocument();
+    const confirm = dialog.getByRole("button", { name: "Зробити актуальним" });
+    expect(await dialog.findByText((content) => content.includes(message))).toBeInTheDocument();
     expect(confirm).toBeEnabled();
     await userEvent.click(confirm);
     expect(await screen.findByText("список планів")).toBeInTheDocument();
@@ -371,8 +373,8 @@ describe("подання", () => {
   });
 
   it.each([
-    ["PLAN_NOT_SUBMITTABLE", "Подати можна лише чернетку"],
-    ["ACTIVE_PLAN_ALREADY_EXISTS", "На цей навчальний рік уже є активний план. Перегляньте його в списку планів."],
+    ["PLAN_NOT_SUBMITTABLE", "Зробити актуальною можна лише чернетку"],
+    ["ACTIVE_PLAN_ALREADY_EXISTS", "На цей навчальний рік уже є актуальний план. Перегляньте його в списку планів."],
   ])("409 %s лишає користувача на сторінці з поясненням", async (code, message) => {
     server.use(
       ...plansCrudHandlers().handlers,
@@ -387,7 +389,7 @@ describe("подання", () => {
     await add("Машинне навчання");
     await userEvent.click(submitButton());
     await userEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "Подати" }),
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Зробити актуальним" }),
     );
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(screen.queryByText("список планів")).not.toBeInTheDocument();

@@ -1,6 +1,7 @@
+// Використання ШІ: Codex позначив submitted як актуальний план (#293). Перевірка — ui.test.tsx.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic), оновлено іконки за допомогою Antigravity (Google DeepMind). Перевірка: ui.test.tsx.
 import type { ReactNode } from "react";
-import { CheckCircle2, Clock, FileEdit, Send } from "lucide-react";
+import { CheckCircle2, Clock, FileEdit } from "lucide-react";
 
 export type PlanStatus = "draft" | "submitted" | "awaiting_deanery" | "approved";
 
@@ -35,7 +36,7 @@ export function Badge({
 
 const statusView: Record<PlanStatus, { tone: Tone; label: string; icon: ReactNode }> = {
   draft: { tone: "neutral", label: "Чернетка", icon: <FileEdit className="size-3" strokeWidth={2} /> },
-  submitted: { tone: "info", label: "Подано", icon: <Send className="size-3" strokeWidth={2} /> },
+  submitted: { tone: "info", label: "Актуальний план", icon: <CheckCircle2 className="size-3" /> },
   awaiting_deanery: {
     tone: "warn",
     label: "Очікує деканату",

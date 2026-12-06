@@ -1,11 +1,13 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: data.test.tsx.
 // Codex уточнив підсумок кредитів і живу валідацію. Перевірка — фронтенд-тести.
 // Codex відокремив поля рекомендацій від тіла запису плану. Перевірка: Vitest.
+// Використання ШІ: Codex додав оновлення прогнозу після вибору (#293). Перевірка — Vitest.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { request } from "../../api/client";
 import type { ApiError } from "../../api/errors";
 import type { PlanResponse, PlanValidationResponse } from "../../api/types";
 import { useDebouncedValue } from "../catalog/useDebouncedValue";
+import { ME_KEY } from "../profile/useMe";
 import type { BuilderPlan } from "./plan";
 
 /**
@@ -71,6 +73,13 @@ export function useSubmitPlan() {
   const queryClient = useQueryClient();
   return useMutation<PlanResponse, ApiError, number>({
     mutationFn: (id) => request<PlanResponse>(`/plans/${id}/submit`, { method: "POST" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["plans"] }),
+    onSuccess: async (selected) => {
+      queryClient.setQueryData(["plan", selected.id], selected);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["plans"] }),
+        queryClient.invalidateQueries({ queryKey: ME_KEY }),
+        queryClient.invalidateQueries({ queryKey: ["validate"], refetchType: "none" }),
+      ]);
+    },
   });
 }
