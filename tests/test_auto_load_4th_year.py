@@ -1,3 +1,4 @@
+# Використання ШІ: Codex узгодив тестові запити з FR-007 (#289). Перевірка: автоматизовані тести.
 # Використання ШІ: Codex узгодив фікстури категорій із правилом #289. Перевірка: pytest.
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
 """
@@ -242,7 +243,7 @@ def _make_dummy_preferences(load_level: str = "medium") -> dict:
     return {
         "academic_year": ACADEMIC_YEAR,
         "load_levels": {"autumn": load_level, "spring": load_level, "summer": load_level},
-        "direction_ids": [],
+        "direction_ids": [1],
         "include_free_electives": True,
         "preferred_instructor_ids": [],
         "unwanted_instructor_ids": [],
@@ -433,7 +434,7 @@ def test_api_plans_create_4th_year_assigns_auto_load(setup_4th_year_student, see
     # 2. Зберігаємо побажання для розрахунку auto load levels
     pref_payload = {
         "academic_year": ACADEMIC_YEAR,
-        "direction_ids": [],
+        "direction_ids": [1],
         "include_free_electives": True,
         "preferred_instructor_ids": [],
         "unwanted_instructor_ids": [],

@@ -38,6 +38,7 @@ router = APIRouter(prefix="/api/v1", tags=["Preferences"])
 logger = logging.getLogger(__name__)
 
 MAX_DIRECTIONS = 3  # FR-007
+MIN_DIRECTIONS = 1  # Використання ШІ: Codex узгодив межі FR-007 (#289). Перевірка: pytest.
 MAX_INSTRUCTOR_IDS = 50
 
 _NOT_FOUND = ("PREFERENCES_NOT_FOUND", "Побажань на 2026 рік ще не збережено")
@@ -52,7 +53,7 @@ class PreferencesRequest(BaseModel):
         default_factory=LoadLevels, description="Для 4 курсу ігнорується: рівні розраховує сервер (FR-003)"
     )
     direction_ids: List[Annotated[int, Field(gt=0, le=MAX_DATABASE_ID)]] = Field(
-        default_factory=list, max_length=MAX_DIRECTIONS, description="0–3 напрямки"
+        min_length=MIN_DIRECTIONS, max_length=MAX_DIRECTIONS, description="1–3 напрямки"
     )
     include_free_electives: bool = Field(True, description="false — лише профорієнтовні")
     preferred_instructor_ids: List[Annotated[int, Field(gt=0, le=MAX_DATABASE_ID)]] = Field(
@@ -212,7 +213,7 @@ def validate_preference_references(
     response_model=PreferencesResponse,
     summary="Зберегти побажання на рік",
     description=(
-        "Створює або повністю замінює побажання. Напрямків 0–3; бажані й небажані викладачі не перетинаються, "
+        "Створює або повністю замінює побажання. Напрямків 1–3; бажані й небажані викладачі не перетинаються, "
         "усі id мають існувати. Для 4 курсу `load_levels` ігноруються."
     ),
     responses={

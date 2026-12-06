@@ -1,3 +1,4 @@
+# Використання ШІ: Codex узгодив тестові запити з FR-007 (#289). Перевірка: автоматизовані тести.
 """Регресійні тести до пунктів 1–3 і 5 рев'ю (подання плану, звірка сертифікатів, онбординг, експорт).
 
 Пункт 4 (ліміт генерацій у UTC) лежить у tests/test_ai.py.
@@ -228,12 +229,12 @@ def test_certificate_directions_preserve_order(admin_client, program_with_entrie
 def test_preferences_certificate_reference(client, program_with_entries):
     program_id = program_with_entries["program_id"]
     url = "/api/v1/preferences/2029"
-    response = client.put(url, json={"certificate_program_id": program_id})
+    response = client.put(url, json={"direction_ids": [1], "certificate_program_id": program_id})
     assert response.status_code == 200
     assert response.json()["certificate_program_id"] == program_id
 
     for invalid_id in (0, -1, 2**63, 2**63 - 1):
-        assert client.put(url, json={"certificate_program_id": invalid_id}).status_code == 422
+        assert client.put(url, json={"direction_ids": [1], "certificate_program_id": invalid_id}).status_code == 422
     assert client.get(url).json()["certificate_program_id"] == program_id
 
     with session_factory()() as db:
