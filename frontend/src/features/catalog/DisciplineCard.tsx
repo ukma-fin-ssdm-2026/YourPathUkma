@@ -7,6 +7,7 @@ import type { Discipline } from "../../api/types";
 import { creditsWord, formatCredits } from "../../lib/credits";
 import { trimesterLabel, type Trimester } from "../../lib/trimester";
 import { Card } from "../../ui/Card";
+import { CreditCategoryBadge } from "../../ui/CreditCategoryBadge";
 
 const tagClass = "rounded-full px-2 py-px text-[11px] ring-1 ring-inset";
 
@@ -29,9 +30,8 @@ export function DisciplineCard({
       style={{ "--i": Math.min(index, 8) } as CSSProperties}
     >
       <div className="flex flex-wrap gap-1.5">
-        {discipline.credit_category === "free_choice" && (
-          <span className={`${tagClass} text-violet-text ring-violet`}>вільний вибір</span>
-        )}
+        {/* Використання ШІ: Codex узгодив позначку із серверною категорією (#289). Перевірка: Vitest. */}
+        <CreditCategoryBadge category={discipline.credit_category} />
         {directions.slice(0, 3).map((direction) => (
           <span key={direction} className={`${tagClass} text-cobalt ring-cobalt`}>{direction}</span>
         ))}

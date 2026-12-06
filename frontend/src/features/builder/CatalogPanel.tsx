@@ -5,13 +5,14 @@ import { ApiError } from "../../api/errors";
 import type { Discipline } from "../../api/types";
 import { creditsWord, formatCredits } from "../../lib/credits";
 import { trimesterLabel, type Trimester } from "../../lib/trimester";
+import { CreditCategoryBadge } from "../../ui/CreditCategoryBadge";
 import { Segmented } from "../../ui/Segmented";
 import { Pagination } from "../catalog/Pagination";
 import { PAGE_SIZE, type DisciplineFilters } from "../catalog/filters";
 import { useDebouncedValue } from "../catalog/useDebouncedValue";
 import { useDirections, useDisciplines } from "../catalog/useDisciplines";
 import { DraggableRow } from "./dnd";
-import { isFreeElective, type BuilderPlan } from "./plan";
+import type { BuilderPlan } from "./plan";
 
 const TRIMESTERS = [
   { value: 0, label: "Усі" },
@@ -35,12 +36,10 @@ const REASON: Record<Exclude<RowState, "available">, string> = {
 export function CatalogRow({
   discipline,
   state,
-  free,
   onAdd,
 }: {
   discipline: Discipline;
   state: RowState;
-  free: boolean;
   onAdd: (discipline: Discipline) => void;
 }) {
   const disabled = state !== "available";
@@ -71,15 +70,8 @@ export function CatalogRow({
             </small>
           )}
         <div className="mt-1 flex flex-wrap gap-1.5 text-[11px]">
-          {free ? (
-            <span className="rounded-full px-2 py-px text-violet-text ring-1 ring-inset ring-violet">
-              вільний вибір
-            </span>
-          ) : (
-            <span className="rounded-full px-2 py-px text-cobalt ring-1 ring-inset ring-cobalt">
-              профорієнтовна
-            </span>
-          )}
+          {/* Використання ШІ: Codex узгодив позначку з каталогом (#289). Перевірка: Vitest. */}
+          <CreditCategoryBadge category={discipline.credit_category} />
           {disabled && <span className="text-ink-2">{REASON[state]}</span>}
         </div>
       </div>
@@ -183,7 +175,6 @@ export function CatalogPanel({
               <CatalogRow
                 discipline={discipline}
                 state={state}
-                free={isFreeElective(discipline)}
                 onAdd={onAdd}
               />
             );

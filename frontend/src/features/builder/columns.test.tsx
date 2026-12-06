@@ -43,9 +43,11 @@ describe("PlanItemCard", () => {
     expect(screen.getByText("вільний вибір")).toBeInTheDocument();
   });
 
-  it("не показує тег для профорієнтової дисципліни", () => {
+  // Використання ШІ: Codex перевірив позначку профорієнтовної дисципліни (#289). Перевірка: Vitest.
+  it("показує категорію профорієнтовної дисципліни", () => {
     render(<PlanItemCard item={item(1, 5)} onRemove={() => {}} />);
     expect(screen.queryByText("вільний вибір")).not.toBeInTheDocument();
+    expect(screen.getByText("профорієнтовна")).toBeInTheDocument();
   });
 
   it("«Прибрати» викликає onRemove з course_id", async () => {
