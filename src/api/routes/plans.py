@@ -75,6 +75,7 @@ from ..onboarding import get_onboarded_student
 from ..plan_checks import (
     ACTIVE_PLAN_STATUSES,
     already_counted,
+    archived_course_violations,
     conflicting_offering,
     enforce_plan_rules,
     enforce_submit_rules,
@@ -763,6 +764,11 @@ def validate_plan(
     total = round(sum(item.credits for item in normalized), 1)
     free = round(sum(item.credits for item in normalized if item.is_free_elective), 1)
     credit_summary = get_student_credit_summary(db, student_id, candidate_academic_year=payload.academic_year)
+    # Використання ШІ: Codex узгодив перевірку чернетки з обліком архівних PDF. Перевірка: pytest.
+    errors.extend(
+        RuleIssue(code=v.code, message=v.message, field=v.field)
+        for v in archived_course_violations(credit_summary, normalized)
+    )
     if not credit_summary.complete:
         errors.append(
             RuleIssue(code="CREDITS_DATA_INCOMPLETE", message="Бракує кредитів у зобов’язаннях", field="items")

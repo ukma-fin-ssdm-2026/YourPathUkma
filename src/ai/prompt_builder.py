@@ -34,10 +34,10 @@ from sqlalchemy.orm import Session
 from ..api.plan_checks import normative_course_ids as fetch_normative_course_ids
 from ..db import enums as db_enums
 from ..db.models.catalog import CertificateProgram, Course, Direction
-from ..db.models.history import AcademicRecord
 from ..db.models.plans import IndividualPlan
 from ..db.models.preferences import PlanPreferences
 from ..db.models.users import StudentProfile
+from ..services.academic_history import load_completed_history
 from ..services.course_classification import credit_category
 from ..services.plan_rules import FREE_ELECTIVE_LIMIT
 
@@ -217,7 +217,16 @@ def build_context(
                 row["weekly_hours"] += float(hours)
 
     # --- Академічна історія студента (лише власна, FR-005, AGENTS.md §5) ---
-    history_records = db.scalars(select(AcademicRecord).where(AcademicRecord.student_id == student_id)).all()
+    # Використання ШІ: Codex додав архівні PDF до історії AI. Перевірка: pytest.
+    history = load_completed_history(db, student_id)
+    excluded_course_ids = sorted(
+        set(excluded_course_ids) | {course_id for year, course_id in history.archived_courses if year < academic_year}
+    )
+    history_records = [
+        record
+        for record in history.records
+        if record.source != db_enums.RecordSource.DEANERY_DOCUMENT or record.academic_year < academic_year
+    ]
 
     history_professional_ids: list[int] = []
     history_free_choice_ids: list[int] = []
@@ -228,8 +237,6 @@ def build_context(
     by_course = {course.id: course for course in all_elective_courses}
     records_by_course = {}
     for rec in history_records:
-        if rec.source == db_enums.RecordSource.DEANERY_DOCUMENT and not rec.verified:
-            continue
         if rec.course_id is not None:
             records_by_course.setdefault(rec.course_id, []).append(rec)
     partial_continuations = set()
@@ -243,8 +250,6 @@ def build_context(
             partial_continuations.add(course_id)
 
     for rec in history_records:
-        if rec.source == db_enums.RecordSource.DEANERY_DOCUMENT and not rec.verified:
-            continue
         if rec.course_id is None:
             continue
         if rec.category == db_enums.AcademicCategory.FREE_CHOICE:

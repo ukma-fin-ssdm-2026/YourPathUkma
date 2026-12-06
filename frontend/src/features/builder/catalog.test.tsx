@@ -1,4 +1,5 @@
 // Використання ШІ: Codex виправив #220; перевірка: Vitest та TypeScript.
+// Використання ШІ: Codex перевірив сумісне застосування пошуку й факультету через Vitest.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: npm test (тести спершу впали).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -50,6 +51,37 @@ function renderPanel(props: Partial<React.ComponentProps<typeof CatalogPanel>> =
 
 beforeEach(() => {
   server.use(directionsHandler(["Data Science", "Cybersecurity"]));
+});
+
+it("поєднує пошук і факультет та повертається на першу сторінку", async () => {
+  const requests: URLSearchParams[] = [];
+  const faculty = "Факультет інформатики";
+  server.use(
+    http.get("*/api/v1/disciplines/faculties", () => HttpResponse.json({ faculties: [faculty] })),
+    http.get("*/api/v1/disciplines", ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      requests.push(params);
+      const filtered = params.get("q") === "Машинне" && params.get("faculty") === faculty;
+      return HttpResponse.json({
+        disciplines: filtered ? [pro] : [pro, free],
+        pagination: { limit: Number(params.get("limit")), offset: Number(params.get("offset")), total: filtered ? 1 : 40, has_more: !filtered },
+      });
+    }),
+  );
+  renderPanel();
+  await screen.findByText(free.title);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Далі" }));
+  await waitFor(() => expect(Number(requests.at(-1)?.get("offset"))).toBeGreaterThan(0));
+  await user.selectOptions(screen.getByLabelText("Факультет"), faculty);
+  await user.type(screen.getByRole("searchbox", { name: "Пошук дисциплін" }), "Машинне");
+  await waitFor(() => expect(requests.at(-1)?.get("q")).toBe("Машинне"));
+  expect(requests.at(-1)?.get("faculty")).toBe(faculty);
+  expect(requests.at(-1)?.get("offset")).toBe("0");
+  await waitFor(() => {
+    expect(screen.getByText(pro.title)).toBeInTheDocument();
+    expect(screen.queryByText(free.title)).not.toBeInTheDocument();
+  });
 });
 
 describe("CatalogPanel: рядки", () => {

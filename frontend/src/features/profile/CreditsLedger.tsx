@@ -1,11 +1,9 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic), додано інтерактивне підсвічування за допомогою Antigravity (Google DeepMind). Перевірка: profile.test.tsx.
+// Codex додав кредити з архіву САЗ. Перевірка: profile.test.tsx.
 import { useState, type CSSProperties } from "react";
 import type { AcademicYear } from "../../api/types";
 import { creditsWord, formatCredits } from "../../lib/credits";
 import { buildLedgerRow, sumByCategory } from "./ledger";
-
-const isDocumentOnly = (record: AcademicYear["records"][number]) =>
-  record.source === "deanery_document" && !record.verified;
 
 const COURSES = [1, 2, 3, 4];
 
@@ -31,9 +29,10 @@ function Row({
   data: AcademicYear | undefined;
   highlighted: ToneKey | null;
 }) {
-  const filteredRecords = data?.records.filter((record) => !isDocumentOnly(record)) ?? [];
-  const row = buildLedgerRow(filteredRecords);
-  const breakdown = data ? sumByCategory(filteredRecords) : null;
+  const records = data?.records ?? [];
+  const yearLabel = data ? academicYearLabel(data.academic_year) : undefined;
+  const row = buildLedgerRow(records);
+  const breakdown = data ? sumByCategory(records) : null;
   const titleText = breakdown
     ? `${course} курс (${academicYearLabel(data!.academic_year)}): Норм. ${formatCredits(breakdown.normative)} · Проф. ${formatCredits(breakdown.professional)} · Вільн. ${formatCredits(breakdown.free_choice)}`
     : `${course} курс: даних немає`;
@@ -52,13 +51,15 @@ function Row({
   );
   return (
     <div
+      role="group"
+      aria-label={yearLabel ? `${course} курс · ${yearLabel}` : `${course} курс`}
       title={titleText}
       className="group grid grid-cols-[78px_1fr_64px] items-center gap-4 rounded-lg px-1.5 py-1 transition-colors duration-150 hover:bg-paper/70"
     >
       <div className="font-semibold">
         {course} курс
         <small className="block text-xs font-normal text-ink-2">
-          {data ? academicYearLabel(data.academic_year) : " "}
+          {yearLabel ?? " "}
         </small>
       </div>
       <div className="grid grid-cols-[repeat(60,1fr)] gap-0.5" aria-hidden="true">
@@ -74,7 +75,7 @@ function Row({
 export function CreditsLedger({ years }: { years: AcademicYear[] }) {
   const [highlighted, setHighlighted] = useState<ToneKey | null>(null);
   const totals = sumByCategory(
-    years.flatMap((year) => year.records).filter((record) => !isDocumentOnly(record)),
+    years.flatMap((year) => year.records),
   );
   const total = totals.normative + totals.professional + totals.free_choice;
   const summary =
@@ -87,7 +88,8 @@ export function CreditsLedger({ years }: { years: AcademicYear[] }) {
   ];
   return (
     <div>
-      <div role="img" aria-label={summary} className="grid gap-1.5">
+      <span role="img" aria-label={summary} className="sr-only" />
+      <div className="grid gap-1.5">
         {COURSES.map((course) => (
           <Row
             key={course}

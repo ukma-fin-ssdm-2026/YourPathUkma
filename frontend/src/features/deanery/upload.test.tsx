@@ -8,18 +8,20 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse, delay } from "msw";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import { setAccessToken } from "../../api/token";
+import { useSession } from "../../auth/session";
 import { db } from "../../mocks/db";
+import { authResponse, emptyMe } from "../../mocks/fixtures";
 import { server } from "../../mocks/server";
 import { configHandler } from "../../test/handlers";
 import { DeaneryPage } from "./DeaneryPage";
 
 const MAX = 10_485_760;
 
-function renderPage(entry = "/path/create/document?year=2026", pollMs?: number) {
+function renderPage(entry = "/path/create/document?year=2026", pollMs?: number, archive = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter(
     [
-      { path: "/path/create/document", element: <DeaneryPage pollMs={pollMs} /> },
+      { path: "/path/create/document", element: <DeaneryPage pollMs={pollMs} archive={archive} /> },
       { path: "/path/create", element: <p>конструктор</p> },
     ],
     { initialEntries: [entry] },
@@ -38,6 +40,29 @@ const fileInput = () => screen.getByLabelText("Файл документа де�
 beforeEach(() => {
   setAccessToken("t");
   server.use(configHandler());
+});
+
+// Використання ШІ: Codex перевірив обмеження архіву завершеними роками через Vitest.
+it.each([1, 3] as const)("архів показує лише завершені роки для %s курсу", async (courseYear) => {
+  useSession.getState().setAuthenticated(authResponse());
+  const me = emptyMe();
+  server.use(http.get("*/api/v1/me", () => HttpResponse.json({
+    ...me, student: { ...me.student, course_year: courseYear },
+  })));
+  const today = new Date();
+  const current = today.getFullYear() - Number(today.getMonth() < 8);
+  renderPage(`/path/create/document?year=${current + 1}`, undefined, true);
+
+  if (courseYear === 1) {
+    expect(await screen.findByText("У вас ще немає завершених навчальних років.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Файл документа деканату")).not.toBeInTheDocument();
+  } else {
+    expect(await screen.findByRole("option", { name: `${current - 1}/${current}` })).toBeInTheDocument();
+    expect(screen.getAllByRole("option").map((option) => option.getAttribute("value"))).toEqual([
+      String(current - 2), String(current - 1),
+    ]);
+    expect(screen.getByRole("combobox")).toHaveValue(String(current - 1));
+  }
 });
 
 describe("DeaneryPage: завантаження", () => {
