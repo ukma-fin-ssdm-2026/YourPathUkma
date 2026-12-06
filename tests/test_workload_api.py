@@ -385,6 +385,194 @@ def test_ai_saves_continuation_alternatives_for_each_semester(api):
     assert all(alt.trimester == item.trimester for item in plan.items for alt in item.alternatives)
 
 
+# Використання ШІ: Codex додав наскрізну регресію обліку категорій і ліміту 25 ECTS (#289). Перевірка: pytest.
+@pytest.mark.parametrize("expected_free", [25.0, 25.1])
+def test_manual_and_ai_apply_same_course_categories_and_credit_cap(api, expected_free):
+    from src.ai.adapter import _validate_and_save
+    from src.ai.prompt_builder import build_context
+    from src.ai.response_parser import LLMResponse
+    from src.api.common import ApiError
+    from src.db import enums
+    from src.db.models.ai import PlanGeneration
+
+    client, db = api
+    professional = course(db, "category-cap-professional")
+    classify_as_professional(db, professional)
+    free = course(db, "category-cap-free")
+    free.program_categories = [{"name": "Історія", "type": "Професійно-орієнтована"}]
+    normative = course(db, "category-cap-normative", hours=0)
+    normative.kind = enums.CourseKind.NORMATIVE
+    doc = document(db, [(normative, 4)])
+    doc.parse_rows = [{"course_id": normative.id}]
+    used = get_student_credit_summary(db, 42).free_choice_used
+    db.add(
+        AcademicRecord(
+            student_id=42,
+            academic_year=2025,
+            course_year=2,
+            title="Попередній вільний вибір",
+            credits=round(expected_free - used - float(free.credits), 1),
+            trimester=Trimester.AUTUMN,
+            category=AcademicCategory.FREE_CHOICE,
+            source=RecordSource.ADMIN,
+        )
+    )
+    db.flush()
+
+    for discipline, expected_category in [
+        (professional, "professional"),
+        (free, "free_choice"),
+        (normative, "normative"),
+    ]:
+        result = client.get(f"/api/v1/disciplines/{discipline.id}")
+        assert result.status_code == 200, result.text
+        assert result.json()["credit_category"] == expected_category
+
+    forbidden = client.post("/api/v1/plans", json=payload(normative))
+    assert forbidden.status_code == 422, forbidden.text
+    assert "NORMATIVE_NOT_ALLOWED" in {error["code"] for error in forbidden.json()["details"]}
+
+    body = payload(professional)
+    body["items"].extend({**item, "is_free_elective": True} for item in payload(free)["items"])
+    profile = client.get("/api/v1/me").json()["student"]["credits"]
+    forecast = client.post("/api/v1/plans/validate", json=body)
+    assert forecast.status_code == 200, forecast.text
+    forecast_data = forecast.json()
+    summary = forecast_data["summary"]
+    assert summary["free_elective_used_all_years"] == expected_free
+    assert summary["free_elective_used_all_years"] == round(profile["free_choice_used"] + float(free.credits), 1)
+    assert summary["professional_credits_used_all_years"] == profile["professional_used"] + float(professional.credits)
+
+    manual = client.post("/api/v1/plans", json=body)
+    snapshot = {
+        "direction_ids": [1],
+        "load_levels": body["load_levels"],
+        "include_free_electives": True,
+        "preferred_instructor_ids": [],
+        "unwanted_instructor_ids": [],
+        "wants_certificate": False,
+        "certificate_program_id": None,
+    }
+    gen = PlanGeneration(
+        student_id=42, academic_year=2029, preferences_snapshot={"version": 1, "preferences": snapshot}
+    )
+    db.add(gen)
+    db.flush()
+    llm_response = LLMResponse.model_validate(
+        {
+            "plan": [
+                {"course_id": discipline.id, "trimester": "autumn", "category": "professional", "explanation": "test"}
+                for discipline in (professional, free)
+            ],
+            "alternatives": [],
+        }
+    )
+    context = build_context(db, 42, 2029, preferences_snapshot=snapshot)
+
+    if expected_free > 25:
+        assert forecast_data["valid"] is False
+        assert "FREE_ELECTIVE_TOTAL_EXCEEDED" in {error["code"] for error in forecast_data["errors"]}
+        assert manual.status_code == 422, manual.text
+        assert "FREE_ELECTIVE_TOTAL_EXCEEDED" in {error["code"] for error in manual.json()["details"]}
+        with pytest.raises(ValueError) as failure:
+            _validate_and_save(db, gen, llm_response, context, 1)
+        assert isinstance(failure.value.__cause__, ApiError)
+        assert "FREE_ELECTIVE_TOTAL_EXCEEDED" in {error.code for error in failure.value.__cause__.details}
+        assert gen.plan_id is None
+        return
+
+    assert forecast_data["valid"] is True, forecast.text
+    assert manual.status_code == 201, manual.text
+    manual_plan = manual.json()
+    ai_plan = _validate_and_save(db, gen, llm_response, context, 1)
+    ai = client.get(f"/api/v1/plans/{ai_plan.id}")
+    assert ai.status_code == 200, ai.text
+    for plan in (manual_plan, ai.json()):
+        assert plan["total_credits"] == summary["total_credits"]
+        assert plan["free_elective_credits"] == summary["free_elective_credits"] == float(free.credits)
+        assert {item["course_id"]: item["is_free_elective"] for item in plan["items"]} == {
+            professional.id: False,
+            free.id: True,
+        }
+
+    submitted = client.post(f"/api/v1/plans/{manual_plan['id']}/submit")
+    assert submitted.status_code == 200, submitted.text
+    actual = client.get("/api/v1/me").json()["student"]["credits"]
+    assert actual["free_choice_used"] == summary["free_elective_used_all_years"]
+    assert actual["professional_used"] == summary["professional_credits_used_all_years"]
+
+
+# Використання ШІ: Codex перевірив збереження прив'язок після модерації (#289). Перевірка: pytest.
+def test_moderation_persists_program_categories_and_keeps_direction_links(api, monkeypatch):
+    from src.api.common import get_current_student_id
+    from src.db import enums
+    from src.db.models.admin import ModerationItem, SyncJob
+
+    client, db = api
+    discipline = course(db, "category-moderation")
+    job = SyncJob(
+        source=enums.SyncSource.SAZ_CATALOG,
+        initiator=enums.SyncInitiator.ADMIN,
+        initiated_by=1,
+        status=enums.SyncJobStatus.SUCCEEDED,
+    )
+    db.add(job)
+    db.flush()
+    specialty = db.get(StudentProfile, 42).specialty
+    catalog_url = f"/api/v1/disciplines/{discipline.id}"
+
+    def approve_program(program, category):
+        binding = [{"name": program, "type": category}]
+        previous_binding = discipline.program_categories
+        queued = ModerationItem(
+            sync_job_id=job.id,
+            course_id=discipline.id,
+            change_type=enums.ModerationChangeType.UPDATE,
+            payload={"specialties": binding},
+        )
+        db.add(queued)
+        db.flush()
+        db.expire(discipline)
+        assert discipline.program_categories == previous_binding
+        with monkeypatch.context() as admin:
+            admin.setitem(app.dependency_overrides, get_current_student_id, lambda: 1)
+            result = client.post(f"/api/v1/admin/moderation-items/{queued.id}/approve")
+        assert result.status_code == 200, result.text
+        assert result.json()["status"] == "approved"
+        db.expire(discipline)
+        assert discipline.program_categories == binding
+
+    empty = client.get(catalog_url).json()
+    assert empty["credit_category"] == "free_choice"
+    assert empty["directions"] == []
+
+    approve_program(specialty, "Професійно-орієнтована")
+    professional = client.get(catalog_url).json()
+    assert professional["credit_category"] == "professional"
+    assert professional["directions"] == []
+
+    with monkeypatch.context() as admin:
+        admin.setitem(app.dependency_overrides, get_current_student_id, lambda: 1)
+        updated = client.put(f"/api/v1/admin/disciplines/{discipline.id}/directions", json={"direction_ids": [1, 3]})
+    assert updated.status_code == 200, updated.text
+    assert len(updated.json()["directions"]) == 2
+    assert client.get(catalog_url).json()["credit_category"] == "professional"
+
+    approve_program("Історія", "Професійно-орієнтована")
+    foreign = client.get(catalog_url).json()
+    assert foreign["credit_category"] == "free_choice"
+    assert foreign["directions"] == updated.json()["directions"]
+
+    approve_program(specialty, "Обов’язкова")
+    mandatory = client.get(catalog_url).json()
+    assert mandatory["credit_category"] == "normative"
+    assert mandatory["discipline_type"] == "normative"
+    assert mandatory["directions"] == foreign["directions"]
+    blocked = client.post("/api/v1/plans", json=payload(discipline))
+    assert blocked.status_code == 422, blocked.text
+    assert "NORMATIVE_COURSE" in {error["code"] for error in blocked.json()["details"]}
+
+
 # Використання ШІ: Codex перевірив нормативні кредити й години у зібраному контексті; перевірка: pytest.
 def test_ai_context_includes_deanery_credits_and_hours(api):
     from src.ai.prompt_builder import build_context
