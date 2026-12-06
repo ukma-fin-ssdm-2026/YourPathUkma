@@ -1,5 +1,5 @@
 # Використання ШІ: Codex додав машинні коди перевірок і попередження про недобір 240 ECTS (#288); перевірка: pytest.
-# Використання ШІ: Codex узгодив вибір актуального плану (#293). Перевірка — pytest і OpenAPI.
+# Використання ШІ: Codex узгодив видимість AI-пропозицій і вибір актуального плану (#293). Перевірка — pytest і OpenAPI.
 # Використання ШІ: Codex обмежив подання до одного активного плану на рік (#288); перевірка: pytest.
 # Використання ШІ: Codex включив нормативні кредити кандидата в прогноз #288; перевірка: pytest.
 # Використання ШІ: Codex узгодив ознаку повної перевірки #288; перевірка: pytest і генерація OpenAPI.
@@ -54,6 +54,7 @@ from sqlalchemy.orm import Session
 from ...db import enums as db_enums
 from ...db.models import Course, IndividualPlan
 from ...db.models import PlanItem as PlanItemRow
+from ...db.models.alternatives import PlanAlternative
 from ...db.models.deanery import DeaneryPlanDocument
 from ...db.models.users import StudentProfile, User
 from ...db.session import get_db
@@ -503,8 +504,11 @@ def _apply_payload(
     plan.total_credits = round(
         sum(semester_credits(courses[item.course_id], item.trimester) or 0 for item in payload.items), 1
     )
-    plan.items = [
-        PlanItemRow(
+    existing_items = {(row.course_id, row.trimester.number): row for row in plan.items}
+    rows = []
+    for item in payload.items:
+        existing = existing_items.get((item.course_id, item.trimester))
+        row = PlanItemRow(
             course_id=item.course_id,
             course=courses[item.course_id],
             trimester=db_enums.Trimester.from_number(item.trimester),
@@ -514,8 +518,23 @@ def _apply_payload(
                 else db_enums.PlanItemCategory.PROFESSIONAL
             ),
         )
-        for item in payload.items
-    ]
+        if existing is not None:
+            row.ai_explanation = existing.ai_explanation
+            row.alternatives = [
+                PlanAlternative(
+                    plan_id=plan.id,
+                    course_id=alt.course_id,
+                    trimester=alt.trimester,
+                    explanation=alt.explanation,
+                    rank=alt.rank,
+                )
+                for alt in existing.alternatives
+            ]
+        rows.append(row)
+    if existing_items:
+        plan.items.clear()
+        db.flush()
+    plan.items = rows
 
 
 @router.post(
@@ -561,7 +580,7 @@ def create_plan(
     "/plans",
     response_model=PaginatedPlansResponse,
     summary="Отримати список планів студента",
-    description="Повертає плани поточного студента з offset-пагінацією та фільтрами за статусом і навчальним роком.",
+    description="Повертає збережені плани студента з offset-пагінацією та фільтрами за статусом і навчальним роком.",
     responses={
         200: {"description": "Список планів отримано"},
         **error_responses(401, 422),
@@ -575,7 +594,7 @@ def list_plans(
     plan_status: Optional[PlanStatus] = Query(None, alias="status", description="Фільтр за статусом плану"),
     academic_year: Optional[int] = Query(None, ge=2024, le=2030, description="Фільтр за навчальним роком"),
 ):
-    query = select(IndividualPlan).where(IndividualPlan.student_id == student_id)
+    query = select(IndividualPlan).where(IndividualPlan.student_id == student_id, IndividualPlan.is_saved.is_(True))
     if plan_status:
         query = query.where(IndividualPlan.status == db_enums.PlanStatus(plan_status.value))
     if academic_year:
@@ -637,6 +656,7 @@ def update_plan(
     request: Request,
     payload: CreatePlanRequest,
     plan_id: int = Path(..., gt=0, le=MAX_DATABASE_ID, description="Унікальний ідентифікатор плану", examples=[1]),
+    save_draft: bool = Query(True, description="Додати чернетку до списків планів. False зберігає поточну видимість."),
     profile: StudentProfile = Depends(get_onboarded_student),
     db: Session = Depends(get_db),
 ):
@@ -665,9 +685,9 @@ def update_plan(
                 raise ApiError(422, "VALIDATION_ERROR", str(exc)) from exc
             payload = payload.model_copy(update={"items": items})
     enforce_plan_rules(db, student_id, payload, courses, exclude_plan_id=plan.id)
-    plan.items.clear()
-    db.flush()
     _apply_payload(db, plan, payload, courses, student_id)
+    if save_draft:
+        plan.is_saved = True
     db.commit()
     return _to_response(plan)
 
@@ -873,6 +893,7 @@ def submit_plan(
     document = latest_parsed_document(db, student_id, plan.academic_year)
     plan.deanery_document = document if document and document.normative_courses else None
     plan.status = db_enums.PlanStatus.SUBMITTED
+    plan.is_saved = True
     db.commit()
     return _to_response(plan)
 

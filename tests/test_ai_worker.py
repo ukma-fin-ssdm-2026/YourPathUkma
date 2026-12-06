@@ -187,6 +187,7 @@ def test_run_creates_plan_on_success(generation: int, elective_courses: list[int
         assert plan.items[0].ai_explanation == f"Пояснення для {main_id}"
 
 
+# Використання ШІ: Codex додав перевірку явного збереження AI-пропозиції (#293). Перевірка — pytest.
 def test_generated_plan_api_response_includes_ai_explanations_and_alternatives(
     generation: int, elective_courses: list[int], student_id: int
 ):
@@ -195,7 +196,6 @@ def test_generated_plan_api_response_includes_ai_explanations_and_alternatives(
 
     from src.api.common import get_current_student_id
     from src.api.main import app
-    from src.api.onboarding import get_onboarded_student
 
     main_id, alt1_id, alt2_id = elective_courses
     llm_text = _make_valid_llm_response(
@@ -211,10 +211,10 @@ def test_generated_plan_api_response_includes_ai_explanations_and_alternatives(
         plan_id = gen.plan_id
 
     app.dependency_overrides[get_current_student_id] = lambda: student_id
-    app.dependency_overrides[get_onboarded_student] = lambda: SimpleNamespace(user_id=student_id)
     try:
         client = TestClient(app)
-        resp = client.get(f"/api/v1/plans/{plan_id}")
+        plan_url = f"/api/v1/plans/{plan_id}"
+        resp = client.get(plan_url)
         assert resp.status_code == 200
         data = resp.json()
         item = data["items"][0]
@@ -225,9 +225,31 @@ def test_generated_plan_api_response_includes_ai_explanations_and_alternatives(
         assert item["alternatives"][0]["rank"] == 1
         assert item["alternatives"][1]["course_id"] == alt2_id
         assert item["alternatives"][1]["rank"] == 2
+
+        def listed_ids(status=None):
+            params = {"limit": 100}
+            if status:
+                params["status"] = status
+            response = client.get("/api/v1/plans", params=params)
+            assert response.status_code == 200
+            return {plan["id"] for plan in response.json()["plans"]}
+
+        body = {key: data[key] for key in ("academic_year", "course", "load_levels")}
+        body["items"] = [
+            {key: item[key] for key in ("course_id", "title", "trimester", "credits", "is_free_elective")},
+        ]
+        assert plan_id not in listed_ids()
+        assert plan_id not in listed_ids("draft")
+        preview = client.put(plan_url, params={"save_draft": False}, json=body)
+        assert preview.status_code == 200, preview.text
+        assert plan_id not in listed_ids("draft")
+        saved = client.put(plan_url, json=body)
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["items"] == data["items"]
+        assert plan_id in listed_ids()
+        assert plan_id in listed_ids("draft")
     finally:
         app.dependency_overrides.pop(get_current_student_id, None)
-        app.dependency_overrides.pop(get_onboarded_student, None)
 
 
 def test_run_saves_alternatives(generation: int, elective_courses: list[int]):

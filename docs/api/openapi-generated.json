@@ -153,7 +153,7 @@
           "Plans"
         ],
         "summary": "Отримати список планів студента",
-        "description": "Повертає плани поточного студента з offset-пагінацією та фільтрами за статусом і навчальним роком.",
+        "description": "Повертає збережені плани студента з offset-пагінацією та фільтрами за статусом і навчальним роком.",
         "operationId": "list_plans_api_v1_plans_get",
         "security": [
           {
@@ -469,6 +469,18 @@
               "title": "Plan Id"
             },
             "description": "Унікальний ідентифікатор плану"
+          },
+          {
+            "name": "save_draft",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Додати чернетку до списків планів. False зберігає поточну видимість.",
+              "default": true,
+              "title": "Save Draft"
+            },
+            "description": "Додати чернетку до списків планів. False зберігає поточну видимість."
           }
         ],
         "requestBody": {
@@ -7504,7 +7516,7 @@
           "AI generation"
         ],
         "summary": "Статус AI-генерації",
-        "description": "Фронтенд опитує, доки статус `pending`. При `succeeded` є `plan_id` нового плану.",
+        "description": "Фронтенд опитує, доки статус `pending`. При `succeeded` є `plan_id` незбереженої AI-пропозиції.",
         "operationId": "get_generation_status_api_v1_plan_generations__generation_id__get",
         "security": [
           {
@@ -12687,7 +12699,7 @@
     }
   ],
   "x-ai-use": {
-    "Використання ШІ": "Codex оновив схему прогнозу кредитів (#288), вибору актуального плану (#293).",
+    "Використання ШІ": "Codex оновив схему прогнозу кредитів (#288), збереження та вибору актуального плану (#293).",
     "Перевірка": "Звірка OpenAPI з моделями API та генерація типів клієнта."
   }
 }

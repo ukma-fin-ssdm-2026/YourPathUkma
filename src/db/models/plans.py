@@ -4,6 +4,7 @@
 Використання ШІ: файл створено за допомогою Claude (Claude Code) за data-model.md («Individual Plans»)
 і contract.md §3.4. Доповнено за допомогою Antigravity: додано поле ai_explanation та зв'язок alternatives
 до PlanItem (FR-009); додано індекс на deanery_document_id (issue #218). Перевірка: pytest, `alembic check`.
+Використання ШІ: Codex додав ознаку явно збереженої чернетки (#293). Перевірка — pytest і Alembic.
 """
 
 from datetime import datetime
@@ -19,6 +20,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -79,6 +81,7 @@ class IndividualPlan(Base):
     title: Mapped[Optional[str]] = mapped_column(String(200))
     status: Mapped[PlanStatus] = mapped_column(db_enum(PlanStatus, "plan_status"), default=PlanStatus.DRAFT)
     origin: Mapped[PlanOrigin] = mapped_column(db_enum(PlanOrigin, "plan_origin"), default=PlanOrigin.MANUAL)
+    is_saved: Mapped[bool] = mapped_column(server_default=true(), default=True)
     load_autumn: Mapped[LoadLevel] = mapped_column(db_enum(LoadLevel, "load_autumn"), default=LoadLevel.MEDIUM)
     load_spring: Mapped[LoadLevel] = mapped_column(db_enum(LoadLevel, "load_spring"), default=LoadLevel.MEDIUM)
     load_summer: Mapped[LoadLevel] = mapped_column(db_enum(LoadLevel, "load_summer"), default=LoadLevel.MEDIUM)
