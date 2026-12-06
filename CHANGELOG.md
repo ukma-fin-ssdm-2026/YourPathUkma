@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.17.4] - 2026-12-06
+
+### Bug Fixes
+
+- List AI proposals only after explicit save
+  ([`9ff5e51`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/9ff5e510c06d98de4c6950a644e257007aeb1c12))
+
+
 ## [0.17.3] - 2026-12-06
 
 ### Bug Fixes
