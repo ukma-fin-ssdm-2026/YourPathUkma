@@ -136,6 +136,10 @@ def test_submit_rechecks_changed_catalog_category_without_reclassifying_history(
     response = client.post(f"/api/v1/plans/{plan_id}/submit")
     assert response.status_code == 422, response.text
     assert "FREE_ELECTIVE_FLAG_MISMATCH" in {detail["code"] for detail in response.json()["details"]}
+    # Використання ШІ: Codex перевірив повторну категоризацію при ручному PUT (#289). Перевірка: pytest.
+    update = client.put(f"/api/v1/plans/{plan_id}", json=payload(elective))
+    assert update.status_code == 422, update.text
+    assert "FREE_ELECTIVE_FLAG_MISMATCH" in {detail["code"] for detail in update.json()["details"]}
     assert db.get(IndividualPlan, plan_id).status == PlanStatus.DRAFT
     after = get_student_credit_summary(db, 42)
     assert after.professional_used == before.professional_used
