@@ -1,6 +1,7 @@
 # Використання ШІ: Codex перевірив машинні коди та частково перенесений approved-план із plan_id; перевірка: pytest.
 # Використання ШІ: Codex додав регресії програмного ліміту з нормативними кредитами; перевірка: pytest.
 # Використання ШІ: Codex додав регресію прогнозу кредитів #288; перевірка: pytest.
+# Використання ШІ: Codex перевірив вплив вибору актуального плану на прогноз наступного року (#293). Перевірка — pytest.
 """
 Тести узгодженого обліку кредитів між історією та планами (issue #288, AGENTS.md §4, §10).
 
@@ -555,6 +556,47 @@ def test_validation_projects_only_new_catalog_credits(clean_student_42_records):
     assert summary["total_credits_used_all_years"] == credits["total_used"] + 5.0
     assert summary["professional_credits_used_all_years"] == credits["professional_used"] + 5.0
     assert summary["free_elective_used_all_years"] == credits["free_choice_used"]
+
+
+def test_selecting_plan_updates_next_year_projection(clean_student_42_records, verified_deanery_document):
+    student_id = clean_student_42_records
+    with session_factory()() as db:
+        db.get(IndividualPlan, 2).status = db_enums.PlanStatus.DRAFT
+        _add_record(db, student_id, "Зарахований вільний вибір", 3, db_enums.AcademicCategory.FREE_CHOICE, 205)
+        db.commit()
+
+    year = 2027
+    verified_deanery_document(year)
+    fp = {"course_id": 101, "title": "Функціональне програмування", "trimester": 1, "credits": 5}
+    security = {"course_id": 102, "title": "Основи кібербезпеки", "trimester": 2, "credits": 4}
+    drafts = []
+    for item in (fp, security):
+        draft = client.post("/api/v1/plans", json={"academic_year": year, "course": 2, "items": [item]})
+        assert draft.status_code == 201, draft.text
+        drafts.append(draft.json()["id"])
+
+    def projection():
+        response = client.post(
+            "/api/v1/plans/validate", json={"academic_year": year + 1, "course": 2, "items": [security]}
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["summary"]["total_credits_used_all_years"]
+
+    assert projection() == 7
+    selected = client.post(f"/api/v1/plans/{drafts[0]}/submit")
+    assert selected.status_code == 200, selected.text
+    assert selected.json()["status"] == "submitted"
+    conflict = client.post(f"/api/v1/plans/{drafts[1]}/submit")
+    assert conflict.status_code == 409
+    assert conflict.json()["code"] == "ACTIVE_PLAN_ALREADY_EXISTS"
+    assert client.get(f"/api/v1/plans/{drafts[1]}").json()["status"] == "draft"
+    assert projection() == 16
+
+    with session_factory()() as db:
+        _add_record(db, student_id, fp["title"], 5, db_enums.AcademicCategory.PROFESSIONAL, 101)
+        db.commit()
+    assert client.get("/api/v1/me").json()["student"]["credits"]["total_used"] == 12
+    assert projection() == 16
 
 
 def test_add_academic_history_takes_committed_plans_into_account(clean_student_42_records):
