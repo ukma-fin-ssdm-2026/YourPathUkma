@@ -236,13 +236,14 @@ def _validate_and_save(
             for t, w in evaluation.workload_by_trimester.items()
         }
 
-    # Збереження IndividualPlan
+    # Використання ШІ: Codex відокремив AI-пропозицію від збережених планів (#293). Перевірка — pytest.
     plan = IndividualPlan(
         student_id=generation.student_id,
         academic_year=generation.academic_year,
         course_year=ctx.student_course_year,
         status=db_enums.PlanStatus.DRAFT,
         origin=db_enums.PlanOrigin.AI_GENERATED,
+        is_saved=False,
         load_autumn=db_enums.LoadLevel(levels.get("autumn", "medium")),
         load_spring=db_enums.LoadLevel(levels.get("spring", "medium")),
         load_summer=db_enums.LoadLevel(levels.get("summer", "medium")),

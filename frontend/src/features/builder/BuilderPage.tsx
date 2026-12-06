@@ -1,5 +1,5 @@
 import { useSession } from "../../auth/session";
-// Використання ШІ: Codex узгодив вибір актуального плану (#293). Перевірка — Vitest.
+// Використання ШІ: Codex узгодив вибір актуального плану та збереження AI-пропозицій (#293). Перевірка — Vitest.
 // Використання ШІ: Codex підключив серверну перевірку заміни; перевірка: Vitest.
 // Використання ШІ: Codex виправив #220; перевірка: регресії Vitest, ESLint і TypeScript.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: page.test.tsx.
@@ -303,7 +303,7 @@ export function BuilderPage() {
       return;
     }
     try {
-      await save.mutateAsync({ id: planId, plan: next });
+      await save.mutateAsync({ id: planId, plan: next, saveDraft: false });
       setDraft(null);
       setErrors(NO_ERRORS);
       setChecked(false);
