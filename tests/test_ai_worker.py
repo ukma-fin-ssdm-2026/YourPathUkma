@@ -828,6 +828,7 @@ def test_ai_plan_update_rejects_newly_nonprofessional_alternative(generation, el
 
 
 # Використання ШІ: Codex перевірив серверну категорію альтернативи й ліміт 25 ECTS (#288); перевірка: pytest.
+# Для #289 Codex перевірив зміни категорії та кредитів після генерації. Перевірка: pytest.
 def test_ai_alternative_uses_server_category_and_respects_free_choice_cap(generation, elective_courses, student_id):
     from fastapi.testclient import TestClient
 
@@ -839,14 +840,16 @@ def test_ai_alternative_uses_server_category_and_respects_free_choice_cap(genera
     main, second, free_alt = elective_courses
     with session_factory()() as db:
         fourth = db.scalar(select(Course.id).where(Course.saz_code == "selection-fixture-autumn-2"))
-        db.get(Course, free_alt).program_categories = None
-        db.commit()
     response = _make_valid_llm_response([main, second], [(main, [free_alt, fourth]), (second, [free_alt, fourth])])
     with patch("src.ai.llm_client.generate", return_value=(response, 1)):
         adapter.run(generation)
     with session_factory()() as db:
         plan_id = db.get(PlanGeneration, generation).plan_id
         assert plan_id is not None
+        alternative = db.get(Course, free_alt)
+        original_credits = float(alternative.credits)
+        alternative.program_categories = None
+        alternative.credits = original_credits + 1
         record = AcademicRecord(
             student_id=student_id,
             academic_year=ACADEMIC_YEAR - 1,
@@ -870,6 +873,16 @@ def test_ai_alternative_uses_server_category_and_respects_free_choice_cap(genera
         items = {item["course_id"]: item for item in result.json()["items"]}
         alt = next(a for a in items[main]["alternatives"] if a["course_id"] == free_alt)
         assert alt["is_free_elective"] is True
+        assert alt["credits"] == original_credits + 1
+
+        stale = {
+            "academic_year": ACADEMIC_YEAR,
+            "course": 3,
+            "items": [items[second], {**alt, "credits": original_credits}],
+        }
+        update = client.put(url, json=stale)
+        assert update.status_code == 422, update.text
+        assert "COURSE_DATA_MISMATCH" in {detail["code"] for detail in update.json()["details"]}
 
         body = {
             "academic_year": ACADEMIC_YEAR,
@@ -880,6 +893,15 @@ def test_ai_alternative_uses_server_category_and_respects_free_choice_cap(genera
         assert update.status_code == 422, update.text
         assert "FREE_ELECTIVE_TOTAL_EXCEEDED" in {detail["code"] for detail in update.json()["details"]}
         assert {item["course_id"] for item in client.get(url).json()["items"]} == {main, second}
+
+        with session_factory()() as db:
+            db.get(AcademicRecord, record_id).credits = 25 - alt["credits"]
+            db.commit()
+        update = client.put(url, json=body)
+        assert update.status_code == 200, update.text
+        assert update.json()["free_elective_credits"] == alt["credits"]
+        saved = next(item for item in update.json()["items"] if item["course_id"] == free_alt)
+        assert saved["is_free_elective"] is True
     finally:
         app.dependency_overrides.pop(get_current_student_id, None)
         app.dependency_overrides.pop(get_onboarded_student, None)
