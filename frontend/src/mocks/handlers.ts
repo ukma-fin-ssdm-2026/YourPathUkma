@@ -6,6 +6,7 @@
 import { http, HttpResponse } from "msw";
 import type { ErrorDetail } from "../api/errors";
 import type { DeaneryDocument, Preferences } from "../api/types";
+import { hasValidDirectionCount } from "../features/preferences/preferences";
 import { adminHandlers } from "./admin";
 import { db } from "./db";
 import { API, apiError, hasAuth, unauthorized } from "./http";
@@ -116,8 +117,11 @@ const preferencesHandlers = [
     if (!hasAuth(request)) return unauthorized();
     const body = (await request.json()) as Preferences;
     const details: ErrorDetail[] = [];
-    if (body.direction_ids.length > 3) {
-      details.push({ field: "direction_ids", message: "Не більше 3 напрямків" });
+    // Використання ШІ: Codex узгодив перевірку деморежиму з FR-007 (#289). Перевірка: Vitest.
+    if (!hasValidDirectionCount(body.direction_ids ?? [])) {
+      details.push({ field: "direction_ids", message: "Оберіть від одного до трьох напрямків" });
+    } else if (body.direction_ids.some((id) => !db.admin.directions.some((direction) => direction.id === id))) {
+      details.push({ field: "direction_ids", message: "DIRECTION_NOT_FOUND: напрямок не існує" });
     }
     if (body.preferred_instructor_ids.some((id) => body.unwanted_instructor_ids.includes(id))) {
       details.push({
@@ -130,6 +134,7 @@ const preferencesHandlers = [
     const saved: Preferences = {
       ...body,
       academic_year: Number(params.year),
+      direction_ids: [...new Set(body.direction_ids)].sort((a, b) => a - b),
       updated_at: new Date().toISOString(),
     };
     db.preferences[saved.academic_year] = saved;

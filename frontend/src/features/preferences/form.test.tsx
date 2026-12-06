@@ -139,9 +139,14 @@ describe("зміна року", () => {
         "false",
       ),
     );
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти побажання" }));
+    // Використання ШІ: Codex перевірив, що порожні побажання нового року не зберігаються (#289).
+    const save = screen.getByRole("button", { name: "Зберегти побажання" });
+    expect(save).toBeDisabled();
+    await userEvent.click(await chip("Data Science"));
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
     await screen.findByText("Побажання збережено");
-    expect(db.preferences[2025]).toMatchObject({ academic_year: 2025, direction_ids: [] });
+    expect(db.preferences[2025]).toMatchObject({ academic_year: 2025, direction_ids: [1] });
     expect(db.preferences[2026]).toBeUndefined();
   });
 });

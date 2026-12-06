@@ -25,7 +25,8 @@ export function DirectionsField({
           {value.length} / {MAX_DIRECTIONS}
         </span>
       </div>
-      <p className="text-ink-2">Оберіть до трьох. Ми підберемо дисципліни під них.</p>
+      {/* Використання ШІ: Codex уточнив вимогу FR-007 (#289). Перевірка: Vitest. */}
+      <p className="text-ink-2">Оберіть від одного до трьох напрямків для рекомендацій.</p>
       <div className="flex flex-wrap gap-2">
         {directions.map((direction) => {
           const selected = value.includes(direction.id);

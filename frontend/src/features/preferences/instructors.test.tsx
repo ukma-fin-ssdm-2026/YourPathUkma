@@ -147,6 +147,8 @@ describe("пошук і вибір викладачів", () => {
 
 describe("вільний вибір і сертифікат", () => {
   it("перемикач вільного вибору змінює збережене значення, підпис показує залишок", async () => {
+    // Використання ШІ: Codex додав обов'язковий напрямок до фікстур збереження (#289). Перевірка: Vitest.
+    db.preferences[2026] = { ...defaultPreferences(2026), direction_ids: [1] };
     renderForm();
     const toggle = await screen.findByRole("switch", { name: "Дозволити вільний вибір" });
     expect(toggle).toHaveAttribute("aria-checked", "true");
@@ -167,6 +169,7 @@ describe("вільний вибір і сертифікат", () => {
   });
 
   it("збереження надсилає списки викладачів без перетину", async () => {
+    db.preferences[2026] = { ...defaultPreferences(2026), direction_ids: [1] };
     renderForm();
     await userEvent.type(await search("бажані"), "Пет");
     await userEvent.click(await screen.findByRole("button", { name: "Додати Петренко І. М." }));
