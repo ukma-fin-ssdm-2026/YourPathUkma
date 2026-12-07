@@ -21,6 +21,8 @@ os.environ["SKIP_DOTENV"] = "1"
 os.environ.setdefault("JWT_SECRET", "test-secret-test-secret-test-secret-123456")
 os.environ["SAZ_AUTORUN"] = "0"  # тести не запускають живий парсер САЗ у фоні
 os.environ["AI_AUTORUN"] = "0"  # тести API не запускають живий AI у фоні
+# Локальна збірка frontend/dist не має підміняти 404 API сторінкою SPA в тестах
+os.environ["FRONTEND_DIST"] = str(Path(tempfile.gettempdir()) / "no-frontend-dist")
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402

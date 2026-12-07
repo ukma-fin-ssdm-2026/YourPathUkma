@@ -1,4 +1,5 @@
 # Використання ШІ: Codex обмежив контекст збирання; перевірка: огляд COPY у Dockerfile.
+# Claude Code додав frontend та специфікацію OpenAPI для збірки фронтенду; перевірка: збірка образу.
 **
 !Dockerfile
 !requirements-ci.lock
@@ -7,5 +8,13 @@
 !src/**
 !migrations/
 !migrations/**
+!frontend/
+!frontend/**
+!docs/
+!docs/api/
+!docs/api/openapi-generated.json
 **/__pycache__
 **/*.pyc
+frontend/node_modules
+frontend/dist
+frontend/.env*
