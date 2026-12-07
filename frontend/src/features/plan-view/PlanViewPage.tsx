@@ -1,5 +1,6 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: view.test.tsx.
 // Codex узгодив дії з доступністю конструктора. Перевірка — фронтенд-тести.
+// Використання ШІ: Claude Code приховав експорт для чернетки й уточнив підпис статусу submitted. Перевірка: Vitest.
 // Використання ШІ: Codex пояснив, як кредити актуального плану впливають на прогноз (#293). Перевірка — Vitest.
 import type { CSSProperties } from "react";
 import { ExternalLink, FileDown, Pencil } from "lucide-react";
@@ -22,7 +23,8 @@ import { useExportPlan } from "./useExportPlan";
 
 const STATUS_NOTE: Record<PlanResponse["status"], string> = {
   draft: "Чернетка: ще можна редагувати",
-  submitted: "Кредити цього плану враховуються в прогнозах наступних років",
+  submitted:
+    "Актуальний план: кредити враховуються в прогнозах, експорт у PDF доступний. Затвердження деканатом відбувається поза застосунком",
   awaiting_deanery: "Очікує на затвердження деканатом",
   approved: "Затверджено деканатом",
 };
@@ -101,7 +103,7 @@ export function PlanViewPage() {
               Редагувати
             </Link>
           )}
-          {config.data?.features.plan_export && (
+          {config.data?.features.plan_export && plan.status !== "draft" && (
             <Button
               variant="ghost"
               loading={exportPlan.isPending}
