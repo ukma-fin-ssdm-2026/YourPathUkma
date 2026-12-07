@@ -170,14 +170,14 @@ export function BuilderPage() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  const takenIds = (history.data?.years ?? [])
+  // Використання ШІ: Codex додав дисципліни з архівних PDF до пройдених. Перевірка: Vitest.
+  const completedRecords = (history.data?.years ?? [])
     .flatMap((y) => y.records)
-    .filter((record) => record.source !== "deanery_document" || record.verified)
+    .filter((record) => record.source !== "deanery_document" || record.academic_year < year);
+  const takenIds = completedRecords
     .map((record) => record.course_id)
     .filter((id): id is number => id !== null);
-  const takenTerms = (history.data?.years ?? [])
-    .flatMap((year) => year.records)
-    .filter((record) => record.source !== "deanery_document" || record.verified)
+  const takenTerms = completedRecords
     .filter((record) => record.course_id != null)
     .map((record) => ({
       course_id: record.course_id!,

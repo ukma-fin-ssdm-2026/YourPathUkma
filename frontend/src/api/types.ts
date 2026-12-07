@@ -152,7 +152,8 @@ export interface DeaneryDocument {
   size_bytes: number;
   parse_status: ParseStatus;
   parse_error: string | null;
-  parse_rows?: components["schemas"]["DocumentRowResponse"][] | null;
+  // Використання ШІ: Codex додав категорію імпорту для діаграми. Перевірка: TypeScript і profile.test.tsx.
+  parse_rows?: (components["schemas"]["DocumentRowResponse"] & { category?: AcademicCategory | null })[] | null;
   uploaded_at: string;
   normative_courses: NormativeCourse[];
 }

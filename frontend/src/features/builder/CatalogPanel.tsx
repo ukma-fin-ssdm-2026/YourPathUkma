@@ -1,5 +1,6 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: catalog.test.tsx.
 // Codex додав мобільну навігацію. Перевірка — браузер.
+// Використання ШІ: Codex додав пошук і фільтр факультету. Перевірка: catalog.test.tsx.
 import { useMemo, useState } from "react";
 import { ApiError } from "../../api/errors";
 import type { Discipline } from "../../api/types";
@@ -8,9 +9,9 @@ import { trimesterLabel, type Trimester } from "../../lib/trimester";
 import { CreditCategoryBadge } from "../../ui/CreditCategoryBadge";
 import { Segmented } from "../../ui/Segmented";
 import { Pagination } from "../catalog/Pagination";
-import { PAGE_SIZE, type DisciplineFilters } from "../catalog/filters";
+import { PAGE_SIZE, SEARCH_MAX_LENGTH, type DisciplineFilters } from "../catalog/filters";
 import { useDebouncedValue } from "../catalog/useDebouncedValue";
-import { useDirections, useDisciplines } from "../catalog/useDisciplines";
+import { useCatalogFaculties, useDirections, useDisciplines } from "../catalog/useDisciplines";
 import { DraggableRow } from "./dnd";
 import type { BuilderPlan } from "./plan";
 
@@ -107,19 +108,25 @@ export function CatalogPanel({
   const [trimester, setTrimester] = useState(0);
   const [direction, setDirection] = useState("");
   const [instructor, setInstructor] = useState("");
+  const [search, setSearch] = useState("");
+  const [faculty, setFaculty] = useState("");
   const [page, setPage] = useState(1);
   const debouncedInstructor = useDebouncedValue(instructor, 500);
+  const q = useDebouncedValue(search.trim(), 300);
 
   const filters: DisciplineFilters = useMemo(
     () => ({
       ...(trimester ? { trimester: trimester as 1 | 2 | 3 } : {}),
       ...(direction ? { direction } : {}),
+      ...(q ? { q } : {}),
+      ...(faculty ? { faculty } : {}),
       ...(debouncedInstructor.trim() ? { instructor: debouncedInstructor.trim() } : {}),
     }),
-    [trimester, direction, debouncedInstructor],
+    [trimester, direction, q, faculty, debouncedInstructor],
   );
   const query = useDisciplines(filters, page);
   const directions = useDirections().data?.directions ?? [];
+  const faculties = useCatalogFaculties();
   const items = query.data?.disciplines ?? [];
 
   function stateOf(discipline: Discipline): RowState {
@@ -215,6 +222,21 @@ export function CatalogPanel({
           </a>
         )}
       </div>
+      <div className="grid gap-1.5">
+        <label htmlFor="b-search" className="text-sm font-semibold">Пошук дисциплін</label>
+        <input
+          id="b-search"
+          type="search"
+          maxLength={SEARCH_MAX_LENGTH}
+          className={fieldClass}
+          placeholder="Назва дисципліни"
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setPage(1);
+          }}
+        />
+      </div>
       <Segmented
         value={trimester}
         options={TRIMESTERS}
@@ -224,6 +246,23 @@ export function CatalogPanel({
           setPage(1);
         }}
       />
+      <div className="grid gap-1.5">
+        <label htmlFor="b-faculty" className="text-sm font-semibold">Факультет</label>
+        <select
+          id="b-faculty"
+          className={fieldClass}
+          value={faculty}
+          disabled={faculties.isPending || faculties.isError}
+          onChange={(event) => {
+            setFaculty(event.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">Усі факультети</option>
+          {faculties.data?.faculties.map((name) => <option key={name} value={name}>{name}</option>)}
+        </select>
+        {faculties.isError && <small className="text-ink-2">Не вдалося завантажити факультети</small>}
+      </div>
       <div className="grid gap-1.5">
         <label htmlFor="b-direction" className="text-sm font-semibold">
           Напрямок

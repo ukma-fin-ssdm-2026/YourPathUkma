@@ -10315,6 +10315,16 @@
             "title": "Component",
             "default": "normative"
           },
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AcademicCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "saz_code": {
             "anyOf": [
               {

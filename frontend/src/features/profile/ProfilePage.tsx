@@ -1,5 +1,6 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic), додано скелетон і картки швидкого доступу за допомогою Antigravity (Google DeepMind). Перевірка: profile.test.tsx.
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
+// Codex переніс дисципліни з САЗ у діаграму. Перевірка: profile.test.tsx.
 import type { CSSProperties } from "react";
 import { ArrowRight, Award, BookOpen, Compass, Plus } from "lucide-react";
 import { Link } from "react-router";
@@ -10,9 +11,9 @@ import { Card } from "../../ui/Card";
 import { ProfileSkeleton } from "../../ui/Skeleton";
 import { linkButtonClass } from "../../ui/linkButton";
 import { useDeaneryDocuments } from "../deanery/useDeanery";
-import { formatCredits } from "../../lib/credits";
 import { CreditsLedger } from "./CreditsLedger";
 import { LimitsStrip } from "./LimitsStrip";
+import { mergeArchivedCredits } from "./ledger";
 import { useAcademicHistory, useMe } from "./useMe";
 
 export { defaultPlanYear } from "../../lib/planParams";
@@ -20,6 +21,7 @@ export { defaultPlanYear } from "../../lib/planParams";
 export function ProfilePage() {
   const me = useMe();
   const history = useAcademicHistory();
+  const documents = useDeaneryDocuments();
   const config = useConfig();
   const student = me.data?.student;
 
@@ -42,6 +44,19 @@ export function ProfilePage() {
   }
 
   const limits = config.data?.limits;
+  const today = new Date();
+  const currentAcademicYear = today.getFullYear() - Number(today.getMonth() < 8);
+  const archivedDocuments = documents.data?.deanery_documents.filter((doc) => doc.academic_year < currentAcademicYear) ?? [];
+  const ledger = history.data && mergeArchivedCredits(
+    history.data.years, archivedDocuments, currentAcademicYear - (student.course_year ?? 1) + 1,
+  );
+  const added = ledger?.added;
+  const credits = {
+    ...student.credits,
+    total_used: student.credits.total_used + (added ? added.normative + added.professional + added.free_choice : 0),
+    professional_used: student.credits.professional_used + (added?.professional ?? 0),
+    free_choice_used: student.credits.free_choice_used + (added?.free_choice ?? 0),
+  };
   const year = defaultPlanYear(
     new Date(),
     limits?.academic_year_min ?? 2024,
@@ -83,7 +98,7 @@ export function ProfilePage() {
         <div className="mb-5 flex flex-wrap items-baseline justify-between gap-3">
           <h2 className="font-display text-base">Кредити за чотири роки</h2>
         </div>
-        <LimitsStrip credits={student.credits} />
+        <LimitsStrip credits={credits} />
         <div className="mt-7">
           {history.isPending ? (
             <div
@@ -96,7 +111,7 @@ export function ProfilePage() {
               Не вдалося завантажити історію навчання.
             </p>
           ) : (
-            <CreditsLedger years={history.data.years} />
+            <CreditsLedger years={ledger?.years ?? []} />
           )}
         </div>
       </Card>
@@ -160,37 +175,6 @@ export function ProfilePage() {
         </Link>
       </div>
 
-      <DocumentCourses />
     </div>
-  );
-}
-
-function DocumentCourses() {
-  const documents = useDeaneryDocuments();
-  const groups = (documents.data?.deanery_documents ?? [])
-    .map((doc) => ({
-      ...doc,
-      matched: (doc.parse_rows ?? []).filter((row) => row.course_id != null && !row.error),
-    }))
-    .filter((doc) => doc.matched.length > 0);
-  if (!groups.length) return null;
-  return (
-    <Card className="grid gap-4 p-7">
-      <h2 className="font-display text-base">З документа деканату</h2>
-      <p className="text-sm text-ink-2">Зіставлені дисципліни та кредити з навчального плану.</p>
-      {groups.map((doc) => (
-        <section key={doc.id} className="grid gap-2">
-          <h3 className="font-semibold">{doc.academic_year}/{doc.academic_year + 1}</h3>
-          <ul className="divide-y divide-rule">
-            {doc.matched.map((row) => (
-              <li key={`${row.course_id}-${row.trimester}`} className="flex justify-between gap-3 py-2 text-sm">
-                <span>{row.raw_title} · Триместр {row.trimester}</span>
-                <span className="whitespace-nowrap">{formatCredits(row.credits ?? 0)} ЄКТС</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </Card>
   );
 }

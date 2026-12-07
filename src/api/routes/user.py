@@ -30,6 +30,7 @@ from ...db.models.catalog import Course
 from ...db.models.history import AcademicRecord
 from ...db.models.users import StudentProfile, User
 from ...db.session import get_db
+from ...services.academic_history import load_completed_history
 from ...services.course_classification import credit_category
 from ...services.plan_workload import semester_credits
 from ..common import ApiError, ErrorDetail, error_responses, get_current_student_id
@@ -190,9 +191,8 @@ def _group_by_year(records: List[AcademicRecord]) -> AcademicHistoryResponse:
             AcademicYearGroup(
                 academic_year=year,
                 course_year=items[0].course_year,
-                total_credits=round(
-                    sum(r.credits for r in items if r.source != db_enums.RecordSource.DEANERY_DOCUMENT or r.verified), 1
-                ),
+                # Використання ШІ: Codex узгодив підсумок історії з обліком архіву. Перевірка: pytest.
+                total_credits=round(sum(r.credits for r in items), 1),
                 records=[_record_response(r) for r in items],
             )
         )
@@ -260,10 +260,10 @@ def list_academic_history(
     student_id: int = Depends(get_current_student_id),
     db: Session = Depends(get_db),
 ):
-    query = select(AcademicRecord).where(AcademicRecord.student_id == student_id)
+    records = load_completed_history(db, student_id).records
     if academic_year is not None:
-        query = query.where(AcademicRecord.academic_year == academic_year)
-    return _group_by_year(list(db.scalars(query)))
+        records = [record for record in records if record.academic_year == academic_year]
+    return _group_by_year(records)
 
 
 @router.post(

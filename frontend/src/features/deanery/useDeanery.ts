@@ -5,8 +5,18 @@ import { useEffect, useRef } from "react";
 import { request } from "../../api/client";
 import type { ApiError } from "../../api/errors";
 import type { DeaneryDocument } from "../../api/types";
+import { ACADEMIC_HISTORY_KEY, ME_KEY } from "../profile/useMe";
 
 const LIST_KEY = ["deanery-documents"] as const;
+
+// Використання ШІ: Codex оновлює кредити та історію після зміни архіву. Перевірка: Vitest.
+function refreshArchive(queryClient: ReturnType<typeof useQueryClient>) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: LIST_KEY }),
+    queryClient.invalidateQueries({ queryKey: ACADEMIC_HISTORY_KEY }),
+    queryClient.invalidateQueries({ queryKey: ME_KEY }),
+  ]);
+}
 
 export function useDeaneryDocuments(academicYear?: number) {
   return useQuery({
@@ -35,7 +45,7 @@ export function useDeaneryDocument(id: number | null, options: { pollMs?: number
   const previous = useRef(status);
   useEffect(() => {
     if (previous.current === "pending" && status && status !== "pending") {
-      void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+      void refreshArchive(queryClient);
     }
     previous.current = status;
   }, [status, queryClient]);
@@ -60,7 +70,7 @@ export function useDeleteDocument() {
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, number>({
     mutationFn: (id) => request(`/deanery-documents/${id}`, { method: "DELETE" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: LIST_KEY }),
+    onSuccess: () => refreshArchive(queryClient),
   });
 }
 
@@ -84,7 +94,7 @@ export function useResolveDocumentRow(id: number) {
       }),
     onSuccess: (doc) => {
       queryClient.setQueryData(["deanery-document", id], doc);
-      void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+      void refreshArchive(queryClient);
     },
   });
 }

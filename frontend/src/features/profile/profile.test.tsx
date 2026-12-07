@@ -1,4 +1,5 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: npm test (тести спершу впали).
+// Codex додав перевірку відображення кредитів із документа САЗ.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
@@ -86,6 +87,17 @@ describe("defaultPlanYear", () => {
 });
 
 describe("CreditsLedger", () => {
+  it("зараховує всі імпортовані кредити в рядку відповідного курсу", () => {
+    const imported = { ...rec("normative", 5, 2), source: "deanery_document" as const, title: "Алгебра" };
+    const verified = { ...rec("normative", 3, 2), source: "deanery_document" as const, verified: true };
+    render(<CreditsLedger years={[{ academic_year: 2024, course_year: 2, total_credits: 8, records: [imported, verified] }]} />);
+
+    const row = screen.getByRole("group", { name: "2 курс · 2024/25" });
+    expect(row).toHaveTextContent("8");
+    expect(row).not.toHaveTextContent("Завершення не підтверджено");
+    expect(screen.getByRole("img", { name: /^Набрано 8 / })).toBeInTheDocument();
+  });
+
   it("малює 4 рядки курсів і підсумок у підписі", () => {
     render(<CreditsLedger years={years} />);
     for (const label of ["1 курс", "2 курс", "3 курс", "4 курс"]) {
@@ -165,6 +177,23 @@ describe("ProfilePage", () => {
   beforeEach(() => {
     useSession.getState().setAuthenticated(authResponse());
     server.use(configHandler());
+  });
+
+  it("показує PDF за 2024/25, навіть коли його ще немає в академічній історії", async () => {
+    server.use(
+      http.get("*/api/v1/me", () => HttpResponse.json(meWith(2, true))),
+      http.get("*/api/v1/me/academic-history", () => HttpResponse.json({ years: [] })),
+      http.get("*/api/v1/deanery-documents", () => HttpResponse.json({ deanery_documents: [{
+        id: 1, academic_year: 2024, original_filename: "plan.pdf", parse_status: "parsed",
+        normative_courses: [{ course_id: 10, raw_title: "Алгебра", trimester: 1, credits: 5 }],
+      }] })),
+    );
+    renderProfile();
+
+    expect(await screen.findByRole("group", { name: "1 курс · 2024/25" })).toHaveTextContent("5");
+    expect(screen.queryByText(/plan\.pdf/)).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /^Набрано 5 / })).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Усього" })).toHaveAttribute("aria-valuenow", "123.5");
   });
 
   it("показує курс, спеціальність, журнал і посилання на створення плану", async () => {

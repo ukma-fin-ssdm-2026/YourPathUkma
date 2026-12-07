@@ -26,6 +26,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete
 
+from src.ai.prompt_builder import build_context
 from src.api.main import app
 from src.api.plan_checks import get_student_credit_summary
 from src.db import enums as db_enums
@@ -64,6 +65,53 @@ def _add_record(
     )
     db.add(rec)
     return rec
+
+
+# Використання ШІ: Codex перевірив архівний запис у валідації плану та AI-контексті через pytest.
+@pytest.mark.parametrize("stored_record", [True, False])
+def test_archived_course_is_excluded_from_a_new_plan(
+    clean_student_42_records, verified_deanery_document, stored_record
+):
+    student_id = clean_student_42_records
+    document_id = verified_deanery_document(2024, student_id)
+    with session_factory()() as db:
+        document = db.get(DeaneryPlanDocument, document_id)
+        document.parse_rows = [
+            {
+                "course_id": 101,
+                "raw_title": "Функціональне програмування",
+                "credits": 5,
+                "trimester": 1,
+                "category": "professional",
+            }
+        ]
+        if stored_record:
+            record = _add_record(
+                db, student_id, "Функціональне програмування", 5, db_enums.AcademicCategory.PROFESSIONAL, 101
+            )
+            record.academic_year = 2024
+            record.source = db_enums.RecordSource.DEANERY_DOCUMENT
+            record.document_id = document_id
+        db.commit()
+        context = build_context(db, student_id, YEAR)
+        assert 101 in context.history_professional_ids
+        assert 101 in context.excluded_course_ids
+        assert get_student_credit_summary(db, student_id).history_total == 5
+
+    body = {
+        "academic_year": YEAR,
+        "course": 2,
+        "items": [{"course_id": 101, "title": "ФП", "trimester": 1, "credits": 5}],
+    }
+    response = client.post("/api/v1/plans/validate", json=body, headers=AUTH_STUDENT_42)
+    assert response.status_code == 200
+    assert any(issue["code"] == "COURSE_ALREADY_COMPLETED" for issue in response.json()["errors"])
+    response = client.post("/api/v1/plans", json=body, headers=AUTH_STUDENT_42)
+    assert response.status_code == 422
+    assert any(issue["code"] == "COURSE_ALREADY_COMPLETED" for issue in response.json()["details"])
+    assert client.delete(f"/api/v1/deanery-documents/{document_id}", headers=AUTH_STUDENT_42).status_code == 204
+    response = client.post("/api/v1/plans/validate", json=body, headers=AUTH_STUDENT_42)
+    assert all(issue["code"] != "COURSE_ALREADY_COMPLETED" for issue in response.json()["errors"])
 
 
 @pytest.fixture

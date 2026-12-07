@@ -21,15 +21,15 @@
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Set
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import enums as db_enums
 from ..db.base import normalize_text
 from ..db.models import Course, IndividualPlan
-from ..db.models.history import AcademicRecord
 from ..db.models.users import StudentProfile
 from ..services import plan_rules
+from ..services.academic_history import load_completed_history
 from ..services.course_classification import credit_category
 from ..services.plan_workload import latest_parsed_document, semester_credits
 from .common import ApiError, ErrorDetail
@@ -55,6 +55,7 @@ class StudentCreditSummary:
     free_choice_used: float
     professional_used: float
     recorded_course_ids: Set[int]
+    archived_course_ids: Set[int]
     seen_committed_course_ids: Set[int]
     counted_offerings: set
     counted_credits: dict
@@ -78,23 +79,29 @@ def get_student_credit_summary(
     3. Виключення подвійного обліку: якщо план або дисципліна вже є в AcademicRecord, вона не рахується з плану.
     4. Нормативні з документів активних планів та документа року кандидата додаються один раз.
     """
-    records = db.scalars(
-        select(AcademicRecord).where(
-            AcademicRecord.student_id == student_id,
-            or_(AcademicRecord.source != db_enums.RecordSource.DEANERY_DOCUMENT, AcademicRecord.verified.is_(True)),
-        )
-    ).all()
+    history = load_completed_history(db, student_id)
 
     history_total = 0.0
     history_free = 0.0
     history_prof = 0.0
     recorded_course_ids: Set[int] = set()
+    archived_course_ids = {
+        course_id
+        for year, course_id in history.archived_courses
+        if candidate_academic_year is None or year < candidate_academic_year
+    }
     recorded_offerings = set()
     counted_credits = {}
     counted_titles = {}
     complete = True
 
-    for r in records:
+    for r in history.records:
+        if (
+            r.source == db_enums.RecordSource.DEANERY_DOCUMENT
+            and candidate_academic_year is not None
+            and r.academic_year >= candidate_academic_year
+        ):
+            continue
         history_total += r.credits
         if r.category == db_enums.AcademicCategory.FREE_CHOICE:
             history_free += r.credits
@@ -230,6 +237,7 @@ def get_student_credit_summary(
         free_choice_used=free_choice_used,
         professional_used=professional_used,
         recorded_course_ids=recorded_course_ids,
+        archived_course_ids=archived_course_ids,
         seen_committed_course_ids=committed_course_ids,
         counted_offerings=seen_offerings,
         counted_credits=counted_credits,
@@ -306,6 +314,18 @@ def already_counted(summary, course, academic_year, trimester):
     )
 
 
+def archived_course_violations(summary: StudentCreditSummary, items: Sequence) -> List[plan_rules.Violation]:
+    return [
+        plan_rules.Violation(
+            "COURSE_ALREADY_COMPLETED",
+            "Дисципліна вже є у завантаженому плані за попередній навчальний рік",
+            f"items.{index}.course_id",
+        )
+        for index, item in enumerate(items)
+        if item.course_id in summary.archived_course_ids
+    ]
+
+
 def conflicting_offering(summary, course, academic_year, trimester, is_free_elective):
     if course.semester_mode not in {"alternatives", "continuation"}:
         return False
@@ -337,6 +357,7 @@ def _collect_violations(
     violations += student_category_violations(items, categories)
 
     credit_summary = get_student_credit_summary(db, student_id, exclude_plan_id, candidate_academic_year=academic_year)
+    violations += archived_course_violations(credit_summary, items)
     if not credit_summary.complete:
         violations.append(plan_rules.Violation("CREDITS_DATA_INCOMPLETE", "Бракує кредитів у зобов’язаннях", "items"))
     for index, item in enumerate(items):

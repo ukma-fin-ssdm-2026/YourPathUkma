@@ -92,6 +92,20 @@ const parsedDoc = (): DeaneryDocument => ({
   normative_courses: normativeCourses(),
 });
 
+// Використання ШІ: Codex перевірив позначку «Вже пройдено» для архівного PDF через Vitest.
+it("позначає дисципліну з PDF попереднього року як пройдену", async () => {
+  asStudent(3);
+  server.use(
+    disciplinesHandler([FP]),
+    http.get("*/api/v1/me/academic-history", () => HttpResponse.json({ years: [{
+      academic_year: 2024, course_year: 1, total_credits: 5,
+      records: [{ course_id: FP.id, academic_year: 2024, trimester: 1, source: "deanery_document", verified: false }],
+    }] })),
+  );
+  renderPage();
+  expect(await screen.findByText("Вже пройдено")).toBeInTheDocument();
+});
+
 beforeEach(() => {
   useSession.getState().setAuthenticated(authResponse());
   asStudent(3);

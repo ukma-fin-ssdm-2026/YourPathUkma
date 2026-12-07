@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.18.0] - 2026-12-06
+
+### Bug Fixes
+
+- Regenerate OpenAPI for archived course categories
+  ([`15dbb58`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/15dbb58df3a5aba18d8389b97a8e1b9d94e01846))
+
+### Features
+
+- Show archived plan credits in the student profile
+  ([`71ec1b7`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/71ec1b727f0a58a85a01a973bd41d78e6ec14272))
+
+- Use archived courses when building study plans
+  ([`15ead3c`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/15ead3cd9db7438a53a835d6dc13f1363b8d3926))
+
+
 ## [0.17.4] - 2026-12-06
 
 ### Bug Fixes

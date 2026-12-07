@@ -84,6 +84,7 @@ class ResolveDocumentRowRequest(BaseModel):
 
 
 class DocumentRowResponse(BaseModel):
+    # Використання ШІ: Codex відкрив категорію зіставлення для діаграми; перевірка тестами парсера.
     raw_title: str
     trimester: int | None
     credits: float | None
@@ -92,6 +93,7 @@ class DocumentRowResponse(BaseModel):
     error: str | None
     course_id: int | None = None
     component: str = "normative"
+    category: db_enums.AcademicCategory | None = None
     saz_code: str | None = None
     catalog_credits: float | None = None
     warning: str | None = None
