@@ -1021,7 +1021,7 @@
           "Plans"
         ],
         "summary": "Експорт плану в PDF",
-        "description": "Фіксація і експорт плану у форматі PDF (use-case 16).",
+        "description": "Фіксація і експорт плану у форматі PDF (use-case 16). Доступний для актуальних планів (submitted, awaiting_deanery, approved); чернетку експортувати не можна.",
         "operationId": "export_plan_api_v1_plans__plan_id__export_get",
         "security": [
           {
@@ -1120,7 +1120,7 @@
               "application/json": {
                 "example": {
                   "code": "PLAN_NOT_EXPORTABLE",
-                  "message": "Експортувати можна лише план у статусі approved",
+                  "message": "Експортувати можна лише актуальний план (не чернетку)",
                   "details": [],
                   "request_id": "req_3f9a1c7e2b4d4a6e"
                 },
