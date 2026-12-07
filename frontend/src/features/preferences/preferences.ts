@@ -2,6 +2,12 @@
 import type { LoadLevels, Preferences } from "../../api/types";
 
 export const MAX_DIRECTIONS = 3;
+// Використання ШІ: Codex узгодив мінімальний вибір напрямків із FR-007 (#289). Перевірка: Vitest.
+export const MIN_DIRECTIONS = 1;
+
+export function hasValidDirectionCount(ids: number[]): boolean {
+  return ids.length >= MIN_DIRECTIONS && ids.length <= MAX_DIRECTIONS;
+}
 
 export function defaultPreferences(year: number): Preferences {
   return {

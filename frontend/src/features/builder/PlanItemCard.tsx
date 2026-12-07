@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeftRight, ChevronDown, Sparkles, X } from "lucide-react";
 import type { PlanAlternative, PlanItem } from "../../api/types";
 import { formatCredits } from "../../lib/credits";
+import { CreditCategoryBadge } from "../../ui/CreditCategoryBadge";
 import { canAnimate } from "../../ui/motion";
 
 export function PlanItemCard({
@@ -47,7 +48,8 @@ export function PlanItemCard({
         </b>
       </div>
       <div className="flex items-center justify-between gap-2 text-xs">
-        {item.is_free_elective ? <span className="text-violet-text">вільний вибір</span> : <span />}
+        {/* Використання ШІ: Codex показав категорію вибіркового елемента плану (#289). Перевірка: Vitest. */}
+        <CreditCategoryBadge category={item.is_free_elective ? "free_choice" : "professional"} />
         <button
           type="button"
           aria-label={`Прибрати ${item.title}`}

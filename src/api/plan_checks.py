@@ -1,7 +1,7 @@
 # Використання ШІ: Codex уніфікував статуси й коди порушень плану (#288); перевірка: pytest.
 # Використання ШІ: Codex додав спільний облік нормативних кредитів #288; перевірка: pytest і Ruff.
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
-# Використання ШІ: Codex врахував архівні PDF у кредитах і перевірці планів. Перевірка: pytest.
+# Використання ШІ: Codex підключив серверні категорії до кредитних перевірок #289. Перевірка: pytest.
 """
 Перевірки плану, яким потрібні каталог і історія студента в БД. Точки входу: enforce_plan_rules (POST/PUT)
 і enforce_submit_rules (подання плану).
@@ -269,12 +269,22 @@ def normative_course_ids(db: Session, student_id: int, academic_year: int) -> Se
     return {entry.course_id for entry in doc.normative_courses if entry.course_id is not None} if doc else set()
 
 
-def student_category_violations(db, student_id, academic_year, items, courses):
+def student_course_categories(
+    db: Session, student_id: int, courses: Dict[int, Course]
+) -> Dict[int, db_enums.AcademicCategory]:
     profile = db.get(StudentProfile, student_id)
     specialty = profile.specialty if profile else None
+    return {course_id: credit_category(course, specialty) for course_id, course in courses.items()}
+
+
+def student_category_violations(
+    items: Sequence, categories: Dict[int, db_enums.AcademicCategory]
+) -> List[plan_rules.Violation]:
     violations = []
     for index, item in enumerate(items):
-        category = credit_category(courses[item.course_id], specialty)
+        category = categories.get(item.course_id)
+        if category is None:
+            continue
         if category == db_enums.AcademicCategory.NORMATIVE:
             violations.append(
                 plan_rules.Violation(
@@ -338,9 +348,13 @@ def _collect_violations(
     courses: Dict[int, Course],
     exclude_plan_id: Optional[int] = None,
 ) -> List[plan_rules.Violation]:
+    categories = student_course_categories(db, student_id, courses)
+    free_ids = {
+        course_id for course_id, category in categories.items() if category == db_enums.AcademicCategory.FREE_CHOICE
+    }
     violations = plan_rules.check_duplicate_courses([(item.course_id, item.trimester) for item in items])
-    violations += plan_rules.check_not_only_free_electives([item.is_free_elective for item in items])
-    violations += student_category_violations(db, student_id, academic_year, items, courses)
+    violations += plan_rules.check_not_only_free_electives([item.course_id in free_ids for item in items])
+    violations += student_category_violations(items, categories)
 
     credit_summary = get_student_credit_summary(db, student_id, exclude_plan_id, candidate_academic_year=academic_year)
     violations += archived_course_violations(credit_summary, items)
@@ -348,7 +362,7 @@ def _collect_violations(
         violations.append(plan_rules.Violation("CREDITS_DATA_INCOMPLETE", "Бракує кредитів у зобов’язаннях", "items"))
     for index, item in enumerate(items):
         if conflicting_offering(
-            credit_summary, courses[item.course_id], academic_year, item.trimester, item.is_free_elective
+            credit_summary, courses[item.course_id], academic_year, item.trimester, item.course_id in free_ids
         ):
             violations.append(
                 plan_rules.Violation(
@@ -366,7 +380,7 @@ def _collect_violations(
         sum(
             semester_credits(courses[item.course_id], item.trimester) or 0
             for item in uncounted
-            if getattr(item, "is_free_elective", False)
+            if item.course_id in free_ids
         ),
         1,
     )
@@ -376,7 +390,7 @@ def _collect_violations(
         sum(
             semester_credits(courses[item.course_id], item.trimester) or 0
             for item in items
-            if getattr(item, "is_free_elective", False)
+            if item.course_id in free_ids
         ),
         1,
     )

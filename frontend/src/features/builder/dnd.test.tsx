@@ -165,7 +165,7 @@ describe("розмітка перетягування", () => {
     render(
       <BuilderDnd onDropDiscipline={() => {}}>
         <DraggableRow discipline={spring}>
-          <CatalogRow discipline={spring} state="available" free={false} onAdd={onAdd} />
+          <CatalogRow discipline={spring} state="available" onAdd={onAdd} />
         </DraggableRow>
       </BuilderDnd>,
     );

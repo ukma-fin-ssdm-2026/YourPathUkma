@@ -85,6 +85,8 @@ describe("PlanViewPage: вміст", () => {
     const spring = screen.getByRole("region", { name: "Весна" });
     expect(within(spring).getByText("Управління продуктом")).toBeInTheDocument();
     expect(within(spring).getByText("вільний вибір")).toBeInTheDocument();
+    // Використання ШІ: Codex перевірив відображення збереженої категорії (#289). Перевірка: Vitest.
+    expect(within(screen.getByRole("region", { name: "Осінь" })).getByText("профорієнтовна")).toBeInTheDocument();
     expect(within(spring).getByText("Навантаження: високе")).toBeInTheDocument();
     expect(
       within(screen.getByRole("region", { name: "Осінь" })).getByText("Навантаження: середнє"),

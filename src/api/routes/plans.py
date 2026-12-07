@@ -82,6 +82,7 @@ from ..plan_checks import (
     get_student_credit_summary,
     lock_student_for_credits,
     student_category_violations,
+    student_course_categories,
 )
 from .admin.common import client_ip, write_audit
 
@@ -744,11 +745,20 @@ def validate_plan(
         course.id: course
         for course in db.scalars(select(Course).where(Course.id.in_([item.course_id for item in payload.items])))
     }
+    # Використання ШІ: Codex узгодив прогноз із серверними категоріями (#289). Перевірка: pytest.
+    categories = student_course_categories(db, student_id, catalog)
     normalized = []
     for item in payload.items:
         course = catalog.get(item.course_id)
         credits = semester_credits(course, item.trimester) if course else None
-        normalized.append(item.model_copy(update={"credits": credits if credits is not None else 0.0}))
+        normalized.append(
+            item.model_copy(
+                update={
+                    "credits": credits if credits is not None else 0.0,
+                    "is_free_elective": categories.get(item.course_id) == db_enums.AcademicCategory.FREE_CHOICE,
+                }
+            )
+        )
     errors = collect_rule_errors(normalized)
     try:
         _check_catalog(db, payload.items)
@@ -756,11 +766,10 @@ def validate_plan(
         for detail in exc.details:
             code, _, message = detail.message.partition(": ")
             errors.append(RuleIssue(code=detail.code or code, message=message, field=detail.field))
-    if len(catalog) == len({item.course_id for item in normalized}):
-        errors.extend(
-            RuleIssue(code=v.code, message=v.message, field=v.field)
-            for v in student_category_violations(db, student_id, payload.academic_year, normalized, catalog)
-        )
+    errors.extend(
+        RuleIssue(code=v.code, message=v.message, field=v.field)
+        for v in student_category_violations(payload.items, categories)
+    )
     total = round(sum(item.credits for item in normalized), 1)
     free = round(sum(item.credits for item in normalized if item.is_free_elective), 1)
     credit_summary = get_student_credit_summary(db, student_id, candidate_academic_year=payload.academic_year)
@@ -791,7 +800,14 @@ def validate_plan(
         or not already_counted(credit_summary, catalog[item.course_id], payload.academic_year, item.trimester)
     ]
     new_free = round(sum(item.credits for item in new_items if item.is_free_elective), 1)
-    new_professional = round(sum(item.credits for item in new_items if not item.is_free_elective), 1)
+    new_professional = round(
+        sum(
+            item.credits
+            for item in new_items
+            if categories.get(item.course_id) == db_enums.AcademicCategory.PROFESSIONAL
+        ),
+        1,
+    )
     new_total = round(sum(item.credits for item in new_items), 1)
     free_all_years = round(credit_summary.free_choice_used + new_free, 1)
     program_total = round(credit_summary.total_used + new_total, 1)

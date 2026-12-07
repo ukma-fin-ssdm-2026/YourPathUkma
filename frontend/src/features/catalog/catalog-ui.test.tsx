@@ -17,6 +17,7 @@ import {
 } from "../../test/handlers";
 import { CatalogPage } from "./CatalogPage";
 import { DisciplineCard } from "./DisciplineCard";
+import { DisciplineDetailDrawer } from "./DisciplineDetailDrawer";
 
 describe("creditsWord", () => {
   it("узгоджує слово «кредит» з числом", () => {
@@ -43,19 +44,28 @@ describe("DisciplineCard", () => {
     expect(screen.getByText("кредитів")).toBeInTheDocument();
   });
 
-  it("позначає вільний вибір, коли напрямків немає, інакше показує напрямки", () => {
+  // Використання ШІ: Codex перевірив відображення серверної категорії незалежно від напрямків (#289).
+  it("показує напрямки й категорію з каталогу", () => {
     const { rerender } = render(
-      <DisciplineCard discipline={disciplineFixture({ directions: [] })} />,
+      <DisciplineCard discipline={disciplineFixture({ directions: [], credit_category: "professional" })} />,
     );
-    expect(screen.getByText("вільний вибір")).toBeInTheDocument();
+    expect(screen.getByText("профорієнтовна")).toBeInTheDocument();
+    expect(screen.queryByText("вільний вибір")).not.toBeInTheDocument();
     rerender(
       <DisciplineCard
-        discipline={disciplineFixture({ directions: ["Data Science", "Cybersecurity"] })}
+        discipline={disciplineFixture({ directions: ["Data Science", "Cybersecurity"], credit_category: "free_choice" })}
       />,
     );
     expect(screen.getByText("Data Science")).toBeInTheDocument();
     expect(screen.getByText("Cybersecurity")).toBeInTheDocument();
-    expect(screen.queryByText("вільний вибір")).not.toBeInTheDocument();
+    expect(screen.getByText("вільний вибір")).toBeInTheDocument();
+  });
+
+  it("у деталях курс без напрямків зберігає серверну категорію", () => {
+    render(<DisciplineDetailDrawer discipline={disciplineFixture({ directions: [], credit_category: "professional" })} onClose={() => {}} />);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("профорієнтовна")).toBeInTheDocument();
+    expect(within(dialog).queryByText("вільний вибір")).not.toBeInTheDocument();
   });
 
   it("посилання на відгуки відкривається в новій вкладці безпечно", () => {

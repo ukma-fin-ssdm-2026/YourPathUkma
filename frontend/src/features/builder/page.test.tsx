@@ -1,3 +1,4 @@
+// Використання ШІ: Codex узгодив тестові запити з FR-007 (#289). Перевірка: автоматизовані тести.
 // Використання ШІ: Codex оновив перевірки студентського сценарію #293. Перевірка — Vitest.
 // Використання ШІ: Codex перевірив збереження заміни через API; перевірка: Vitest.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: npm test (тести спершу впали).
@@ -131,9 +132,10 @@ describe("Генерація плану з ШІ", () => {
     expect(screen.queryByRole("button", { name: generateLabel })).not.toBeInTheDocument();
   });
 
-  it("відкриває побажання, коли їх ще не збережено", async () => {
+  it.each([false, true])("відкриває побажання без напрямків (старий запис: %s)", async (legacy) => {
     enableAi();
-    delete db.preferences[2026];
+    if (legacy) db.preferences[2026] = { ...defaultPreferences(2026), updated_at: "2026-10-08T10:00:00Z" };
+    else delete db.preferences[2026];
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: generateLabel }));
     expect(await screen.findByText("Форма побажань")).toBeInTheDocument();
@@ -141,7 +143,7 @@ describe("Генерація плану з ШІ", () => {
 
   it("опитує задачу, захищає незбережені зміни і замінює дисципліну", async () => {
     enableAi();
-    const preferences = { ...defaultPreferences(2026), updated_at: "2026-10-08T10:00:00Z" };
+    const preferences = { ...defaultPreferences(2026), direction_ids: [1], updated_at: "2026-10-08T10:00:00Z" };
     db.preferences[2026] = preferences;
     let posted: unknown;
     const crud = plansCrudHandlers([
@@ -172,7 +174,7 @@ describe("Генерація плану з ШІ", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: "Додати Функціональне програмування" }),
     );
-    expect(posted).toMatchObject({ academic_year: 2026, direction_ids: [] });
+    expect(posted).toMatchObject({ academic_year: 2026, direction_ids: [1] });
     expect(posted).not.toHaveProperty("updated_at");
     await userEvent.click(
       await screen.findByRole("button", { name: "Відкрити чернетку" }, { timeout: 4500 }),
@@ -196,7 +198,7 @@ describe("Генерація плану з ШІ", () => {
     [500, "Не вдалося запустити генерацію. Спробуйте ще раз."],
   ])("показує помилку запуску %s", async (status, message) => {
     enableAi();
-    db.preferences[2026] = { ...defaultPreferences(2026), updated_at: "2026-10-08T10:00:00Z" };
+    db.preferences[2026] = { ...defaultPreferences(2026), direction_ids: [1], updated_at: "2026-10-08T10:00:00Z" };
     const post = vi.fn(() => new HttpResponse(null, { status }));
     server.use(http.post(generationUrl, post));
     renderPage();
@@ -207,7 +209,7 @@ describe("Генерація плану з ШІ", () => {
 
   it("повторює перевірку тієї самої задачі й зупиняє опитування після виходу", async () => {
     enableAi();
-    db.preferences[2026] = { ...defaultPreferences(2026), updated_at: "2026-10-08T10:00:00Z" };
+    db.preferences[2026] = { ...defaultPreferences(2026), direction_ids: [1], updated_at: "2026-10-08T10:00:00Z" };
     const post = vi.fn(() => HttpResponse.json(pending, { status: 202 }));
     const status = vi
       .fn()
@@ -386,7 +388,7 @@ describe("BuilderPage: недоступний план", () => {
 it.each(["me/academic-history", "deanery-documents"])(
   "blocks builder on failed %s and recovers",
   async (path) => {
-    db.preferences[2026] = { ...defaultPreferences(2026), updated_at: "2026-10-08T10:00:00Z" };
+    db.preferences[2026] = { ...defaultPreferences(2026), direction_ids: [1], updated_at: "2026-10-08T10:00:00Z" };
     server.use(http.get(`*/api/v1/${path}`, () => new HttpResponse(null, { status: 503 })));
     renderPage();
     expect(

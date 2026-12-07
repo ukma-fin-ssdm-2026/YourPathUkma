@@ -125,8 +125,8 @@ def test_plan_status_transition(
 
 def test_submit_with_rule_violation_keeps_draft(make_plan, auth_headers):
     """ST-13: подання draft-плану, що порушує правила, → 422 PLAN_VALIDATION_FAILED, статус лишається draft."""
-    # Arrange: єдиний елемент плану позначаємо вільним вибором: «план лише з вільних» порушує правила
-    # незалежно від того, чи дисципліна 101 у seed-даних має напрямки
+    # Використання ШІ: Codex уточнив очікувану помилку для підміненої категорії (#289). Перевірка: pytest.
+    # Збережена категорія елемента суперечить поточній категорії курсу в каталозі.
     plan_id = make_plan(DRAFT)
     with session_factory()() as db:
         item = db.scalar(select(PlanItem).where(PlanItem.plan_id == plan_id))
@@ -139,7 +139,7 @@ def test_submit_with_rule_violation_keeps_draft(make_plan, auth_headers):
     # Assert
     assert response.status_code == 422
     assert response.json()["code"] == "PLAN_VALIDATION_FAILED"
-    assert "ONLY_FREE_ELECTIVES" in response.text
+    assert "FREE_ELECTIVE_FLAG_MISMATCH" in {detail["code"] for detail in response.json()["details"]}
     assert _stored_status(plan_id) == DRAFT
 
 

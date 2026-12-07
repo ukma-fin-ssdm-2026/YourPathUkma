@@ -14,6 +14,7 @@ import type {
   PlanResponse,
   Preferences,
 } from "../api/types";
+import { hasValidDirectionCount } from "../features/preferences/preferences";
 import { db } from "./db";
 import { configFixture } from "./fixtures";
 import { API, apiError, hasAuth, paginate, unauthorized } from "./http";
@@ -47,7 +48,8 @@ function discipline(
     faculty: directions.length ? "Факультет інформатики" : "Факультет гуманітарних наук",
     description: `Курс «${title}»: лекції, практичні заняття й індивідуальний проєкт.`,
     discipline_type: "elective",
-    credit_category: directions.length ? "professional" : "free_choice",
+    // Використання ШІ: Codex відокремив демо-категорію від тегів (#289). Перевірка: Vitest.
+    credit_category: "professional",
     instructor: INSTRUCTORS[instructor - 1]!.full_name,
     recommended_year: year,
     trimester,
@@ -251,6 +253,16 @@ export const coreHandlers = [
       return apiError(409, "GENERATION_IN_PROGRESS", "Генерація вже триває");
     }
     const preferences = (await request.json()) as Preferences;
+    if (!hasValidDirectionCount(preferences.direction_ids ?? [])) {
+      return apiError(422, "VALIDATION_ERROR", "Невалідні вхідні дані", [
+        { field: "direction_ids", message: "Оберіть від одного до трьох напрямків" },
+      ]);
+    }
+    if (preferences.direction_ids.some((id) => !db.admin.directions.some((direction) => direction.id === id))) {
+      return apiError(422, "VALIDATION_ERROR", "Невалідні вхідні дані", [
+        { field: "direction_ids", message: "DIRECTION_NOT_FOUND: напрямок не існує" },
+      ]);
+    }
     const task: PlanGeneration = {
       id: nextGenerationId++,
       status: "pending",

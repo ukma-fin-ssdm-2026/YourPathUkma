@@ -64,7 +64,8 @@ def test_ai_feature_requires_flag_key_and_worker(monkeypatch):
 
 def test_ai_start_is_disabled_without_configuration(monkeypatch):
     monkeypatch.setenv("AI_ENABLED", "0")
-    response = client.post("/api/v1/plan-generations", json={"academic_year": 2027})
+    # Використання ШІ: Codex узгодив тестовий запит зі схемою FR-007 (#289). Перевірка: pytest.
+    response = client.post("/api/v1/plan-generations", json={"academic_year": 2027, "direction_ids": [1]})
     assert response.status_code == 503
     assert response.json()["code"] == "AI_DISABLED"
 

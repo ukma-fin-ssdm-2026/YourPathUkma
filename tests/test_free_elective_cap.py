@@ -111,13 +111,15 @@ def test_new_plan_of_the_same_year_hits_the_total_limit(plans, courses, baseline
     """Наскрізно: кредити поданого плану того самого року зменшують місце для нового плану."""
     plans(STUDENT, YEAR, Status.SUBMITTED, [courses[0].id])
     already_used = baseline + float(courses[0].credits)
-    # Ліміт на 1 кредит більший за вже використане, а новий план просить 2
+    # Після врахування активного плану залишається лише 1 кредит вільного вибору.
     monkeypatch.setattr("src.services.plan_rules.FREE_ELECTIVE_LIMIT", already_used + 1.0)
 
     with session_factory()() as db, pytest.raises(ApiError) as caught:
         course = db.get(Course, courses[1].id)
+        # Використання ШІ: Codex задав серверну категорію курсу для регресії #289. Перевірка: pytest.
+        course.program_categories = None
         item = SimpleNamespace(
-            course_id=course.id, credits=2.0, is_free_elective=True, trimester=course.trimester.number
+            course_id=course.id, credits=float(course.credits), is_free_elective=True, trimester=course.trimester.number
         )
         payload = SimpleNamespace(academic_year=YEAR, course=3, items=[item], model_fields_set=set())
         enforce_plan_rules(db, STUDENT, payload, {course.id: course})

@@ -6,6 +6,7 @@ import type { Discipline } from "../../api/types";
 import { creditsWord, formatCredits } from "../../lib/credits";
 import { trimesterLabel, type Trimester } from "../../lib/trimester";
 import { Button } from "../../ui/Button";
+import { CreditCategoryBadge } from "../../ui/CreditCategoryBadge";
 import { useExitTransition } from "../../ui/motion";
 import { useDialogFocus } from "../../ui/useDialogFocus";
 
@@ -52,11 +53,8 @@ export function DisciplineDetailDrawer({
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-wrap gap-1.5">
-            {(discipline.credit_category === "free_choice" || directions.length === 0) && (
-              <span className="rounded-full px-2.5 py-0.5 text-xs font-medium text-violet-text ring-1 ring-inset ring-violet">
-                вільний вибір
-              </span>
-            )}
+            {/* Використання ШІ: Codex підключив серверну категорію в деталях курсу (#289). Перевірка: Vitest. */}
+            <CreditCategoryBadge category={discipline.credit_category} />
             {directions.map((direction) => (
               <span
                 key={direction}

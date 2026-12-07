@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
-from src.api.plan_checks import student_category_violations
+from src.api.plan_checks import student_category_violations, student_course_categories
 from src.api.routes.auth import MicrosoftLoginRequest
 from src.api.routes.plans import PlanItem, PlanPayload
 from src.db.enums import CourseKind
@@ -104,6 +104,7 @@ def test_check_free_elective_in_plan_ok(free_credits):
 
 
 def test_catalog_flags_collected_from_items_and_courses():
+    # Використання ШІ: Codex додав перевірку старого прапорця для #289. Перевірка: pytest.
     # Arrange
     items = [
         SimpleNamespace(course_id=205, is_free_elective=False),
@@ -116,10 +117,10 @@ def test_catalog_flags_collected_from_items_and_courses():
     db = SimpleNamespace(get=lambda *_: None)
 
     # Act
-    violations = student_category_violations(db, 42, 2026, items, courses)
+    violations = student_category_violations(items, student_course_categories(db, 42, courses))
 
     # Assert
-    assert [v.field for v in violations] == ["items.0.is_free_elective"]
+    assert [v.field for v in violations] == ["items.0.is_free_elective", "items.1.is_free_elective"]
 
 
 # --- Загальний ліміт вільного вибору з урахуванням інших поданих планів (будь-якого року) ---

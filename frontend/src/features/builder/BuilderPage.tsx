@@ -23,6 +23,7 @@ import { BuilderSkeleton } from "../../ui/Skeleton";
 import { linkGhostClass } from "../../ui/linkButton";
 import { useDeaneryDocument, useDeaneryDocuments } from "../deanery/useDeanery";
 import { usePreferences } from "../preferences/usePreferences";
+import { hasValidDirectionCount } from "../preferences/preferences";
 import { ConfirmDialog } from "../plans/ConfirmDialog";
 import {
   FIRST_YEAR_PLAN_NOTICE,
@@ -87,6 +88,8 @@ export function BuilderPage() {
 
   const me = useMe();
   const prefs = usePreferences(year);
+  // Використання ШІ: Codex підключив перевірку старих побажань перед AI-запуском (#289). Перевірка: Vitest.
+  const readyPreferences = prefs.data?.updated_at && hasValidDirectionCount(prefs.data.direction_ids) ? prefs.data : null;
   const history = useAcademicHistory();
   const documents = useDeaneryDocuments(year);
   const newestDocument = [...(documents.data?.deanery_documents ?? [])].sort(
@@ -402,7 +405,7 @@ export function BuilderPage() {
             to={`/path/create/preferences?year=${year}`}
             className={`${linkGhostClass} inline-flex items-center gap-1.5`}
           >
-            {prefs.data?.updated_at ? (
+            {readyPreferences ? (
               <CheckCircle2 aria-hidden="true" className="size-3.5 text-ok" strokeWidth={2} />
             ) : (
               <SlidersHorizontal aria-hidden="true" className="size-3.5 text-ink-2" strokeWidth={1.75} />
@@ -431,7 +434,7 @@ export function BuilderPage() {
                 generation.generation?.status === "pending"
               }
               onClick={() => {
-                if (prefs.data?.updated_at) generation.launch(prefs.data);
+                if (readyPreferences) generation.launch(readyPreferences);
                 else navigate(`/path/create/preferences?year=${year}`);
               }}
             >

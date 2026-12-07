@@ -129,7 +129,9 @@ def test_submitting_plan_rejects_concurrent_draft_mutation(draft_plan, method, e
 def history_student(monkeypatch):
     with session_factory()() as db:
         user = User(ms_oid="race-history", email="race-history@example.test", full_name="Студент")
-        user.student_profile = StudentProfile(course_year=3, specialty="Комп'ютерні науки")
+        # Використання ШІ: Codex узгодив профіль із програмою демокаталогу (#289). Перевірка: pytest.
+        specialty = db.get(StudentProfile, 42).specialty
+        user.student_profile = StudentProfile(course_year=3, specialty=specialty)
         db.add(user)
         db.commit()
         student_id = user.id

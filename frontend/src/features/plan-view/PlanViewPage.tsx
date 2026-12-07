@@ -13,6 +13,7 @@ import { StatusBadge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { CountUp } from "../../ui/CountUp";
+import { CreditCategoryBadge } from "../../ui/CreditCategoryBadge";
 import { BuilderSkeleton } from "../../ui/Skeleton";
 import { linkButtonClass, linkGhostClass } from "../../ui/linkButton";
 import { usePlan } from "../builder/useBuilderData";
@@ -195,9 +196,10 @@ export function PlanViewPage() {
                     >
                       <div className="min-w-0">
                         <span className="break-words font-medium">{item.title}</span>
-                        {item.is_free_elective && (
-                          <small className="block text-xs text-violet-text">вільний вибір</small>
-                        )}
+                        {/* Використання ШІ: Codex показав збережену категорію плану (#289). Перевірка: Vitest. */}
+                        <div>
+                          <CreditCategoryBadge category={item.is_free_elective ? "free_choice" : "professional"} />
+                        </div>
                       </div>
                       <b className="font-display text-sm">
                         {item.credits_complete === false

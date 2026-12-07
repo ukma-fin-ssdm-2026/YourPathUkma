@@ -1,3 +1,4 @@
+# Використання ШІ: Codex узгодив тестові запити з FR-007 (#289). Перевірка: автоматизовані тести.
 """
 Інтеграційні тести сертифікатних програм: preferences, каталог дисциплін та AI промпт (FR-013, AGENTS.md §4).
 
@@ -34,6 +35,7 @@ def test_preferences_rejects_unavailable_certificate_program():
     try:
         payload = {
             "academic_year": 2026,
+            "direction_ids": [1],
             "wants_certificate": True,
             "certificate_program_id": prog_id,
         }
@@ -62,6 +64,7 @@ def test_preferences_accepts_available_certificate_program():
     try:
         payload = {
             "academic_year": 2026,
+            "direction_ids": [1],
             "wants_certificate": True,
             "certificate_program_id": prog_id,
         }

@@ -1,6 +1,7 @@
 # Використання ШІ: Codex доповнив облік годин і кредитів #291; перевірка: pytest і лінтери.
 # Використання ШІ: Codex додав регресію перевірки кредитів каталогу; перевірка: pytest.
 # Використання ШІ: Codex перевірив підміну категорії в ручному плані (#288); перевірка: pytest.
+# Для #289 Codex перевірив серверний прогноз і ліміт при несумісній категорії. Перевірка: pytest.
 """Тести POST /api/v1/plans/validate і регресія POST /api/v1/plans після винесення правил.
 
 Використання ШІ: Codex налаштував профіль четвертокурсника для тесту навантаження. Перевірка: pytest.
@@ -67,11 +68,17 @@ def test_manual_plan_cannot_hide_free_choice_credits():
             preview = client.post("/api/v1/plans/validate", json=body, headers=AUTH)
             assert preview.status_code == 200, preview.text
             assert preview.json()["valid"] is False
-            assert expected_code in {error["code"] for error in preview.json()["errors"]}
+            assert {expected_code, "FREE_ELECTIVE_TOTAL_EXCEEDED"} <= {
+                error["code"] for error in preview.json()["errors"]
+            }
+            assert preview.json()["summary"]["free_elective_credits"] == 3.0
+            assert preview.json()["summary"]["free_elective_used_all_years"] == 26.0
 
             create = client.post("/api/v1/plans", json=body, headers=AUTH)
             assert create.status_code == 422, create.text
-            assert expected_code in {detail["code"] for detail in create.json()["details"]}
+            assert {expected_code, "FREE_ELECTIVE_TOTAL_EXCEEDED"} <= {
+                detail["code"] for detail in create.json()["details"]
+            }
     finally:
         with session_factory()() as db:
             db.execute(delete(AcademicRecord).where(AcademicRecord.id == record_id))
