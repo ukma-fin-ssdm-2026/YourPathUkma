@@ -919,7 +919,7 @@ Query-параметри: `limit`, `offset` (§1.5), `status` (`PlanStatus`), `a
 
 #### `GET /plans/{plan_id}/export` ✅
 
-Експорт затвердженого індивідуального плану у форматі PDF (use-case 16, #296). Запит із `format=pdf` для власного плану у статусі `approved` повертає `200` з `application/pdf`, заголовком `Content-Disposition` (з кириличним іменем за RFC 5987 / 6266) та журналює запис у `AuditLog` (`plan.export`). Непідтримуваний формат дає `422 VALIDATION_ERROR`, а план поза статусом `approved` — `409 PLAN_NOT_EXPORTABLE`. Також можливі `401`, `403` (чужий план) та `404` (не знайдено).
+Експорт індивідуального плану у форматі PDF (use-case 16, #296). Запит із `format=pdf` для власного актуального плану (`submitted`, `awaiting_deanery`, `approved`) повертає `200` з `application/pdf`, заголовком `Content-Disposition` (з кириличним іменем за RFC 5987 / 6266) та журналює запис у `AuditLog` (`plan.export`). Непідтримуваний формат дає `422 VALIDATION_ERROR`, а чернетка — `409 PLAN_NOT_EXPORTABLE`. Також можливі `401`, `403` (чужий план) та `404` (не знайдено).
 
 #### `POST /plans/sync-saz` ⛔
 

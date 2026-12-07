@@ -923,7 +923,10 @@ def submit_plan(
 @router.get(
     "/plans/{plan_id}/export",
     summary="Експорт плану в PDF",
-    description="Фіксація і експорт плану у форматі PDF (use-case 16).",
+    description=(
+        "Фіксація і експорт плану у форматі PDF (use-case 16). "
+        "Доступний для актуальних планів (submitted, awaiting_deanery, approved); чернетку експортувати не можна."
+    ),
     responses={
         200: {
             "description": "PDF-файл індивідуального плану",
@@ -937,7 +940,7 @@ def submit_plan(
             422,
             overrides={
                 404: _PLAN_NOT_FOUND,
-                409: ("PLAN_NOT_EXPORTABLE", "Експортувати можна лише план у статусі approved"),
+                409: ("PLAN_NOT_EXPORTABLE", "Експортувати можна лише актуальний план (не чернетку)"),
             },
         ),
     },
@@ -950,8 +953,8 @@ def export_plan(
     db: Session = Depends(get_db),
 ):
     plan = _find_plan(db, plan_id, student_id, request)
-    if plan.status != db_enums.PlanStatus.APPROVED:
-        raise ApiError(409, "PLAN_NOT_EXPORTABLE", "Експортувати можна лише план у статусі approved")
+    if plan.status == db_enums.PlanStatus.DRAFT:
+        raise ApiError(409, "PLAN_NOT_EXPORTABLE", "Експортувати можна лише актуальний план (не чернетку)")
 
     if export_format.lower() != "pdf":
         raise ApiError(
