@@ -14,7 +14,8 @@
 Використання ШІ: файл створено за допомогою Antigravity (Gemini 2.5 Pro, Google DeepMind).
 Перевірка: pytest, ruff.
 
-Зміна (експорт для актуальних планів): Claude Code; перевірка: pytest tests/test_plan_export.py tests/test_review_fixes.py.
+Зміна (експорт для актуальних планів): Claude Code.
+Перевірка: pytest tests/test_plan_export.py tests/test_review_fixes.py.
 """
 
 from urllib.parse import quote
