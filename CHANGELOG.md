@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.19.0] - 2026-12-07
+
+### Features
+
+- Serve the built frontend from the API process
+  ([`e0eacc1`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/e0eacc1c42689013d7f6f2e4f7e879ed64be954e))
+
+
 ## [0.18.2] - 2026-12-07
 
 ### Bug Fixes
