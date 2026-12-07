@@ -4,6 +4,9 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.18.1] - 2026-12-07
+
+
 ## [0.18.0] - 2026-12-06
 
 ### Bug Fixes
