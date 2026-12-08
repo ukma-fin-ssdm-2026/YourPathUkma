@@ -1,4 +1,5 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic), оновлено шапку та іконки за допомогою Antigravity (Google DeepMind). Перевірка: AppLayout.test.tsx.
+// Codex виправив перенесення навігації та повного імені. Перевірка: AppLayout.test.tsx і браузер на різних ширинах.
 import type { ReactNode } from "react";
 import { Award, BookOpen, Compass, LogOut, Shield, User } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
@@ -40,10 +41,10 @@ export function AppLayout({
         Перейти до вмісту
       </a>
       <header className="sticky top-0 z-30 border-b border-rule bg-surface/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1160px] flex-wrap items-center gap-x-4 px-4 sm:h-[60px] sm:flex-nowrap sm:gap-8 sm:px-6">
+        <div className="mx-auto grid max-w-[1160px] items-center gap-x-4 gap-y-1 px-4 py-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:px-6 xl:grid-cols-[auto_minmax(0,1fr)_minmax(0,20rem)] xl:gap-x-5">
           <Link
             to="/"
-            className="flex h-[52px] items-center gap-2.5 font-display text-[15px] font-semibold sm:h-auto"
+            className="flex min-h-10 w-fit items-center gap-2.5 font-display text-[15px] font-semibold"
           >
             <span
               aria-hidden="true"
@@ -58,7 +59,7 @@ export function AppLayout({
           </Link>
           <nav
             aria-label="Основна навігація"
-            className="order-last flex h-11 w-full min-w-0 gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] sm:order-none sm:h-full sm:w-auto [&::-webkit-scrollbar]:hidden"
+            className="row-start-3 flex min-w-0 flex-wrap items-center gap-x-1 sm:col-span-2 sm:row-start-2 xl:col-span-1 xl:col-start-2 xl:row-start-1"
           >
             {items.map((item) => (
               <NavLink
@@ -66,7 +67,7 @@ export function AppLayout({
                 to={item.to}
                 end={item.to === "/"}
                 className={({ isActive }) =>
-                  "-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-[3px] px-3.5 font-medium transition-colors duration-150 ease-out " +
+                  "flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-[3px] px-2.5 font-medium transition-colors duration-150 ease-out " +
                   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cobalt " +
                   (isActive
                     ? "border-cobalt text-ink"
@@ -78,12 +79,9 @@ export function AppLayout({
               </NavLink>
             ))}
           </nav>
-          <div className="ml-auto flex h-[52px] min-w-0 items-center gap-2.5 font-medium sm:h-auto">
+          <div className="row-start-2 flex min-w-0 items-center gap-2.5 font-medium sm:col-start-2 sm:row-start-1 sm:justify-self-end xl:col-start-3">
             <ThemeToggle />
-            <span
-              title={userName}
-              className="min-w-0 max-w-[140px] truncate sm:max-w-none sm:whitespace-nowrap"
-            >
+            <span title={userName} className="min-w-0 wrap-anywhere leading-tight">
               {userName}
             </span>
             <span
