@@ -292,8 +292,16 @@ def required_document_years(academic_year: int, course_year: int) -> List[Tuple[
     """
     Пари (курс, навчальний рік) документів деканату, потрібних для плану на курс `course_year`:
     за кожен курс від 1 до `course_year` (попередні роки це історія, останній це нормативні дисципліни року плану).
+
+    `course_year` приходить із запиту, тому межі перевіряємо тут, а цикл іде по сталому діапазону програми.
     """
-    return [(course, academic_year - (course_year - course)) for course in range(1, course_year + 1)]
+    if not 1 <= course_year <= PROGRAM_YEARS:
+        raise ValueError(f"Курс має бути від 1 до {PROGRAM_YEARS}, отримано {course_year}")
+    return [
+        (course, academic_year - (course_year - course))
+        for course in range(1, PROGRAM_YEARS + 1)
+        if course <= course_year
+    ]
 
 
 def check_required_documents(academic_year: int, course_year: int, available_years: Set[int]) -> List[Violation]:

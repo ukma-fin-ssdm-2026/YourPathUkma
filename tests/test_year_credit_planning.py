@@ -401,3 +401,9 @@ def test_required_document_years_follow_the_course():
     assert plan_rules.required_document_years(2029, 2) == [(1, 2028), (2, 2029)]
     assert plan_rules.required_document_years(2029, 4) == [(1, 2026), (2, 2027), (3, 2028), (4, 2029)]
     assert plan_rules.check_required_documents(2029, 2, {2028, 2029}) == []
+
+
+@pytest.mark.parametrize("course_year", [0, 5, -1, 1000])
+def test_required_document_years_rejects_a_course_outside_the_program(course_year):
+    with pytest.raises(ValueError):
+        plan_rules.required_document_years(2029, course_year)
