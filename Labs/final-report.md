@@ -1,0 +1,90 @@
+# Фінальний звіт проєкту YourPathUkma
+
+**Команда:** SOLIDni · **Факультет інформатики НаУКМА** · **Версія:** [`0.21.0`](../CHANGELOG.md#0210---2026-12-08) · **Репозиторій:** [ukma-fin-ssdm-2026/YourPathUkma](https://github.com/ukma-fin-ssdm-2026/YourPathUkma)
+
+**YourPathUkma** — вебплатформа (модульний моноліт на FastAPI + React/TypeScript SPA + PostgreSQL 16) для побудови індивідуального навчального плану студента НаУКМА: вибір вибіркових дисциплін по триместрах, контроль кредитного навантаження (240 кредитів / 4 роки, до 25 кредитів вільного вибору, 57–60 кредитів на рік), AI-рекомендації та модерація каталогу САЗ. Детальний опис архітектури й структури див. у [README.md](../README.md) та [Project-Description.md](../Project-Description.md).
+
+---
+
+## 1. Що зроблено
+
+Реалізацію прив’язано до [користувацьких історій](../docs/requirements/user-stories.md), [системних вимог](../docs/requirements/requirements.md) та [матриці простежуваності (RTM)](../docs/requirements/rtm.md); актуальний стан приймання зафіксовано в [release-acceptance.md](../docs/validation/release-acceptance.md).
+
+- **Автентифікація та профіль (`US-008`, `FR-012`, `SEC-001`):** вхід через Microsoft 365 SSO (Authorization Code + PKCE + `nonce`, перевірка `id_token` за JWKS), обмеження корпоративним доменом `@ukma.edu.ua`, ротація refresh-токенів із захистом від повторного використання, онбординг курсу та вибір спеціальності з каталогу САЗ, журнал аудиту (включно з відхиленими спробами доступу до чужих планів).
+- **Навантаження та конструктор плану (`US-001`, `US-002`, `US-009`, `FR-001`–`FR-004`):** вибір рівня навантаження по триместрах (2–3 курс) із попередженням про майбутні роки, авторозрахунок залишку для 4 курсу, завантаження та фонова обробка документів деканату, drag-and-drop конструктор і ручний підбір курсів із серверною валідацією лімітів (240 / 25 / 57–60), збереження чернеток, подання актуального плану та експорт PDF.
+- **Каталог, напрями та сертифікати (`US-004`, `US-010`):** фільтрація каталогу вибіркових дисциплін, вибір до 3 напрямків розвитку, небажані/бажані викладачі, модулі сертифікатних програм із case-insensitive звіркою назв із САЗ.
+- **AI-планувальник (`US-003`, `US-006`, `ADR-003`):** генерація плану через Gemini з поясненнями та 2–3 альтернативами, попередній відбір до 120 дисциплін ([ai-course-selection.md](../docs/ai-course-selection.md)) без доступу до даних інших студентів та опціональне семантичне ранжування ([ai-semantic-selection.md](../docs/ai-semantic-selection.md)).
+- **Адміністрування та САЗ (`US-005`, `US-007`, `ADR-002`):** парсер САЗ на Playwright (локальний експорт і віддалений серверний вхід з окремою сесією на адміністратора), імпорт JSON, черга модерації змін, журнал `SyncJob`, керування користувачами й напрямами.
+
+### Що не встигли або залишили за межами релізу
+
+- **Персональна синхронізація індивідуального плану студента із САЗ (`R14`, `#300`, `#326`):** відкладено до узгодження офіційного джерела даних та правил доступу до персонального кабінету САЗ.
+- **Сертифікатні програми в production:** модуль парсингу та case-insensitive звірки з САЗ реалізовано й перевірено тестами, проте прапорець `CERTIFICATE_PROGRAMS` на розгорнутому інстансі залишено вимкненим (`0`).
+- **Наскрізне приймання:** автоматизований браузерний прогін на Chromium + FastAPI + PostgreSQL додано в CI ([`release-acceptance-e2e.yml`](../.github/workflows/release-acceptance-e2e.yml)), а повний сценарій у розгорнутому середовищі Azure пройдено командою (частина супровідних issue на кшталт `#299`/`#294` ще лишається формально відкритою в трекері).
+
+---
+
+## 2. Як запустити і перевірити
+
+### Розгорнута система (Microsoft Azure)
+
+- **Сайт:** [yourpath.blackbush-960afa87.francecentral.azurecontainerapps.io](https://yourpath.blackbush-960afa87.francecentral.azurecontainerapps.io) (Container App `yourpath`, `yourpath-rg`, France Central, образ `ghcr.io/ukma-fin-ssdm-2026/yourpathukma:35bbc5f…` / `0.21.0`, увімкнено `AI_ENABLED=1`, `AI_AUTORUN=1`, `EMBEDDINGS_ENABLED=1`, `SAZ_AUTORUN=1`, `SAZ_REMOTE_LOGIN=1`).
+- **Swagger UI:** […/api-docs](https://yourpath.blackbush-960afa87.francecentral.azurecontainerapps.io/api-docs) · **Health:** […/health](https://yourpath.blackbush-960afa87.francecentral.azurecontainerapps.io/health) · **Деталі розгортання:** [deployed-system.md](../docs/deployment/deployed-system.md), [azure.md](../docs/deployment/azure.md).
+
+### Локальний запуск (детально — у [README.md](../README.md))
+
+```bash
+# 1. Один контейнер (фронтенд + API + PostgreSQL)
+cp .env.example .env
+JWT_SECRET=<мінімум 32 символи> docker compose --profile app up --build   # http://localhost:3000
+
+# 2. Або окремо API (Python 3.12) і frontend (Node.js 22)
+uvicorn src.api.main:app --reload --port 3000
+cd frontend && npm ci && npm run gen:api && cp .env.example .env.local && npm run dev
+```
+
+### Тестові облікові записи та вхід для демо
+
+- **Azure:** вхід дозволено лише через Microsoft 365 з поштою `@ukma.edu.ua`; окремі демо-користувачі в Azure БД не створювались (у каталозі додано 4 демо-дисципліни та 3 напрями для перегляду конструктора).
+- **Локальний API / Swagger:** при першому старті створюються демо-користувачі; отримати JWT-токен можна командами `python -m scripts.issue_token admin@ukma.edu.ua` або `python -m scripts.issue_token student@ukma.edu.ua`.
+- **Локальний frontend без Entra ID:** у `frontend/.env.local` задати `VITE_USE_MOCKS=true` (або `full` без бекенду) та опціонально `VITE_MOCK_ROLE=admin`.
+
+---
+
+## 3. Докази якості
+
+| Напрямок | Підтвердження та ключові показники | Посилання |
+|---|---|---|
+| **CI/CD** | Workflow `CI` (`build`: ruff, bandit, OpenAPI diff, pytest з `--cov-fail-under=80`; `frontend`: audit, lint, typecheck, Vitest, build). За вибіркою DORA (90 запусків на `main`): **97,78%** зелених, частота **29,33/тиждень**, медіана виконання **2,68 хв** | [ci.yaml](../.github/workflows/ci.yaml) · [Усі зелені запуски `main`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/workflows/ci.yaml?query=branch%3Amain+is%3Asuccess) · [Зафіксований прогін `44419656294`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/actions/runs/44419656294) · [dora-summary.md](../docs/ci-cd/dora-summary.md) |
+| **Покриття тестами** | **86%** рядків і гілок у зафіксованому HTML-звіті (216 тестів на дату зняття; поточний поріг CI — **≥ 80%**, швидкий і повільний `-m slow` набори на PostgreSQL 16) | [docs/testing/coverage/README.md](../docs/testing/coverage/README.md) · [testing-strategy.md](../docs/testing/testing-strategy.md) · [test-plan.md](../docs/validation/test-plan.md) |
+| **SonarQube Cloud (до → після рефакторингу / поточний стан)** | **Security:** `E` (16) → `C` (1 відкритий false-positive `POSTGRES_PASSWORD` у CI) · **Reliability:** `C` (28) → `A` (0 bugs) · **Technical Debt:** `2h 24min` → `0 min` після рефакторингу (`10 min` / 2 Code Smells на поточному `main`) · **Duplications:** `5,5%` → `0,0%` · **Quality Gate:** `Passed` (обов’язкова перевірка `SonarCloud Code Analysis` на `main`) | [sonarcloud-report.md](../docs/refactoring/sonarcloud-report.md) |
+| **Реліз за SemVer** | Поточна версія **`0.21.0`** (тег `v0.21.0`), автоматичне керування через `python-semantic-release` за Conventional Commits | [pyproject.toml](../pyproject.toml) · [CHANGELOG.md](../CHANGELOG.md) · [release.yml](../.github/workflows/release.yml) · [pr-title.yml](../.github/workflows/pr-title.yml) |
+| **Надійність** | Знайдено **19** проблем (22 рядки класифікації), виправлено **7** (у т.ч. 5 із 6 критичності «Висока»); **41** тест надійності в `tests/reliability/` з обов’язковим job `reliability-tests` у CI | [reliability-report.md](../docs/reliability/reliability-report.md) · [scavenger-hunt.md](../docs/reliability/scavenger-hunt.md) |
+
+---
+
+## 4. Відомі обмеження та наступні кроки
+
+- **Відкриті знахідки надійності:** у [reliability-report.md](../docs/reliability/reliability-report.md) зафіксовано 12 відкритих знахідок (зокрема синхронний `httpx.post` у шляху входу, відсутність TTL/очищення застарілих `RefreshToken`, не захищені `OSError` при записі файлу сесії та відсутність ліміту часу для фонової обробки документа; водночас виклик `check_annual_minimum` уже інтегровано в `src/services/plan_workload.py`).
+- **Архітектурні обмеження поточного розгортання:** одна репліка контейнера (`minReplicas=1, maxReplicas=1`), залежність від зовнішньої структури САЗ та університетського Microsoft Entra (доступи й MFA), а також вимкнений у проді прапорець `CERTIFICATE_PROGRAMS` (усі інші модулі — AI-генерація, embeddings, серверний парсинг і віддалений вхід до САЗ — увімкнено).
+- **Залишкові зауваження CI/SonarCloud:** у поточному аналізі SonarCloud відкрито лише **3** зауваження (усі `S8544` щодо `pip install -r` уже закрито переведенням workflow на `requirements-ci.lock` з хешами): 1 `MAJOR` (`yaml:S2068` — тестовий `POSTGRES_PASSWORD` у `.github/workflows/ci.yaml:38`) та 2 `CRITICAL` Code Smells (`python:S8396` — явне значення за замовчуванням для опціонального поля в `src/api/routes/system.py:83` і `src/parser/bundle.py:46`, техборг 10 хв).
+- **Що команда зробила б далі:** закрити решту відкритих знахідок надійності (зокрема №16, №17), увімкнути `CERTIFICATE_PROGRAMS=1` після фінальної звірки програм із САЗ, реалізувати персональну синхронізацію планів із САЗ (`R14`) та формально закрити приймальні тікети в GitHub.
+
+---
+
+## 5. Хто що зробив
+
+> *Розділ підготовлено як місце для заповнення учасниками команди (склад із [TeamCharter.md](../TeamCharter.md)).*
+
+| Учасник | Ключові PR та короткий опис внеску |
+|---|---|
+| Оксана ([@Sanna001](https://github.com/Sanna001)) | _[Додати опис внеску та посилання на ключові PR]_ |
+| Данило ([@nemaproblem478](https://github.com/nemaproblem478)) | _[Додати опис внеску та посилання на ключові PR]_ |
+| Дар'я ([@dchorna](https://github.com/dchorna)) | _[Додати опис внеску та посилання на ключові PR]_ |
+| Владислав ([@zarraban](https://github.com/zarraban)) | _[Додати опис внеску та посилання на ключові PR]_ |
+
+---
+
+## Використання ШІ
+
+Звіт `Labs/final-report.md` сформовано за допомогою AI-асистента Antigravity (модель Gemini 4 Hydrogen) на основі актуальної гілки `main` (коміт `083d78c`, реліз `0.21.0`). Усі факти, метрики, посилання на файли в `docs/` і команди запуску звірено з першоджерелами репозиторію (`README.md`, `CHANGELOG.md`, `pyproject.toml`, `TeamCharter.md`, `.github/workflows/`, `docs/requirements/`, `docs/refactoring/sonarcloud-report.md`, `docs/reliability/reliability-report.md`, `docs/ci-cd/dora-summary.md`, `docs/testing/coverage/README.md`, `docs/deployment/deployed-system.md`), стан розгортання в Azure перевірено через `az containerapp show -n yourpath -g yourpath-rg`, а актуальні метрики й відкриті проблеми SonarCloud — через SonarCloud API (`ukma-fin-ssdm-2026_YourPathUkma`). Секцію «Хто що зробив» свідомо залишено незаповненою для ручного внесення учасниками команди.
