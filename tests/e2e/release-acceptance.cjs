@@ -1,4 +1,5 @@
 // Використання ШІ: Codex додав браузерну регресію #299. Команда перевірки — у workflow Release acceptance E2E.
+// Claude Code узгодив кредити сценарію з вимогою документів і досяжністю 240; очікувані суми беруться з фікстури.
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const { test } = require("node:test");
@@ -84,6 +85,9 @@ test("manual plans persist across refresh and only the selected plan changes the
   const page = await context.newPage();
   page.setDefaultTimeout(12_000);
   const { year } = fixture;
+  // Історія 1 курсу входить у кредити за програму; нормативні кредити року додаються після вибору плану
+  const base = fixture.history_credits;
+  const selectedTotal = base + fixture.normative_credits + 5 + 3;
 
   await page.goto("/");
   await page.waitForURL("**/onboarding");
@@ -92,11 +96,11 @@ test("manual plans persist across refresh and only the selected plan changes the
   await page.getByRole("button", { name: "Продовжити" }).click();
   await page.waitForURL(`${origin}/`);
 
-  await projectCredits(page, year + 1, 4);
+  await projectCredits(page, year + 1, base + 4);
   const first = await saveDraft(page, year, { [firstCourse]: false, [freeCourse]: true });
   const second = await saveDraft(page, year, { [secondCourse]: false });
   assert.notEqual(first, second);
-  await projectCredits(page, year + 1, 4);
+  await projectCredits(page, year + 1, base + 4);
 
   await page.goto("/path/saved");
   await page.getByTestId(`plan-${first}`).waitFor();
@@ -126,8 +130,8 @@ test("manual plans persist across refresh and only the selected plan changes the
   const [profile] = await Promise.all([responseFor(page, "/me", "GET"), page.goto("/")]);
   assert.equal(profile.status(), 200, await profile.text());
   const { student } = await profile.json();
-  assert.equal(student.credits.total_used, 14);
+  assert.equal(student.credits.total_used, selectedTotal);
   assert.equal(student.credits.free_choice_used, 3);
   assert.equal(student.credits.professional_used, 5);
-  await projectCredits(page, year + 1, 18);
+  await projectCredits(page, year + 1, selectedTotal + 4);
 });

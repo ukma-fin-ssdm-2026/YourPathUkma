@@ -2,6 +2,8 @@
 
 Використання ШІ: Codex підготував дані браузерного сценарію #299.
 Перевірка: Ruff. Команда браузерного прогону — у workflow Release acceptance E2E.
+Використання ШІ: Claude Code додав документ і історію за 1 курс, бо для плану на 2 курс сервер вимагає документи
+за кожен курс, а підсумок року має робити 240 кредитів досяжними. Перевірка: tests/test_release_acceptance_data.py.
 """
 
 import json
@@ -15,14 +17,26 @@ from sqlalchemy.orm import Session
 
 from src.api.auth_service import create_refresh_token
 from src.api.routes.auth import REFRESH_COOKIE, REFRESH_COOKIE_PATH
-from src.db.enums import DocumentMimeType, DocumentParseStatus, Trimester, UserRole
+from src.db.enums import (
+    AcademicCategory,
+    DocumentMimeType,
+    DocumentParseStatus,
+    RecordSource,
+    Trimester,
+    UserRole,
+)
 from src.db.models.deanery import DeaneryPlanDocument, NormativeCourseEntry
+from src.db.models.history import AcademicRecord
 from src.db.models.users import StudentProfile, User
 from src.db.session import session_factory
 
 ACADEMIC_YEAR = 2027
 DEMO_SPECIALTY = "Інженерія програмного забезпечення"
 NORMATIVE_TITLE = "Алгоритми та структури даних"
+# План на 2 курс потребує документів за 1 і 2 курс. Щоб 240 кредитів лишалися досяжними (E + X + 2·62,5 ≥ 240),
+# історія 1 курсу дає 60 кр., а нормативні кредити року плану разом із вибірковими (5 + 3) дають 55.
+HISTORY_CREDITS = 60
+NORMATIVE_CREDITS = 47
 
 
 def seed_student(db: Session) -> str:
@@ -39,6 +53,32 @@ def seed_student(db: Session) -> str:
     db.flush()
 
     content = b"Parsed deanery document fixture for the plan lifecycle"
+    previous_year = ACADEMIC_YEAR - 1
+    db.add(
+        DeaneryPlanDocument(
+            student_id=student.id,
+            academic_year=previous_year,
+            content=content,
+            size_bytes=len(content),
+            original_filename="history-fixture.pdf",
+            mime_type=DocumentMimeType.PDF,
+            sha256=sha256(content + b"history").hexdigest(),
+            parse_status=DocumentParseStatus.PARSED,
+        )
+    )
+    db.add(
+        AcademicRecord(
+            student_id=student.id,
+            academic_year=previous_year,
+            course_year=1,
+            title="Історія 1 курсу (фікстура)",
+            credits=HISTORY_CREDITS,
+            trimester=Trimester.AUTUMN,
+            category=AcademicCategory.NORMATIVE,
+            source=RecordSource.DEANERY_DOCUMENT,
+            verified=True,
+        )
+    )
     db.add(
         DeaneryPlanDocument(
             student_id=student.id,
@@ -53,7 +93,7 @@ def seed_student(db: Session) -> str:
                 NormativeCourseEntry(
                     course_id=301,
                     raw_title=NORMATIVE_TITLE,
-                    credits=6,
+                    credits=NORMATIVE_CREDITS,
                     weekly_hours=3,
                     trimester=Trimester.AUTUMN,
                 )
@@ -85,6 +125,8 @@ def main() -> None:
         json.dumps(
             {
                 "year": ACADEMIC_YEAR,
+                "history_credits": HISTORY_CREDITS,
+                "normative_credits": NORMATIVE_CREDITS,
                 "specialty": DEMO_SPECIALTY,
                 "cookie": {"name": REFRESH_COOKIE, "value": token, "path": REFRESH_COOKIE_PATH},
             }
