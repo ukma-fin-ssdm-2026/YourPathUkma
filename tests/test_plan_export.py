@@ -4,7 +4,7 @@
 Перевіряє:
 - генерацію справжнього PDF для затвердженого плану зі статусом 200 та коректним Content-Disposition;
 - наявність шрифтів DejaVu та українського тексту;
-- відхилення незатверджених планів (draft, submitted, awaiting_deanery) зі статусом 409;
+- експорт актуальних планів (submitted, awaiting_deanery) і відхилення чернетки зі статусом 409;
 - перевірку доступу (чужий план -> 403, неіснуючий -> 404);
 - валідацію формату (не-pdf -> 422);
 - журналювання експорту в AuditLog;
@@ -13,6 +13,9 @@
 
 Використання ШІ: файл створено за допомогою Antigravity (Gemini 2.5 Pro, Google DeepMind).
 Перевірка: pytest, ruff.
+
+Зміна (експорт для актуальних планів): Claude Code.
+Перевірка: pytest tests/test_plan_export.py tests/test_review_fixes.py.
 """
 
 from urllib.parse import quote
@@ -175,16 +178,25 @@ def test_export_approved_plan_returns_valid_pdf(make_plan_in_db):
 
 
 @pytest.mark.parametrize(
-    "non_approved_status",
+    "active_status",
     [
-        db_enums.PlanStatus.DRAFT,
         db_enums.PlanStatus.SUBMITTED,
         db_enums.PlanStatus.AWAITING_DEANERY,
     ],
 )
-def test_export_non_approved_plan_returns_409(make_plan_in_db, non_approved_status):
-    """Експорт незатвердженого плану повертає 409 PLAN_NOT_EXPORTABLE."""
-    plan_id = make_plan_in_db(status=non_approved_status)
+def test_export_active_plan_returns_pdf(make_plan_in_db, active_status):
+    """Актуальний (ще не затверджений деканатом) план експортується: статуси approved ніде не виставляються."""
+    plan_id = make_plan_in_db(status=active_status)
+
+    response = client.get(f"/api/v1/plans/{plan_id}/export")
+
+    assert response.status_code == 200
+    assert response.content.startswith(b"%PDF-")
+
+
+def test_export_draft_plan_returns_409(make_plan_in_db):
+    """Експорт чернетки повертає 409 PLAN_NOT_EXPORTABLE."""
+    plan_id = make_plan_in_db(status=db_enums.PlanStatus.DRAFT)
 
     response = client.get(f"/api/v1/plans/{plan_id}/export")
 
