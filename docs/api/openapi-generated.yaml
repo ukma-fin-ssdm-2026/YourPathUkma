@@ -676,6 +676,107 @@ paths:
               description: Ідентифікатор запиту
               schema:
                 type: string
+  /api/v1/plans/{plan_id}/withdraw:
+    post:
+      tags:
+      - Plans
+      summary: Повернути актуальний план у чернетку
+      description: Власник повертає план зі статусу submitted у draft. План лишається
+        збереженим, а його кредити більше не враховуються в прогнозі.
+      operationId: withdraw_plan_api_v1_plans__plan_id__withdraw_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: plan_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          exclusiveMinimum: 0
+          examples:
+          - 1
+          title: Plan Id
+      responses:
+        '200':
+          description: План повернуто в чернетку
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanResponse'
+        '401':
+          description: 'Неавторизований доступ: відсутній або некоректний JWT-токен'
+          content:
+            application/json:
+              example:
+                code: UNAUTHORIZED
+                message: Відсутній або некоректний токен авторизації
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 'Доступ заборонено: ресурс належить іншому студенту'
+          content:
+            application/json:
+              example:
+                code: PLAN_FORBIDDEN
+                message: Цей план належить іншому студенту
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Ресурс не знайдено
+          content:
+            application/json:
+              example:
+                code: PLAN_NOT_FOUND
+                message: План з ID 5 не знайдено
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: 'Конфлікт: дія неможлива в поточному стані ресурсу'
+          content:
+            application/json:
+              example:
+                code: PLAN_NOT_WITHDRAWABLE
+                message: Повернути в чернетку можна лише актуальний план
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Помилка валідації вхідних даних
+          content:
+            application/json:
+              example:
+                code: VALIDATION_ERROR
+                message: Невалідні вхідні дані
+                details:
+                - field: items.0.credits
+                  message: Input should be greater than 0
+                request_id: req_3f9a1c7e2b4d4a6e
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Забагато запитів
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          headers:
+            Retry-After:
+              description: Секунди до повторної спроби
+              schema:
+                type: integer
+                minimum: 1
+            X-Request-ID:
+              description: Ідентифікатор запиту
+              schema:
+                type: string
   /api/v1/plans/{plan_id}/export:
     get:
       tags:
@@ -6039,6 +6140,7 @@ components:
       properties:
         file:
           type: string
+          format: binary
           contentMediaType: application/octet-stream
           title: File
         academic_year:
@@ -8437,5 +8539,6 @@ tags:
   description: Сертифікатні програми факультету
 x-ai-use:
   Використання ШІ: Codex оновив схему прогнозу кредитів (#288), збереження та вибору
-    актуального плану (#293), напрямків у побажаннях і AI-запитах (#289).
+    актуального плану (#293), напрямків у побажаннях і AI-запитах (#289), повернення
+    в чернетку (#356).
   Перевірка: Звірка OpenAPI з моделями API та генерація типів клієнта.
