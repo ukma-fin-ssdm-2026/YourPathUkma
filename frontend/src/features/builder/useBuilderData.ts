@@ -73,12 +73,13 @@ export function useSavePlan() {
   });
 }
 
-export function useSubmitPlan() {
+// Використання ШІ: Codex застосував спільне оновлення кешу після вибору та повернення плану (#356). Перевірка: Vitest.
+function usePlanStatusChange(action: "submit" | "withdraw") {
   const queryClient = useQueryClient();
   return useMutation<PlanResponse, ApiError, number>({
-    mutationFn: (id) => request<PlanResponse>(`/plans/${id}/submit`, { method: "POST" }),
-    onSuccess: async (selected) => {
-      queryClient.setQueryData(["plan", selected.id], selected);
+    mutationFn: (id) => request<PlanResponse>(`/plans/${id}/${action}`, { method: "POST" }),
+    onSuccess: async (plan) => {
+      queryClient.setQueryData(["plan", plan.id], plan);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["plans"] }),
         queryClient.invalidateQueries({ queryKey: ME_KEY }),
@@ -86,4 +87,12 @@ export function useSubmitPlan() {
       ]);
     },
   });
+}
+
+export function useSubmitPlan() {
+  return usePlanStatusChange("submit");
+}
+
+export function useWithdrawPlan() {
+  return usePlanStatusChange("withdraw");
 }

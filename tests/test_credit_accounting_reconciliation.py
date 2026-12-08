@@ -624,9 +624,10 @@ def test_selecting_plan_updates_next_year_projection(clean_student_42_records, v
         assert draft.status_code == 201, draft.text
         drafts.append(draft.json()["id"])
 
-    def projection():
+    def projection(candidate=security, course_year=3):
         response = client.post(
-            "/api/v1/plans/validate", json={"academic_year": year + 1, "course": 2, "items": [security]}
+            "/api/v1/plans/validate",
+            json={"academic_year": year + course_year - 2, "course": course_year, "items": [candidate]},
         )
         assert response.status_code == 200, response.text
         return response.json()["summary"]["total_credits_used_all_years"]
@@ -646,6 +647,62 @@ def test_selecting_plan_updates_next_year_projection(clean_student_42_records, v
         db.commit()
     assert client.get("/api/v1/me").json()["student"]["credits"]["total_used"] == 12
     assert projection() == 16
+
+    # Використання ШІ: Codex перевірив заміну плану другого курсу зі збереженням планів 3–4 курсів (#356).
+    # Перевірка: pytest з SQLite або PostgreSQL.
+    future_ids = []
+    for course_year, course_id, category in [
+        (3, 101, db_enums.PlanItemCategory.PROFESSIONAL),
+        (4, 205, db_enums.PlanItemCategory.FREE_CHOICE),
+    ]:
+        future_year = year + course_year - 2
+        document_id = verified_deanery_document(future_year)
+        with session_factory()() as db:
+            course = db.get(Course, course_id)
+            future = IndividualPlan(
+                student_id=student_id,
+                academic_year=future_year,
+                course_year=course_year,
+                status=db_enums.PlanStatus.SUBMITTED,
+                is_saved=True,
+                deanery_document_id=document_id,
+                items=[PlanItem(course_id=course.id, trimester=course.trimester, category=category)],
+            )
+            db.add(future)
+            db.commit()
+            future_ids.append(future.id)
+
+    def future_plans():
+        return [client.get(f"/api/v1/plans/{plan_id}").json() for plan_id in future_ids]
+
+    saved_future = future_plans()
+    history_before = client.get("/api/v1/me/academic-history").json()
+    assert [projection(fp, course_year) for course_year in (3, 4)] == [20, 20]
+    withdrawn = client.post(f"/api/v1/plans/{drafts[0]}/withdraw")
+    assert withdrawn.status_code == 200, withdrawn.text
+    assert withdrawn.json() == {**selected.json(), "status": "draft"}
+    assert [projection(fp, course_year) for course_year in (3, 4)] == [16, 16]
+    assert client.get("/api/v1/me").json()["student"]["credits"]["total_used"] == 16
+
+    repeat = client.post(f"/api/v1/plans/{drafts[0]}/withdraw")
+    assert repeat.status_code == 409
+    assert repeat.json()["code"] == "PLAN_NOT_WITHDRAWABLE"
+    assert projection(fp) == 16
+    edited = client.put(
+        f"/api/v1/plans/{drafts[0]}", json={"academic_year": year, "course": 2, "items": [security]}
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["id"] == drafts[0]
+
+    replacement = client.post(f"/api/v1/plans/{drafts[1]}/submit")
+    assert replacement.status_code == 200, replacement.text
+    assert replacement.json()["status"] == "submitted"
+    assert [projection(fp, course_year) for course_year in (3, 4)] == [24, 24]
+    assert client.get("/api/v1/me").json()["student"]["credits"]["total_used"] == 24
+    assert future_plans() == saved_future
+    assert client.get("/api/v1/me/academic-history").json() == history_before
+    saved = client.get("/api/v1/plans", params={"status": "draft"})
+    assert any(plan["id"] == drafts[0] for plan in saved.json()["plans"])
 
 
 def test_add_academic_history_takes_committed_plans_into_account(clean_student_42_records):

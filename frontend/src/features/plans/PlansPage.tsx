@@ -2,6 +2,7 @@
 // Codex узгодив дії з доступністю конструктора. Перевірка — фронтенд-тести.
 // Codex вніс зміни для issue #221. Перевірка: фронтенд-тести й лінтер.
 // Використання ШІ: Codex прибрав дію синхронізації та зберіг перегляд чернеток (#293). Перевірка — Vitest.
+// Використання ШІ: Codex вирівняв текст кнопки перегляду в таблиці планів. Перевірка: Vitest і ESLint.
 import { useMemo, useState, type CSSProperties } from "react";
 import { Compass, Plus } from "lucide-react";
 import { Link } from "react-router";
@@ -180,7 +181,10 @@ function PlansList({ mode }: { mode: "all" | "saved" }) {
                   </td>
                   <td className="px-3.5 py-3">
                     <div className="flex justify-end gap-2">
-                      <Link to={`/path/plan/${plan.id}`} className={linkGhostClass}>
+                      <Link
+                        to={`/path/plan/${plan.id}`}
+                        className={linkGhostClass.replace("inline-block", "inline-flex items-center justify-center")}
+                      >
                         Переглянути
                       </Link>
                       {plan.status === "draft" && canCreate && (

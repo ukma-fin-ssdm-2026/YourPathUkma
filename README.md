@@ -150,6 +150,8 @@ pytest -q
 | `ADMIN_EMAILS` | пошти, які при першому вході отримують роль адміністратора |
 | `COOKIE_SECURE=0` | лише для `http://localhost` (Safari); у production заборонено |
 
+Повний перелік усіх змінних і прапорців (`AI_*`, `EMBEDDINGS_*`, `SAZ_*`, `CERTIFICATE_PROGRAMS`, `RATE_LIMIT_*` тощо) наведено в [`.env.example`](.env.example).
+
 Міграції (Alembic) і демо-дані застосовуються при старті. Деталі: [docs/architecture/data-model.md](docs/architecture/data-model.md).
 
 ## Запуск frontend
