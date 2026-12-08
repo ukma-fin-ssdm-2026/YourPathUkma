@@ -98,6 +98,7 @@ function build(
     academic_year: year,
     course: 3,
     load_levels: { autumn: "medium", spring: "high", summer: "low" },
+    allow_extended_credits: false,
     items,
     status,
     total_credits: items.reduce((sum, i) => sum + i.credits, 0),
@@ -130,6 +131,7 @@ interface PlanBody {
   academic_year: number;
   course: number;
   load_levels: PlanResponse["load_levels"];
+  allow_extended_credits?: boolean;
   items: PlanItem[];
 }
 
@@ -378,7 +380,8 @@ export const coreHandlers = [
     const plan = {
       ...build(state.nextId++, "draft", body.items, body.academic_year),
       course: body.course,
-      load_levels: body.load_levels,
+      ...(body.load_levels ? { load_levels: body.load_levels } : {}), // 4 курс: рівні рахує сервер
+      allow_extended_credits: body.course === 4 && body.allow_extended_credits === true,
     };
     state.plans = [...state.plans, plan];
     return HttpResponse.json(plan, { status: 201 });
@@ -402,7 +405,8 @@ export const coreHandlers = [
       replace({
         ...build(existing.id, "draft", body.items, body.academic_year),
         course: body.course,
-        load_levels: body.load_levels,
+        ...(body.load_levels ? { load_levels: body.load_levels } : {}),
+        allow_extended_credits: body.course === 4 && body.allow_extended_credits === true,
       }),
     );
   }),
