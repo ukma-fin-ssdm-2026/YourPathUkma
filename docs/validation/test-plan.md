@@ -107,8 +107,12 @@
 | ST-11 | approved | DELETE | 409 `PLAN_NOT_DELETABLE` | approved |
 | ST-12 | approved | submit | 409 `PLAN_NOT_SUBMITTABLE` | approved |
 | ST-13 | draft | submit (план порушує правила) | 422 `PLAN_VALIDATION_FAILED` | draft |
+| ST-14 | draft | withdraw | 409 `PLAN_NOT_WITHDRAWABLE` | draft |
+| ST-15 | submitted | withdraw | 200 | draft |
+| ST-16 | awaiting_deanery | withdraw | 409 `PLAN_NOT_WITHDRAWABLE` | awaiting_deanery |
+| ST-17 | approved | withdraw | 409 `PLAN_NOT_WITHDRAWABLE` | approved |
 
-**Відповідність тестів рядкам таблиці.** Файл `tests/test_plan_status_transitions.py`. ST-01…ST-12 — це один параметризований тест `test_plan_status_transition`, де ID параметра збігається з ID рядка (`test_plan_status_transition[ST-04]` тощо). ST-13 — `test_submit_with_rule_violation_keeps_draft`. Один рядок таблиці дає один випадок.
+**Відповідність тестів рядкам таблиці.** Файл `tests/test_plan_status_transitions.py`. ST-01…ST-12 та ST-14…ST-17 — це один параметризований тест `test_plan_status_transition`, де ID параметра збігається з ID рядка (`test_plan_status_transition[ST-04]` тощо). ST-13 — `test_submit_with_rule_violation_keeps_draft`. Один рядок таблиці дає один випадок.
 
 **Примітка.** `submitted` позначає план, який студент обрав для прогнозу кредитів. Стани `awaiting_deanery` та `approved` зберігаються для наявних записів і задаються в тесті напряму в БД.
 
@@ -131,7 +135,7 @@
 
 **Використання ШІ (#293).** Codex додав кроки приймання вибору актуального плану. Очікувані результати звірено з API-контрактом і регресійними тестами.
 
-**Запуск.** `pytest tests/test_plan_status_transitions.py -v` (13 випадків). Повний набір: `pytest -q --cov=src --cov-branch`, 297 passed, покриття 86 %. Перевірка чутливості: після тимчасового вимкнення перевірки статусу в `update_plan` падають ST-04, ST-07, ST-10.
+**Запуск.** `pytest tests/test_plan_status_transitions.py -v`. Повний набір: `pytest -q --cov=src --cov-branch`, 297 passed, покриття 86 %. Перевірка чутливості: після тимчасового вимкнення перевірки статусу в `update_plan` падають ST-04, ST-07, ST-10.
 
 **Використання ШІ.** Таблицю й тести створено за допомогою Claude Code; перевірено запуском pytest і ручним «вбиванням» перевірки статусу в обробнику (див. вище). Код має прочитати й зрозуміти учасник, який пояснюватиме бонус у відео.
 

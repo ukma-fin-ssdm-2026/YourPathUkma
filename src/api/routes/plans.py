@@ -90,6 +90,7 @@ router = APIRouter(prefix="/api/v1", tags=["Plans"])
 
 _PLAN_NOT_FOUND = ("PLAN_NOT_FOUND", "План з ID 5 не знайдено")
 _PLAN_NOT_EDITABLE = ("PLAN_NOT_EDITABLE", "Редагувати можна лише план у статусі draft")
+_PLAN_NOT_WITHDRAWABLE = ("PLAN_NOT_WITHDRAWABLE", "Повернути в чернетку можна лише актуальний план")
 _PLAN_NOT_DELETABLE = ("PLAN_NOT_DELETABLE", "Видаляти можна лише план у статусі draft")
 
 FREE_ELECTIVE_LIMIT = plan_rules.FREE_ELECTIVE_LIMIT
@@ -368,7 +369,11 @@ _PLAN_ACTIONS = {
 def _audit_denied_plan_access(db: Session, request: Request, plan_id: int, student_id: int) -> None:
     """SEC-001: відмову в доступі до чужого плану пишемо в журнал до того, як відповідь 403 скасує транзакцію."""
     path = request.url.path
-    action = "plan.export" if path.endswith("/export") else _PLAN_ACTIONS.get(request.method, "plan.access")
+    action = _PLAN_ACTIONS.get(request.method, "plan.access")
+    if path.endswith("/export"):
+        action = "plan.export"
+    elif path.endswith("/withdraw"):
+        action = "plan.withdraw"
     write_audit(
         db,
         actor_id=student_id,
@@ -915,6 +920,45 @@ def submit_plan(
     document = latest_parsed_document(db, student_id, plan.academic_year)
     plan.deanery_document = document if document and document.normative_courses else None
     plan.status = db_enums.PlanStatus.SUBMITTED
+    plan.is_saved = True
+    db.commit()
+    return _to_response(plan)
+
+
+# Використання ШІ: Codex додав повернення актуального плану в чернетку (#356). Перевірка: pytest.
+@router.post(
+    "/plans/{plan_id}/withdraw",
+    response_model=PlanResponse,
+    summary="Повернути актуальний план у чернетку",
+    description=(
+        "Власник повертає план зі статусу submitted у draft. План лишається збереженим, "
+        "а його кредити більше не враховуються в прогнозі."
+    ),
+    responses={
+        200: {"description": "План повернуто в чернетку"},
+        **error_responses(
+            401,
+            403,
+            404,
+            409,
+            422,
+            overrides={404: _PLAN_NOT_FOUND, 409: _PLAN_NOT_WITHDRAWABLE},
+        ),
+    },
+)
+def withdraw_plan(
+    request: Request,
+    plan_id: int = Path(..., gt=0, le=MAX_DATABASE_ID, examples=[1]),
+    profile: StudentProfile = Depends(get_onboarded_student),
+    db: Session = Depends(get_db),
+):
+    student_id = profile.user_id
+    _lock_student(db, student_id)
+    plan = _find_plan(db, plan_id, student_id, request, for_update=True)
+    if plan.status != db_enums.PlanStatus.SUBMITTED:
+        raise ApiError(409, *_PLAN_NOT_WITHDRAWABLE)
+
+    plan.status = db_enums.PlanStatus.DRAFT
     plan.is_saved = True
     db.commit()
     return _to_response(plan)

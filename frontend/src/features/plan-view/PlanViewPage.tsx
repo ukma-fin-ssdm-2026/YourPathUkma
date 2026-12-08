@@ -2,7 +2,8 @@
 // Codex узгодив дії з доступністю конструктора. Перевірка — фронтенд-тести.
 // Використання ШІ: Claude Code приховав експорт для чернетки й уточнив підпис статусу submitted. Перевірка: Vitest.
 // Використання ШІ: Codex пояснив, як кредити актуального плану впливають на прогноз (#293). Перевірка — Vitest.
-import type { CSSProperties } from "react";
+// Використання ШІ: Codex додав дію повернення актуального плану в чернетку (#356). Перевірка: Vitest.
+import { useState, type CSSProperties } from "react";
 import { ExternalLink, FileDown, Pencil } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { useConfig } from "../../api/config";
@@ -17,7 +18,8 @@ import { CountUp } from "../../ui/CountUp";
 import { CreditCategoryBadge } from "../../ui/CreditCategoryBadge";
 import { BuilderSkeleton } from "../../ui/Skeleton";
 import { linkButtonClass, linkGhostClass } from "../../ui/linkButton";
-import { usePlan } from "../builder/useBuilderData";
+import { usePlan, useWithdrawPlan } from "../builder/useBuilderData";
+import { ConfirmDialog } from "../plans/ConfirmDialog";
 import { useMe } from "../profile/useMe";
 import { useExportPlan } from "./useExportPlan";
 
@@ -60,6 +62,8 @@ export function PlanViewPage() {
   const config = useConfig();
   const canEdit = useMe().data?.student?.can_create_plan === true;
   const exportPlan = useExportPlan();
+  const withdrawPlan = useWithdrawPlan();
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
 
   if (planId === null) return <NotFound />;
   if (query.isError) {
@@ -103,10 +107,24 @@ export function PlanViewPage() {
               Редагувати
             </Link>
           )}
+          {plan.status === "submitted" && (
+            <Button
+              variant="ghost"
+              loading={withdrawPlan.isPending}
+              disabled={exportPlan.isPending}
+              onClick={() => {
+                withdrawPlan.reset();
+                setWithdrawOpen(true);
+              }}
+            >
+              Повернути в чернетку
+            </Button>
+          )}
           {config.data?.features.plan_export && plan.status !== "draft" && (
             <Button
               variant="ghost"
               loading={exportPlan.isPending}
+              disabled={withdrawPlan.isPending}
               leadingIcon={<FileDown className="size-4" strokeWidth={1.75} />}
               onClick={() => exportPlan.mutate({ id: plan.id, academicYear: plan.academic_year })}
             >
@@ -130,7 +148,16 @@ export function PlanViewPage() {
         </div>
       </div>
 
-      {exportError && (
+      {withdrawPlan.error && (
+        <p role="alert" className="rounded-[10px] bg-bad-bg px-4 py-3 text-bad">
+          Не вдалося повернути план у чернетку. {withdrawPlan.error.message}
+          {withdrawPlan.error.requestId && (
+            <span className="block text-sm">Код помилки: {withdrawPlan.error.requestId}</span>
+          )}
+        </p>
+      )}
+
+      {exportError && plan.status !== "draft" && (
         <p role="alert" className="rounded-[10px] bg-bad-bg px-4 py-3 text-bad">
           Не вдалося підготувати PDF: {exportError.message}
           {exportError.requestId && (
@@ -216,6 +243,18 @@ export function PlanViewPage() {
           );
         })}
       </div>
+      <ConfirmDialog
+        open={withdrawOpen && plan.status === "submitted"}
+        title="Повернути план у чернетку?"
+        description="Кредити цього плану перестануть враховуватися в прогнозі. Ви зможете відредагувати його або вибрати інший план на цей рік."
+        confirmLabel="Повернути в чернетку"
+        variant="primary"
+        onConfirm={() => {
+          setWithdrawOpen(false);
+          withdrawPlan.mutate(plan.id);
+        }}
+        onCancel={() => setWithdrawOpen(false)}
+      />
     </div>
   );
 }
