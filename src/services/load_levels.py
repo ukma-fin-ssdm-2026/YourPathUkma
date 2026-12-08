@@ -38,6 +38,19 @@ MAX_HOURS_PER_WEEK = 25.0
 TOTAL_PROGRAM_CREDITS = 240.0
 
 
+LEVEL_LABELS = {"low": "низьке", "medium": "середнє", "high": "високе"}
+# Верхня межа рівня в годинах на тиждень: низьке < 20, середнє < 23 (виключно), високе ≤ 25
+LEVEL_CEILINGS = {"low": LOW_LOAD_UPPER_BOUND, "medium": HIGH_LOAD_LOWER_BOUND, "high": MAX_HOURS_PER_WEEK}
+
+
+def exceeds_level(level: str, hours_per_week: float) -> bool:
+    """Чи виходять години за межу обраного рівня: 20 год уже середнє, 23 год уже високе, понад 25 неприпустимо."""
+    if level == "high":
+        return hours_per_week > MAX_HOURS_PER_WEEK
+    ceiling = LEVEL_CEILINGS.get(level)
+    return ceiling is not None and hours_per_week >= ceiling
+
+
 class AutoLoadError(Exception):
     """Базовий виняток автоматичного розрахунку навантаження."""
 

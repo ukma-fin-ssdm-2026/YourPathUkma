@@ -502,7 +502,13 @@ def enforce_submit_rules(db: Session, plan: IndividualPlan, items: Sequence, cou
         )
     from ..services.plan_workload import evaluate_plan_workload
 
-    evaluation = evaluate_plan_workload(db, plan.student_id, plan.academic_year, items)
+    # Обраний рівень навантаження обмежує години; на 4 курсі рівні розраховує сервер
+    chosen_levels = (
+        None
+        if plan.course_year == plan_rules.COURSE_WITHOUT_LOAD_CHOICE
+        else {"autumn": plan.load_autumn, "spring": plan.load_spring, "summer": plan.load_summer}
+    )
+    evaluation = evaluate_plan_workload(db, plan.student_id, plan.academic_year, items, chosen_levels)
     violations += evaluation.errors
     no_missing_documents = not document_requirement_violations(
         db, plan.student_id, plan.academic_year, plan.course_year

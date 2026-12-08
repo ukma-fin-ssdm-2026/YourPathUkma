@@ -88,6 +88,7 @@ def test_validate_draft_submit_share_workload(api, hours, submit_code):
     doc.parse_rows = [{"course_id": doc.normative_courses[0].course_id}]
     db.flush()
     body = payload(c)
+    body["load_levels"]["autumn"] = "high"  # рівень є стелею годин: до 25 год потрібне «високе»
     validation = client.post("/api/v1/plans/validate", json=body).json()
     assert validation["valid"] == (hours == 25)
     if hours is None:
@@ -227,6 +228,7 @@ def test_partially_reconciled_document_keeps_known_workload(api, elective_hours,
     db.flush()
 
     body = payload(elective)
+    body["load_levels"]["autumn"] = "high"  # 23 год і більше це вже «високе» навантаження
     data = client.post("/api/v1/plans/validate", json=body).json()
     assert not data["valid"]
     assert not data["summary"]["workload_complete"]

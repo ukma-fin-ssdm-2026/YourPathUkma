@@ -59,7 +59,9 @@ def validate_ai_items(db, generation, ctx, items, course_map, exclude_plan_id=No
         if exclude_plan_id is not None:
             raise
         raise ValueError("План не відповідає правилам конструктора") from exc
-    workload = evaluate_plan_workload(db, generation.student_id, generation.academic_year, normalized, ctx.load_levels)
+    # Обраний студентом рівень це стеля годин; на 4 курсі рівні розраховує сервер
+    levels = None if ctx.student_course_year == 4 else ctx.load_levels
+    workload = evaluate_plan_workload(db, generation.student_id, generation.academic_year, normalized, levels)
     if workload.errors:
         if exclude_plan_id is not None:
             raise ApiError(422, "VALIDATION_ERROR", "План порушує правила навантаження", _to_details(workload.errors))

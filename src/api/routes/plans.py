@@ -835,7 +835,11 @@ def validate_plan(
     )
     errors.extend(RuleIssue(code=v.code, message=v.message, field=v.field) for v in conflicts)
     evaluation = evaluate_plan_workload(
-        db, student_id, payload.academic_year, normalized, payload.load_levels.model_dump()
+        db,
+        student_id,
+        payload.academic_year,
+        normalized,
+        None if payload.course == plan_rules.COURSE_WITHOUT_LOAD_CHOICE else payload.load_levels.model_dump(),
     )
     errors.extend(RuleIssue(code=v.code, message=v.message, field=v.field) for v in evaluation.errors)
     warnings = [RuleIssue(code=v.code, message=v.message, field=v.field) for v in evaluation.warnings]
