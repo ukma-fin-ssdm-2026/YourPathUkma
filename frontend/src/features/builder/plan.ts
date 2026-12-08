@@ -3,7 +3,7 @@
 // Використання ШІ: Codex додав заміну з перевіркою триместру й дублікатів. Перевірка: Vitest.
 // Використання ШІ: Claude Code додав allow_extended_credits (ліміт 4 курсу). Перевірка: Vitest.
 import type { Discipline, LoadLevel, LoadLevels, PlanAlternative, PlanItem } from "../../api/types";
-import type { Trimester } from "../../lib/trimester";
+import { trimesterKey, type Trimester } from "../../lib/trimester";
 
 export const MAX_ITEMS = 30;
 export const FREE_LIMIT = 25;
@@ -16,6 +16,48 @@ export interface BuilderPlan {
   /** Лише 4 курс: деканат дозволив до 62,5 кр. на рік замість типових 60. */
   allow_extended_credits?: boolean;
   items: PlanItem[];
+}
+
+/** Стеля годин на тиждень для обраного рівня: низьке < 20, середнє < 23, високе ≤ 25 (як на сервері). */
+export const LEVEL_CEILING: Record<LoadLevel, number> = { low: 20, medium: 23, high: 25 };
+export const LEVEL_NAME: Record<LoadLevel, string> = { low: "низьке", medium: "середнє", high: "високе" };
+
+export function exceedsLevel(level: LoadLevel, hoursPerWeek: number): boolean {
+  return level === "high" ? hoursPerWeek > LEVEL_CEILING.high : hoursPerWeek >= LEVEL_CEILING[level];
+}
+
+/** Години на тиждень, які дисципліна додає по триместрах (лише відомі). */
+export function addedHours(discipline: Discipline): Partial<Record<Trimester, number>> {
+  const hours: Partial<Record<Trimester, number>> = {};
+  for (const offering of discipline.offerings ?? []) {
+    if (offering.weekly_hours == null) continue;
+    const key = offering.trimester as Trimester;
+    hours[key] = (hours[key] ?? 0) + offering.weekly_hours;
+  }
+  return hours;
+}
+
+/**
+ * Повідомлення, чому дисципліну не можна додати: вона перевищить рівень навантаження, обраний для триместру.
+ * `knownHours` береться з останньої перевірки сервера (вибрані плюс нормативні години).
+ */
+export function levelBlock(
+  plan: BuilderPlan,
+  discipline: Discipline,
+  knownHours: Partial<Record<Trimester, number>>,
+): string | null {
+  for (const [key, extra] of Object.entries(addedHours(discipline))) {
+    const trimester = Number(key) as Trimester;
+    const level = plan.load_levels[trimesterKey(trimester)];
+    if (exceedsLevel(level, (knownHours[trimester] ?? 0) + extra)) {
+      return (
+        `Дисципліна перевищить обране навантаження (${LEVEL_NAME[level]}, ` +
+        `${level === "high" ? "не більше" : "менше"} ${LEVEL_CEILING[level]} год на тиждень). ` +
+        "Оберіть вищий рівень для цього триместру."
+      );
+    }
+  }
+  return null;
 }
 
 export type AddBlock = "duplicate" | "limit" | "normative";

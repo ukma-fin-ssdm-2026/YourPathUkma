@@ -136,3 +136,26 @@ describe("TrimesterColumn", () => {
     expect(within(card).getByRole("alert")).toHaveTextContent("У каталозі інші кредити");
   });
 });
+
+describe("TrimesterColumn: рівні нижчі за наявні години", () => {
+  it("вимикає рівні, що нижчі за вже відомі години, і пояснює чому", () => {
+    column({ load: "high", knownHours: 21 });
+    const group = screen.getByRole("group", { name: "Навантаження: осінь" });
+    expect(within(group).getByRole("button", { name: "Низьке" })).toBeDisabled();
+    expect(within(group).getByRole("button", { name: "Середнє" })).toBeEnabled();
+    expect(within(group).getByRole("button", { name: "Високе" })).toBeEnabled();
+    expect(screen.getByText(/вже дають 21 год на тиждень, тому нижчі рівні недоступні/)).toBeInTheDocument();
+  });
+
+  it("без відомих годин усі рівні доступні", () => {
+    column({ load: "low" });
+    const group = screen.getByRole("group", { name: "Навантаження: осінь" });
+    for (const button of within(group).getAllByRole("button")) expect(button).toBeEnabled();
+    expect(screen.queryByText(/нижчі рівні недоступні/)).not.toBeInTheDocument();
+  });
+
+  it("на 4 курсі (рівні заблоковано) окремих обмежень немає", () => {
+    column({ load: "medium", loadLocked: true, knownHours: 24 });
+    expect(screen.queryByText(/нижчі рівні недоступні/)).not.toBeInTheDocument();
+  });
+});

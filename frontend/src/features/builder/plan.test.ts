@@ -8,7 +8,9 @@ import {
   blockMessage,
   canAdd,
   dropVerdict,
+  exceedsLevel,
   isFreeElective,
+  levelBlock,
   removeCourse,
   setLoad,
   summarize,
@@ -149,5 +151,37 @@ describe("dropVerdict", () => {
       ok: false,
       message: "Ця дисципліна викладається влітку",
     });
+  });
+});
+
+describe("рівень навантаження як стеля годин", () => {
+  it.each([
+    ["low", 19.9, false],
+    ["low", 20, true],
+    ["medium", 22.9, false],
+    ["medium", 23, true],
+    ["high", 25, false],
+    ["high", 25.1, true],
+  ] as const)("%s і %s год на тиждень: перевищено = %s", (level, hours, exceeded) => {
+    expect(exceedsLevel(level, hours)).toBe(exceeded);
+  });
+
+  const withHours = (weeklyHours: number) =>
+    disciplineFixture({
+      id: 900,
+      trimester: 1,
+      offerings: [{ trimester: 1, credits: 5, weekly_hours: weeklyHours }],
+    });
+
+  it("не дає додати дисципліну, що перевищить обраний рівень, і пояснює чому", () => {
+    const plan = { ...emptyPlan(), load_levels: { autumn: "low", spring: "medium", summer: "medium" } } as BuilderPlan;
+    expect(levelBlock(plan, withHours(5), { 1: 16 })).toMatch(/обране навантаження \(низьке, менше 20 год/);
+    expect(levelBlock(plan, withHours(5), { 1: 10 })).toBeNull();
+  });
+
+  it("враховує години нормативних і не блокує, коли годин у дисципліни немає", () => {
+    const plan = emptyPlan(); // середнє: менше 23
+    expect(levelBlock(plan, withHours(3), { 1: 20 })).not.toBeNull(); // 20 + 3 = 23
+    expect(levelBlock(plan, disciplineFixture({ id: 901, trimester: 1 }), { 1: 22 })).toBeNull();
   });
 });

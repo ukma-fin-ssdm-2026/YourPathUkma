@@ -39,6 +39,7 @@ import {
   addDiscipline,
   blockMessage,
   canAdd,
+  levelBlock,
   removeCourse,
   replaceWithAlternative,
   setLoad,
@@ -148,6 +149,12 @@ export function BuilderPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const plan = base && (draft ?? base);
   const validation = useValidatePlan(plan ?? EMPTY_PLAN);
+  // Години на тиждень по триместрах (вибрані плюс нормативні) з останньої перевірки сервера
+  const knownHours: Partial<Record<Trimester, number>> = {};
+  for (const tri of [1, 2, 3] as Trimester[]) {
+    const known = validation.data?.summary.workload_by_trimester?.[String(tri)]?.known_weekly_hours;
+    if (known !== undefined) knownHours[tri] = known;
+  }
 
   const navigate = useNavigate();
   const [, setSearchParams] = useSearchParams();
@@ -282,6 +289,12 @@ export function BuilderPage() {
     const check = canAdd(plan!, discipline);
     if (!check.ok) {
       setNotice(blockMessage(check.reason));
+      return;
+    }
+    // Обраний рівень навантаження є стелею годин (на 4 курсі рівні рахує сервер)
+    const overLevel = student?.load_levels_mode === "auto" ? null : levelBlock(plan!, discipline, knownHours);
+    if (overLevel) {
+      setNotice(overLevel);
       return;
     }
     setNotice(null);
@@ -546,6 +559,7 @@ export function BuilderPage() {
                     normative={normative.filter((course) => course.trimester === trimester)}
                     load={plan.load_levels[trimesterKey(trimester)]}
                     loadLocked={loadLocked}
+                    knownHours={knownHours[trimester]}
                     onLoadChange={(level) => edit(setLoad(plan, trimesterKey(trimester), level))}
                     onRemove={(courseId) => edit(removeCourse(plan, courseId))}
                     onAlternative={handleAlternative}

@@ -335,6 +335,42 @@ describe("BuilderPage: початковий стан", () => {
     );
   });
 
+  it("не додає дисципліну, що перевищить обраний рівень навантаження, і вимикає замалі рівні", async () => {
+    const hungry = disciplineFixture({
+      id: 777,
+      title: "Важка дисципліна",
+      trimester: 1,
+      credits: 5,
+      offerings: [{ trimester: 1, credits: 5, weekly_hours: 2 }],
+    });
+    server.use(
+      disciplinesHandler([hungry, MACHINE]),
+      http.post("*/api/v1/plans/validate", () =>
+        HttpResponse.json({
+          valid: true,
+          errors: [],
+          warnings: [],
+          summary: {
+            workload_complete: true,
+            workload_by_trimester: {
+              "1": { known_weekly_hours: 22, complete: true, missing_courses: [], level: "medium" },
+            },
+          },
+        }),
+      ),
+    );
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Додати Машинне навчання" }));
+    const autumn = await screen.findByRole("group", { name: "Навантаження: осінь" });
+    // 22 год на тиждень уже відомі: «низьке» (< 20) недоступне, «середнє» (< 23) ще можливе
+    await waitFor(() => expect(within(autumn).getByRole("button", { name: "Низьке" })).toBeDisabled());
+    expect(within(autumn).getByRole("button", { name: "Середнє" })).toBeEnabled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Додати Важка дисципліна" }));
+    expect(await screen.findByText(/Дисципліна перевищить обране навантаження \(середнє, менше 23 год/)).toBeInTheDocument();
+    expect(within(column("Осінь")).queryByText("Важка дисципліна")).not.toBeInTheDocument();
+  });
+
   it("для 1 курсу замість конструктора пояснення й посилання на профіль", async () => {
     asStudent(1);
     renderPage();

@@ -1,7 +1,7 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: ui.test.tsx.
 type SegmentedProps<T extends string | number> = {
   value: T;
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; disabled?: boolean; title?: string }[];
   onChange: (value: T) => void;
   ariaLabel: string;
   disabled?: boolean;
@@ -41,7 +41,8 @@ export function Segmented<T extends string | number>({
             key={String(option.value)}
             type="button"
             aria-pressed={active}
-            disabled={disabled}
+            disabled={disabled || option.disabled === true}
+            title={option.title}
             onClick={() => onChange(option.value)}
             className={
               "relative z-10 cursor-pointer whitespace-nowrap rounded-lg font-medium " +
