@@ -3,7 +3,7 @@
 Життєвий цикл синхронізації каталогу САЗ та формування пропозицій модерації.
 
 Використання ШІ: початкову реалізацію створено Claude Code. Спільну обробку імпорту
-та захист завершення задачі додано Codex. Перевірка: pytest.
+захист завершення задачі та персональний контекст САЗ додано Codex. Перевірка: pytest.
 """
 
 import hashlib
@@ -186,7 +186,14 @@ def run_sync_job(job_id: int, fetcher_factory: Optional[FetcherFactory] = None) 
         if not _claim(db, job_id):
             return
         try:
-            settings = load_settings()
+            owner_id = None
+            if remote_login_enabled():
+                job = db.get(SyncJob, job_id)
+                if job is None or job.initiated_by is None:
+                    raise SessionExpired("SAZ_SESSION_REQUIRED")
+                owner_id = job.initiated_by
+                db.rollback()
+            settings = load_settings(owner_id=owner_id)
             factory = fetcher_factory or (lambda: PlaywrightFetcher(settings))
             with factory() as fetcher:
                 bundle = scan_catalog(fetcher, settings)
