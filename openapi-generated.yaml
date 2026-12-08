@@ -1292,6 +1292,49 @@ paths:
                 type: string
       security:
       - HTTPBearer: []
+  /api/v1/specialties:
+    get:
+      tags:
+      - Reference
+      summary: Довідник освітніх програм (спеціальностей)
+      description: Унікальні назви програм зі спаршених САЗом дисциплін.
+      operationId: list_specialties_api_v1_specialties_get
+      responses:
+        '200':
+          description: Довідник отримано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecialtiesResponse'
+        '401':
+          description: 'Неавторизований доступ: відсутній або некоректний JWT-токен'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: UNAUTHORIZED
+                message: Відсутній або некоректний токен авторизації
+                details: []
+                request_id: req_3f9a1c7e2b4d4a6e
+        '429':
+          description: Забагато запитів
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          headers:
+            Retry-After:
+              description: Секунди до повторної спроби
+              schema:
+                type: integer
+                minimum: 1
+            X-Request-ID:
+              description: Ідентифікатор запиту
+              schema:
+                type: string
+      security:
+      - HTTPBearer: []
   /api/v1/instructors:
     get:
       tags:
@@ -8115,6 +8158,18 @@ components:
       - id
       - code
       title: SkippedRecord
+    SpecialtiesResponse:
+      properties:
+        specialties:
+          items:
+            type: string
+          type: array
+          title: Specialties
+          description: Унікальні освітні програми з каталогу САЗ
+      type: object
+      required:
+      - specialties
+      title: SpecialtiesResponse
     StudentInfo:
       properties:
         faculty:
