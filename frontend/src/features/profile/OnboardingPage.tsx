@@ -1,10 +1,12 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: onboarding.test.tsx.
+// Додано вибір спеціальності з довідника САЗ (Antigravity, Gemini 4 Hydrogen). Перевірка: Vitest.
 import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { fieldErrors } from "../../api/errors";
 import { AuthShell } from "../../auth/AuthShell";
 import { Button } from "../../ui/Button";
 import { Segmented } from "../../ui/Segmented";
+import { SpecialtyField } from "./SpecialtyField";
 import { useMe, useOnboard } from "./useMe";
 
 const COURSES = [1, 2, 3, 4].map((value) => ({ value, label: String(value) }));
@@ -85,12 +87,12 @@ export function OnboardingPage() {
           <label htmlFor="specialty" className="font-semibold">
             Спеціальність
           </label>
-          <input
+          <SpecialtyField
             id="specialty"
             className={inputClass}
             value={specialty}
-            onChange={(event) => setSpecialty(event.target.value)}
-            aria-invalid={fields.specialty ? true : undefined}
+            onChange={setSpecialty}
+            ariaInvalid={fields.specialty ? true : undefined}
           />
           {fields.specialty && (
             <small role="alert" className="text-sm text-bad">

@@ -63,6 +63,11 @@ describe("RequireOnboarded", () => {
   );
 });
 
+async function selectSpecialty(name: string) {
+  await screen.findByRole("option", { name });
+  await userEvent.selectOptions(screen.getByLabelText("Спеціальність"), name);
+}
+
 describe("OnboardingPage", () => {
   const routes: RouteObject[] = [
     { path: "/onboarding", element: <OnboardingPage /> },
@@ -89,10 +94,7 @@ describe("OnboardingPage", () => {
       }),
     );
     renderAt("/onboarding", routes);
-    await userEvent.type(
-      await screen.findByLabelText("Спеціальність"),
-      "Інженерія програмного забезпечення",
-    );
+    await selectSpecialty("Інженерія програмного забезпечення");
     await userEvent.click(screen.getByRole("button", { name: "Продовжити" }));
     expect(await screen.findByText("Оберіть курс")).toBeInTheDocument();
     expect(calls).toBe(0);
@@ -109,15 +111,13 @@ describe("OnboardingPage", () => {
   it("успішне надсилання веде на головну", async () => {
     renderAt("/onboarding", routes);
     await userEvent.click(await screen.findByRole("button", { name: "3" }));
-    await userEvent.type(
-      screen.getByLabelText("Спеціальність"),
-      "Інженерія програмного забезпечення",
-    );
+    await selectSpecialty("Інженерія програмного забезпечення");
     await userEvent.click(screen.getByRole("button", { name: "Продовжити" }));
     expect(await screen.findByText("головна")).toBeInTheDocument();
   });
 
   it("помилка 422 показується біля поля", async () => {
+    server.use(http.get("*/api/v1/specialties", () => HttpResponse.json({ specialties: [] })));
     renderAt("/onboarding", routes);
     await userEvent.click(await screen.findByRole("button", { name: "3" }));
     await userEvent.type(screen.getByLabelText("Спеціальність"), "І");
@@ -138,10 +138,7 @@ describe("OnboardingPage", () => {
     );
     renderAt("/onboarding", routes);
     await userEvent.click(await screen.findByRole("button", { name: "3" }));
-    await userEvent.type(
-      screen.getByLabelText("Спеціальність"),
-      "Інженерія програмного забезпечення",
-    );
+    await selectSpecialty("Інженерія програмного забезпечення");
     await userEvent.click(screen.getByRole("button", { name: "Продовжити" }));
     expect(await screen.findByText("головна")).toBeInTheDocument();
   });

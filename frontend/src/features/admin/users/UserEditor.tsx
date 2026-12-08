@@ -1,10 +1,12 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: users.test.tsx.
+// Додано вибір спеціальності з довідника САЗ (Antigravity, Gemini 4 Hydrogen). Перевірка: Vitest.
 import { useRef, useState } from "react";
 import { fieldErrors } from "../../../api/errors";
 import type { AdminUser, AdminUserPatch, UserRole } from "../../../api/types";
 import { Button } from "../../../ui/Button";
 import { Segmented } from "../../../ui/Segmented";
 import { useDialogFocus } from "../../../ui/useDialogFocus";
+import { SpecialtyField } from "../../profile/SpecialtyField";
 import { usePatchUser } from "./useUsers";
 import { toast } from "sonner";
 
@@ -101,9 +103,10 @@ export function UserEditor({ user, onClose }: { user: AdminUser; onClose: () => 
               </label>
               <label className="flex flex-col gap-1 font-medium">
                 Спеціальність
-                <input
+                <SpecialtyField
                   value={specialty}
-                  onChange={(e) => setSpecialty(e.target.value)}
+                  currentValue={user.student.specialty ?? undefined}
+                  onChange={setSpecialty}
                   className={INPUT}
                 />
                 {specialtyError && (

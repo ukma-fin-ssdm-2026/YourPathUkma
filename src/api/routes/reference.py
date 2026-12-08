@@ -1,8 +1,12 @@
 """
-Ресурс «Довідники» (Reference): напрямки розвитку і викладачі (GET /directions, GET /instructors).
+Ресурс «Довідники» (Reference): напрямки розвитку, викладачі та спеціальності
+(GET /directions, GET /instructors, GET /specialties).
 
 Дані поки що в пам'яті (заглушка). Назви напрямків збігаються з Discipline.directions
 у каталозі, щоб фільтр GET /disciplines?direction= працював з тими самими значеннями.
+
+Використання ШІ: додано GET /specialties зі списком програм із каталогу САЗ (Antigravity, Gemini 4 Hydrogen).
+Перевірка: pytest.
 """
 
 from typing import List, Optional
@@ -15,6 +19,7 @@ from sqlalchemy.orm import Session
 from ...db import models
 from ...db.base import normalize_text
 from ...db.session import get_db
+from ...services.course_classification import list_specialties as catalog_specialties
 from ..common import PaginationInfo, error_responses, get_current_student_id
 
 router = APIRouter(prefix="/api/v1", tags=["Reference"], dependencies=[Depends(get_current_student_id)])
@@ -28,6 +33,10 @@ class Direction(BaseModel):
 
 class DirectionsResponse(BaseModel):
     directions: List[Direction] = Field(..., description="Усі напрямки розвитку")
+
+
+class SpecialtiesResponse(BaseModel):
+    specialties: List[str] = Field(..., description="Унікальні освітні програми з каталогу САЗ")
 
 
 class Instructor(BaseModel):
@@ -52,6 +61,17 @@ def list_directions(db: Session = Depends(get_db)):
     return DirectionsResponse(
         directions=[Direction(id=d.id, name=d.name, description=d.description) for d in directions]
     )
+
+
+@router.get(
+    "/specialties",
+    response_model=SpecialtiesResponse,
+    summary="Довідник освітніх програм (спеціальностей)",
+    description="Унікальні назви програм зі спаршених САЗом дисциплін.",
+    responses={200: {"description": "Довідник отримано"}, **error_responses(401)},
+)
+def list_specialties(db: Session = Depends(get_db)):
+    return SpecialtiesResponse(specialties=catalog_specialties(db))
 
 
 @router.get(

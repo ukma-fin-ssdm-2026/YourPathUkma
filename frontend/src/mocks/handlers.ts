@@ -248,4 +248,10 @@ export const backendHandlers = [
   ...preferencesHandlers,
   ...documentHandlers,
   ...meHandlers,
+  http.get(`${API}/specialties`, ({ request }) => {
+    if (!hasAuth(request)) return unauthorized();
+    return HttpResponse.json({
+      specialties: ["Інженерія програмного забезпечення", "Комп'ютерні науки", "Прикладна математика"],
+    });
+  }),
 ];
