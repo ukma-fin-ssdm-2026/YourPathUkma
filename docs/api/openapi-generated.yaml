@@ -6323,6 +6323,12 @@ components:
         load_levels:
           $ref: '#/components/schemas/LoadLevels'
           description: Навантаження по триместрах
+        allow_extended_credits:
+          type: boolean
+          title: Allow Extended Credits
+          description: 'Лише 4 курс: деканат дозволив до 62,5 кр. на рік замість типових
+            60 (на інших курсах ігнорується)'
+          default: false
         items:
           items:
             $ref: '#/components/schemas/PlanItem'
@@ -7630,6 +7636,12 @@ components:
         load_levels:
           $ref: '#/components/schemas/LoadLevels'
           description: Навантаження по триместрах
+        allow_extended_credits:
+          type: boolean
+          title: Allow Extended Credits
+          description: 'Лише 4 курс: деканат дозволив до 62,5 кр. на рік замість типових
+            60 (на інших курсах ігнорується)'
+          default: false
         items:
           items:
             $ref: '#/components/schemas/PlanItem'
@@ -7685,6 +7697,11 @@ components:
         load_levels:
           $ref: '#/components/schemas/LoadLevels'
           description: Навантаження по триместрах
+        allow_extended_credits:
+          type: boolean
+          title: Allow Extended Credits
+          description: '4 курс: дозволено до 62,5 кр. на рік'
+          default: false
         items:
           items:
             $ref: '#/components/schemas/PlanItem'

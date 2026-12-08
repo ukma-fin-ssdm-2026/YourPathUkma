@@ -21,6 +21,8 @@ os.environ["SKIP_DOTENV"] = "1"
 os.environ.setdefault("JWT_SECRET", "test-secret-test-secret-test-secret-123456")
 os.environ["SAZ_AUTORUN"] = "0"  # тести не запускають живий парсер САЗ у фоні
 os.environ["AI_AUTORUN"] = "0"  # тести API не запускають живий AI у фоні
+# Більшість тестів будує плани без документів деканату; вимогу вмикають окремі тести (tests/test_required_documents.py)
+os.environ["DEANERY_DOCUMENTS_REQUIRED"] = "0"
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
