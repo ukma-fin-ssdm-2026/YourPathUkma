@@ -3,9 +3,9 @@
 Тестування переходів між станами плану (техніка тест-дизайну, бонус Лаб 7).
 
 Таблиця «стан × подія» описана в docs/validation/test-plan.md, розділ «Бонуси». Один рядок таблиці дорівнює
-одному параметру pytest, ID параметра (ST-01…ST-13) збігається з ID рядка таблиці.
-Події: PUT /plans/{id}, DELETE /plans/{id}, POST /plans/{id}/submit. Редагувати, видаляти і подавати
-можна лише план у статусі draft, в інших статусах сервер відповідає 409.
+одному параметру pytest, ID параметра (ST-01…ST-17) збігається з ID рядка таблиці.
+Редагувати, видаляти і подавати можна лише draft. Повернути в чернетку можна лише submitted.
+Для інших статусів сервер відповідає 409.
 
 Використання ШІ: файл створено за допомогою Claude (Claude Code) за таблицею переходів. Перевірка: pytest,
 у т. ч. що тест падає, якщо перевірку статусу в обробнику прибрати.
@@ -69,10 +69,15 @@ def _request(event, plan_id, headers):
         return client.put(f"/api/v1/plans/{plan_id}", json=BODY, headers=headers)
     if event == "DELETE":
         return client.delete(f"/api/v1/plans/{plan_id}", headers=headers)
-    return client.post(f"/api/v1/plans/{plan_id}/submit", headers=headers)
+    return client.post(f"/api/v1/plans/{plan_id}/{event.lower()}", headers=headers)
 
 
-NOT_ALLOWED = {"PUT": "PLAN_NOT_EDITABLE", "DELETE": "PLAN_NOT_DELETABLE", "SUBMIT": "PLAN_NOT_SUBMITTABLE"}
+NOT_ALLOWED = {
+    "PUT": "PLAN_NOT_EDITABLE",
+    "DELETE": "PLAN_NOT_DELETABLE",
+    "SUBMIT": "PLAN_NOT_SUBMITTABLE",
+    "WITHDRAW": "PLAN_NOT_WITHDRAWABLE",
+}
 
 
 def _rejected(status, event, id_):
@@ -93,6 +98,11 @@ TRANSITIONS = [
     _rejected(APPROVED, "PUT", "ST-10"),
     _rejected(APPROVED, "DELETE", "ST-11"),
     _rejected(APPROVED, "SUBMIT", "ST-12"),
+    # Використання ШІ: Codex додав перевірки статусів для #356. Перевірка: pytest.
+    _rejected(DRAFT, "WITHDRAW", "ST-14"),
+    pytest.param(SUBMITTED, "WITHDRAW", 200, None, DRAFT, id="ST-15"),
+    _rejected(AWAITING_DEANERY, "WITHDRAW", "ST-16"),
+    _rejected(APPROVED, "WITHDRAW", "ST-17"),
 ]
 
 

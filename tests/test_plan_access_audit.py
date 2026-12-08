@@ -32,6 +32,8 @@ def _entries(plan_id=None):
         ("get", f"/api/v1/plans/{FOREIGN_PLAN_ID}", "plan.read"),
         ("delete", f"/api/v1/plans/{FOREIGN_PLAN_ID}", "plan.delete"),
         ("post", f"/api/v1/plans/{FOREIGN_PLAN_ID}/submit", "plan.submit"),
+        # Використання ШІ: Codex перевірив аудит відмови для #356. Перевірка: pytest.
+        ("post", f"/api/v1/plans/{FOREIGN_PLAN_ID}/withdraw", "plan.withdraw"),
         ("get", f"/api/v1/plans/{FOREIGN_PLAN_ID}/export", "plan.export"),
     ],
 )

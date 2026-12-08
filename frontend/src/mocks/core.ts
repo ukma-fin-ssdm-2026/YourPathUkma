@@ -424,6 +424,16 @@ export const coreHandlers = [
     return new HttpResponse(null, { status: 204 });
   }),
 
+  // Використання ШІ: Codex додав mock повернення збереженого плану (#356). Перевірка: Vitest.
+  http.post(`${API}/plans/:id/withdraw`, ({ params }) => {
+    const existing = find(params.id);
+    if (!existing) return planNotFound();
+    if (existing.status !== "submitted")
+      return apiError(409, "PLAN_NOT_WITHDRAWABLE", "Повернути в чернетку можна лише актуальний план");
+    state.unsavedPlanIds.delete(existing.id);
+    return HttpResponse.json(replace({ ...existing, status: "draft" }));
+  }),
+
   http.post(`${API}/plans/:id/submit`, ({ params }) => {
     const existing = find(params.id);
     if (!existing) return planNotFound();
