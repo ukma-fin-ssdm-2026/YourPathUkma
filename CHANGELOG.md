@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.21.0] - 2026-12-08
+
+### Features
+
+- Select student specialty from SAZ catalog programs
+  ([`bc16911`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/bc169118b9181fd887e4a48b67ba90e8de064841))
+
+
 ## [0.20.0] - 2026-12-08
 
 ### Features
