@@ -45,7 +45,7 @@ cd frontend && npm ci && npm run gen:api && cp .env.example .env.local && npm ru
 
 ### Тестові облікові записи та вхід для демо
 
-- **Azure:** вхід дозволено лише через Microsoft 365 з поштою `@ukma.edu.ua`; окремі демо-користувачі в Azure БД не створювались (у каталозі додано 4 демо-дисципліни та 3 напрями для перегляду конструктора).
+- **Azure:** вхід через Microsoft 365 з поштою `@ukma.edu.ua`. Початкове демонаповнення складалося з чотирьох дисциплін і трьох напрямів, окремі демо-користувачі в Azure БД не створювались. Під час авторизованої перевірки 08.12.2026 лічильник каталогу вибіркових показав 795 позицій. Повноту імпорту із САЗ ще потрібно перевірити. [Доказ A5](../docs/validation/release-acceptance.md#категорії-дисциплін-після-модерації-289).
 - **Локальний API / Swagger:** при першому старті створюються демо-користувачі; отримати JWT-токен можна командами `python -m scripts.issue_token admin@ukma.edu.ua` або `python -m scripts.issue_token student@ukma.edu.ua`.
 - **Локальний frontend без Entra ID:** у `frontend/.env.local` задати `VITE_USE_MOCKS=true` (або `full` без бекенду) та опціонально `VITE_MOCK_ROLE=admin`.
 
@@ -90,3 +90,5 @@ cd frontend && npm ci && npm run gen:api && cp .env.example .env.local && npm ru
 Звіт `Labs/final-report.md` сформовано за допомогою AI-асистента Antigravity (модель Gemini 4 Hydrogen) на основі актуальної гілки `main` (реліз `0.22.0`). Усі факти, метрики, посилання на файли в `docs/` і команди запуску звірено з першоджерелами репозиторію (`README.md`, `CHANGELOG.md`, `pyproject.toml`, `TeamCharter.md`, `.github/workflows/`, `docs/requirements/`, `docs/refactoring/sonarcloud-report.md`, `docs/reliability/reliability-report.md`, `docs/ci-cd/dora-summary.md`, `docs/testing/coverage/README.md`, `docs/deployment/deployed-system.md`), стан розгортання в Azure перевірено через `az containerapp show -n yourpath -g yourpath-rg`, актуальні метрики й відкриті проблеми SonarCloud — через SonarCloud API (`ukma-fin-ssdm-2026_YourPathUkma`), а перелік PR Владислава — через `gh pr list --author zarraban --state all`.
 
 Codex допоміг підготувати рядок про внесок Данила. Номери й зміст PR звірено з історією Git та переліком PR автора, стан відкритих PR — із GitHub.
+
+Codex уточнив опис каталогу Azure. Початкове демонаповнення звірено з описом розгортання, кількість видимих позицій — зі спостереженням у Safari від 08.12.2026 і доказом A5.
