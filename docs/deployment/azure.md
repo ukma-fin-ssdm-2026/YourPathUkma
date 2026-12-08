@@ -17,7 +17,7 @@
 
 - обліковий запис Azure з підпискою (підійде Azure for Students) і [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli);
 - обліковий запис Docker Hub;
-- доступ до app registration у Microsoft Entra (tenant НаУКМА): потрібні `MS_TENANT_ID` і `MS_CLIENT_ID`.
+- доступ до app registration у Microsoft Entra (tenant НаУКМА): потрібні `MS_TENANT_ID`, `MS_CLIENT_ID` і серверний `MS_CLIENT_SECRET`.
 
 ## 1. Збірка й публікація образу
 
@@ -75,9 +75,9 @@ az containerapp create --name yourpath --resource-group yourpath-rg --environmen
   --image <реєстр>/<образ>:<тег> \
   --target-port 3000 --ingress external \
   --min-replicas 1 --max-replicas 1 --cpu 0.5 --memory 1.0Gi \
-  --secrets jwt-secret='<випадковий-рядок-від-48-символів>' db-url='<рядок-підключення>' \
+  --secrets jwt-secret='<випадковий-рядок-від-48-символів>' db-url='<рядок-підключення>' ms-client-secret='<секрет-Entra>' \
   --env-vars APP_ENV=production COOKIE_SECURE=1 SEED_DEMO_DATA=0 \
-             JWT_SECRET=secretref:jwt-secret DATABASE_URL=secretref:db-url \
+             JWT_SECRET=secretref:jwt-secret DATABASE_URL=secretref:db-url MS_CLIENT_SECRET=secretref:ms-client-secret \
              MS_TENANT_ID=<tenant-id> MS_CLIENT_ID=<client-id> ADMIN_EMAILS=<ваша-пошта>@ukma.edu.ua
 ```
 
@@ -101,7 +101,11 @@ az containerapp update --name yourpath --resource-group yourpath-rg \
 
 ## 3. Microsoft Entra
 
-В app registration: **Authentication → Add a platform → Single-page application** і додайте redirect URI `https://<fqdn>/auth/callback`. Без цього вхід через Microsoft у продакшні не спрацює. Якщо застосунок зареєстровано як Web, додайте `MS_CLIENT_SECRET` секретом (для SPA з PKCE він не потрібен).
+У Microsoft Entra виберіть **Authentication → Add a platform → Web** і додайте
+redirect URI `https://<fqdn>/auth/callback`. Фронтенд передає код і PKCE verifier
+до `POST /api/v1/auth/microsoft`. Обмін коду на токени виконує FastAPI.
+Передайте секрет реєстрації через `MS_CLIENT_SECRET` як секрет Container Apps.
+[Потік авторизації Microsoft](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow#redirect-uris-for-single-page-apps-spas).
 
 ## 4. Змінні середовища
 
@@ -110,7 +114,12 @@ az containerapp update --name yourpath --resource-group yourpath-rg \
 | `APP_ENV` | `production` (вимагає `MS_TENANT_ID`, `MS_CLIENT_ID` і `COOKIE_SECURE=1`) |
 | `JWT_SECRET` | секрет, мінімум 32 символи (Azure secret) |
 | `DATABASE_URL` | PostgreSQL з `?sslmode=require` (Azure secret) |
-| `MS_TENANT_ID`, `MS_CLIENT_ID` | з app registration |
+| `MS_TENANT_ID`, `MS_CLIENT_ID` | з app registration типу Web |
+| `MS_CLIENT_SECRET` | секрет реєстрації Web, передається через Azure secret |
+| `AI_ENABLED`, `AI_AUTORUN` | `1` для AI-генерації з налаштованим провайдером. `LLM_API_KEY` передається через Azure secret |
+| `CERTIFICATE_PROGRAMS` | `1` для показу сертифікатних програм |
+| `SAZ_AUTORUN`, `SAZ_REMOTE_LOGIN` | `1` для віддаленого входу та серверного обходу. `SAZ_SESSION_KEY` передається через Azure secret |
+| `REVIEWS_URL` | HTTPS-адреса сервісу відгуків, якщо доступна |
 | `COOKIE_SECURE` | `1` (за замовчуванням) |
 | `ALLOWED_REDIRECT_URIS` | `https://<fqdn>/auth/callback` |
 | `CORS_ORIGINS` | `https://<fqdn>` |
@@ -128,7 +137,12 @@ az containerapp update --name yourpath --resource-group yourpath-rg \
 ## 5. Перевірка
 
 ```bash
-curl https://<fqdn>/health          # {"status":"ok",...}
+az containerapp revision list --name yourpath --resource-group yourpath-rg \
+  --query "[?properties.active].{revision:name,image:properties.template.containers[0].image}" --output table
+YOURPATH_FQDN=$(az containerapp show --name yourpath --resource-group yourpath-rg \
+  --query properties.configuration.ingress.fqdn --output tsv)
+curl -fsS "https://$YOURPATH_FQDN/health"
+curl -fsS "https://$YOURPATH_FQDN/api/v1/config"
 ```
 
 Відкрийте `https://<fqdn>/`, увійдіть через Microsoft. Swagger UI: `https://<fqdn>/api-docs`. Журнал контейнера: `az containerapp logs show --name yourpath --resource-group yourpath-rg --follow`.
@@ -142,6 +156,15 @@ curl https://<fqdn>/health          # {"status":"ok",...}
 ```bash
 az containerapp update --name yourpath --resource-group yourpath-rg --image <реєстр>/<образ>:<новий-тег>
 ```
+
+## 7. Перевірка резервного відновлення й відкату
+
+1. Для знімка приймання зафіксуйте дату, SHA образу та активну ревізію через команду в розділі 5.
+2. Виберіть доступний момент відновлення в Azure Database for PostgreSQL Flexible Server. Відновіть БД на окремий сервер за [інструкцією Microsoft](https://learn.microsoft.com/en-us/azure/postgresql/backup-restore/how-to-restore-latest-restore-point). Для приймального прогону використовуйте тестові дані.
+3. Підключіть відновлену БД до тестового застосунку через окремий секрет. Перевірте міграції на старті, доступність плану й документа після перезапуску та правильність кредитного підсумку. Додайте до [#299](../validation/release-acceptance.md) час відновлення, версію схеми та результат сценарію.
+4. Відкат образу перевірте в тестовому застосунку з попереднім тегом SHA. Спершу звірте сумісність попереднього образу із відновленою схемою. Міграції при старті застосовуються вперед, тому повернення образу саме по собі не відновить попередній стан БД.
+
+Доказ виконання відновлення та відкату на цільовій ревізії додається до матриці приймання.
 
 ## Оновлення залежностей Python в образі
 
@@ -170,4 +193,6 @@ PostgreSQL Burstable B1ms ≈ 12–15 USD на місяць, Container Apps пр
 
 **Оновлення для PR перенесення на актуальний `main` (Claude Code):** порт за замовчуванням змінено на 3000 (як в образі API на `main`), публікація йде через `publish-container.yml` (GHCR, тег за SHA), залежності з `requirements-ci.lock`. Перевірка: збірка образу `--platform linux/amd64`, запуск контейнера й запити `/health`, `/`, `/path/create`, невідомий `/api/...` (JSON 404), `/assets/...` (404), `/openapi.json`; контейнер `healthy`, у файловій системі образу немає `.env*`, `*.sqlite`, `saz_raw`, тестів. Команди `az` не запускались.
 
-**Оновлення таблиці змінних (Antigravity, Gemini 4 Hydrogen):** додано прапорці AI, embeddings, САЗ і сертифікатних програм та посилання на `.env.example` за фактичним станом `az containerapp show -n yourpath -g yourpath-rg`.
+## Використання ШІ — узгодження #300
+
+Codex уточнив серверний вхід Microsoft, перевірку ревізії та процедуру резервного відновлення. Перевірка — звірка з кодом і Microsoft Learn. Команди Azure та відновлення під час цієї зміни не запускалися.

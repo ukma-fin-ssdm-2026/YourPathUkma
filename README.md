@@ -145,7 +145,8 @@ pytest -q
 | Змінна | Коли потрібна |
 |---|---|
 | `DATABASE_URL` | не потрібна поза production: без неї дані зберігаються в локальному файлі `yourpath.sqlite` (при `APP_ENV=production` змінна обов'язкова); для PostgreSQL: `docker compose up -d db` і значення з [`.env.example`](.env.example) |
-| `MS_TENANT_ID`, `MS_CLIENT_ID` (і `MS_CLIENT_SECRET` для типу застосунку Web) | для входу через Microsoft і обов'язково при `APP_ENV=production` |
+| `MS_TENANT_ID`, `MS_CLIENT_ID` | для входу через Microsoft і обов’язково при `APP_ENV=production` |
+| `MS_CLIENT_SECRET` | серверний секрет реєстрації **Web** для входу через Microsoft |
 | `ADMIN_EMAILS` | пошти, які при першому вході отримують роль адміністратора |
 | `COOKIE_SECURE=0` | лише для `http://localhost` (Safari); у production заборонено |
 
@@ -173,7 +174,7 @@ npm run dev                   # http://localhost:5173, запити /api про�
 ### Варіант A. Реальний вхід через Microsoft Entra
 
 1. У Microsoft Entra (tenant НаУКМА) створіть app registration з redirect URI `http://localhost:5173/auth/callback`.
-2. У `.env` (корінь) заповніть `MS_TENANT_ID`, `MS_CLIENT_ID` (і `MS_CLIENT_SECRET`, якщо тип застосунку Web), `JWT_SECRET`, `ALLOWED_REDIRECT_URIS`, `COOKIE_SECURE=0` для `http://localhost`, а в `ADMIN_EMAILS` вкажіть свою пошту, щоб отримати роль адміністратора.
+2. У `.env` (корінь) заповніть `MS_TENANT_ID`, `MS_CLIENT_ID` і `MS_CLIENT_SECRET` для реєстрації **Web**, `JWT_SECRET`, `ALLOWED_REDIRECT_URIS`, `COOKIE_SECURE=0` для `http://localhost`, а в `ADMIN_EMAILS` вкажіть свою пошту, щоб отримати роль адміністратора.
 3. У `frontend/.env.local` (`cp .env.example .env.local`) задайте `VITE_USE_MOCKS=false`, `VITE_MS_CLIENT_ID` і `VITE_MS_TENANT` (ті самі значення, що в `.env`), запустіть API і `npm run dev`.
 
 Докладніше: [frontend/README.md](frontend/README.md).
@@ -369,4 +370,4 @@ AI вимкнено за замовчуванням. Для тестового �
 
 Codex уточнив доступність функцій і посилання на докази для #300. Перевірка — звірка з маршрутами API та прапорцями конфігурації.
 
-**Використання ШІ (довідник прапорців):** Antigravity (Gemini 4 Hydrogen) додав посилання на повний перелік прапорців у `.env.example`.
+**Використання ШІ (#300).** Codex звірив конфігурацію Microsoft Entra з серверним обміном коду та інструкцією Azure.
