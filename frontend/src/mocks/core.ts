@@ -322,6 +322,13 @@ export const coreHandlers = [
   // Довідник напрямків спільний з адмінкою, тож додані там напрямки одразу видно скрізь.
   http.get(`${API}/directions`, () => HttpResponse.json({ directions: db.admin.directions })),
 
+  http.get(`${API}/specialties`, ({ request }) => {
+    if (!hasAuth(request)) return unauthorized();
+    return HttpResponse.json({
+      specialties: ["Інженерія програмного забезпечення", "Комп'ютерні науки", "Прикладна математика"],
+    });
+  }),
+
   http.get(`${API}/instructors`, ({ request }) => {
     const url = new URL(request.url);
     const q = (url.searchParams.get("q") ?? "").toLowerCase();

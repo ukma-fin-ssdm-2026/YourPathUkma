@@ -98,12 +98,31 @@ describe("UserEditor", () => {
     );
     renderPage();
     await openEditor(/Владислав/);
-    await userEvent.type(screen.getByLabelText("Спеціальність"), "!");
+    await screen.findByRole("option", { name: "Комп'ютерні науки" });
+    await userEvent.selectOptions(screen.getByLabelText("Спеціальність"), "Комп'ютерні науки");
     await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
     expect(await screen.findByText("Спеціальність занадто довга")).toBeInTheDocument();
   });
 
+  it("зміна спеціальності зі списку надсилає нову спеціальність", async () => {
+    const bodies: string[] = [];
+    server.use(
+      http.patch("*/api/v1/admin/users/:id", async ({ request }) => {
+        bodies.push(await request.text());
+        return HttpResponse.json(adminUserFixture());
+      }),
+    );
+    renderPage();
+    await openEditor(/Владислав/);
+    await screen.findByRole("option", { name: "Комп'ютерні науки" });
+    await userEvent.selectOptions(screen.getByLabelText("Спеціальність"), "Комп'ютерні науки");
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(bodies).toEqual([JSON.stringify({ student: { specialty: "Комп'ютерні науки" } })]);
+  });
+
   it("клієнтська перевірка не пропускає надто коротку спеціальність", async () => {
+    server.use(http.get("*/api/v1/specialties", () => HttpResponse.json({ specialties: [] })));
     renderPage();
     await openEditor(/Владислав/);
     const field = screen.getByLabelText("Спеціальність");

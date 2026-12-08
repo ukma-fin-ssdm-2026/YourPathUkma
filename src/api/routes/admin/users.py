@@ -6,6 +6,9 @@ GET /admin/users/{id}/academic-history, POST /admin/users/{id}/academic-history/
 
 Плани студентів адмін тут не бачить (SEC-001, contract.md §6, розбіжність 14).
 Усі зміни пишуться в журнал аудиту в тій самій транзакції.
+
+Використання ШІ: додано валідацію спеціальності за довідником САЗ (Antigravity, Gemini 4 Hydrogen).
+Перевірка: pytest.
 """
 
 from datetime import datetime
@@ -21,7 +24,8 @@ from ....db.base import utcnow
 from ....db.models.history import AcademicRecord
 from ....db.models.users import StudentProfile, User
 from ....db.session import get_db
-from ...common import ApiError, PaginationInfo, error_responses
+from ....services.course_classification import resolve_specialty
+from ...common import ApiError, ErrorDetail, PaginationInfo, error_responses
 from ..auth import UserRole
 from ..user import AcademicHistoryResponse, MeResponse, _build_me, _group_by_year
 from .common import client_ip, require_admin, write_audit
@@ -246,8 +250,21 @@ def patch_user(
             old["course_year"], new["course_year"] = profile.course_year, student.course_year
             profile.course_year = student.course_year
         if student.specialty is not None:
-            old["specialty"], new["specialty"] = profile.specialty, student.specialty
-            profile.specialty = student.specialty
+            resolved_specialty = resolve_specialty(db, student.specialty)
+            if resolved_specialty is None:
+                raise ApiError(
+                    422,
+                    "VALIDATION_ERROR",
+                    "Помилка валідації запиту",
+                    details=[
+                        ErrorDetail(
+                            field="student.specialty",
+                            message="Оберіть спеціальність зі списку доступних програм",
+                        )
+                    ],
+                )
+            old["specialty"], new["specialty"] = profile.specialty, resolved_specialty
+            profile.specialty = resolved_specialty
         profile.course_year_source = db_enums.CourseYearSource.ADMIN
         new["course_year_source"] = db_enums.CourseYearSource.ADMIN.value
 

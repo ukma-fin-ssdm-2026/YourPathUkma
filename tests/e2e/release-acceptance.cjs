@@ -88,7 +88,12 @@ test("manual plans persist across refresh and only the selected plan changes the
   await page.goto("/");
   await page.waitForURL("**/onboarding");
   await page.getByRole("group", { name: "Курс" }).getByRole("button", { name: "2", exact: true }).click();
-  await page.getByLabel("Спеціальність").fill(fixture.specialty);
+  const specialtyField = page.getByLabel("Спеціальність");
+  if ((await specialtyField.evaluate((el) => el.tagName)) === "SELECT") {
+    await specialtyField.selectOption(fixture.specialty);
+  } else {
+    await specialtyField.fill(fixture.specialty);
+  }
   await page.getByRole("button", { name: "Продовжити" }).click();
   await page.waitForURL(`${origin}/`);
 

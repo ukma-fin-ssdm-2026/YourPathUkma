@@ -1,6 +1,7 @@
 // Використання ШІ: Codex виправив #220; перевірка: Vitest та TypeScript.
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: onboarding.test.tsx.
 // Codex узгодив дії з доступністю конструктора. Перевірка — фронтенд-тести.
+// Додано useSpecialties для довідника програм із САЗ (Antigravity, Gemini 4 Hydrogen). Перевірка: Vitest.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { request } from "../../api/client";
 import type { ApiError } from "../../api/errors";
@@ -43,5 +44,12 @@ export function useAcademicHistory() {
     queryKey: ACADEMIC_HISTORY_KEY,
     queryFn: ({ signal }) => request<{ years: AcademicYear[] }>("/me/academic-history", { signal }),
     enabled: authenticated,
+  });
+}
+
+export function useSpecialties() {
+  return useQuery({
+    queryKey: ["specialties"],
+    queryFn: ({ signal }) => request<{ specialties: string[] }>("/specialties", { signal }),
   });
 }

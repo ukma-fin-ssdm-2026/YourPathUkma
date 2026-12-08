@@ -31,7 +31,7 @@ from ...db.models.history import AcademicRecord
 from ...db.models.users import StudentProfile, User
 from ...db.session import get_db
 from ...services.academic_history import load_completed_history
-from ...services.course_classification import credit_category
+from ...services.course_classification import credit_category, resolve_specialty
 from ...services.plan_workload import semester_credits
 from ..common import ApiError, ErrorDetail, error_responses, get_current_student_id
 from ..onboarding import get_onboarded_student
@@ -236,11 +236,19 @@ def onboard(
     profile = user.student_profile
     if _is_onboarded(profile):
         raise ApiError(409, "ALREADY_ONBOARDED", "Курс і спеціальність уже вказано, змінити їх може лише адміністратор")
+    resolved_specialty = resolve_specialty(db, payload.specialty)
+    if resolved_specialty is None:
+        raise ApiError(
+            422,
+            "VALIDATION_ERROR",
+            "Помилка валідації запиту",
+            details=[ErrorDetail(field="specialty", message="Оберіть спеціальність зі списку доступних програм")],
+        )
     if profile is None:
         profile = StudentProfile(user_id=user.id)
         user.student_profile = profile
     profile.course_year = payload.course_year
-    profile.specialty = payload.specialty
+    profile.specialty = resolved_specialty
     profile.course_year_source = db_enums.CourseYearSource.SELF_DECLARED
     db.commit()
     return _build_me(db, user)
