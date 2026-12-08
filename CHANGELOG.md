@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.19.1] - 2026-12-08
+
+### Bug Fixes
+
+- Prevent app header content from clipping
+  ([`a76c331`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/a76c3310e369403d36e619a1e504a9563ad90ada))
+
+
 ## [0.19.0] - 2026-12-07
 
 ### Features
