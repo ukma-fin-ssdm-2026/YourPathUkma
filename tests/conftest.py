@@ -23,6 +23,8 @@ os.environ["SAZ_AUTORUN"] = "0"  # тести не запускають живи
 os.environ["AI_AUTORUN"] = "0"  # тести API не запускають живий AI у фоні
 # Більшість тестів будує плани без документів деканату; вимогу вмикають окремі тести (tests/test_required_documents.py)
 os.environ["DEANERY_DOCUMENTS_REQUIRED"] = "0"
+# Локальна збірка frontend/dist не має підміняти 404 API сторінкою SPA в тестах
+os.environ["FRONTEND_DIST"] = str(Path(tempfile.gettempdir()) / "no-frontend-dist")
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402

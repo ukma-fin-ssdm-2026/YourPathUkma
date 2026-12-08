@@ -1,5 +1,8 @@
 # Лише локальна розробка. Пароль задайте в .env; не використовуйте цей compose у production.
 # Використання ШІ: Codex обмежив PostgreSQL localhost для #219; перевірка: docker compose config.
+# Claude Code додав сервіс app (профіль app) для перевірки образу з фронтендом; перевірка: docker compose config.
+# Увесь застосунок у контейнері (фронтенд + API + PostgreSQL):
+#   JWT_SECRET=<мінімум 32 символи> docker compose --profile app up --build   # http://localhost:3000
 services:
   db:
     image: postgres:16
@@ -15,6 +18,30 @@ services:
       test: ["CMD-SHELL", "pg_isready -U yourpath"]
       interval: 5s
       retries: 10
+
+  # Профіль app: звичайний `docker compose up -d db` його не запускає
+  app:
+    profiles: ["app"]
+    build:
+      context: .
+      args:
+        VITE_MS_CLIENT_ID: ${VITE_MS_CLIENT_ID:-}
+        VITE_MS_TENANT: ${VITE_MS_TENANT:-organizations}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: development            # локально без HTTPS; у production потрібні MS_* і COOKIE_SECURE=1
+      DATABASE_URL: postgresql://yourpath:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/yourpath
+      JWT_SECRET: ${JWT_SECRET:-}     # порожній секрет зупиняє старт із поясненням
+      COOKIE_SECURE: "0"
+      CORS_ORIGINS: http://localhost:3000
+      ALLOWED_REDIRECT_URIS: http://localhost:3000/auth/callback
+      MS_TENANT_ID: ${MS_TENANT_ID:-}
+      MS_CLIENT_ID: ${MS_CLIENT_ID:-}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+    ports:
+      - "127.0.0.1:3000:3000"
 
 volumes:
   pgdata:

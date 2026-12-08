@@ -249,6 +249,18 @@ python scripts/saz_export.py --bundle
 для `/api/v1/admin/saz-session` у проксі, трасуванні та моніторингу. Доступ до каталогу й підтримку MFA
 перевірте під час приймання в Azure, оскільки їх визначає конфігурація Microsoft Entra університету.
 
+## Docker і розгортання
+
+Фронтенд і API збираються в один образ (`Dockerfile`): API сам роздає зібраний фронтенд, тож на Azure достатньо одного контейнера й бази PostgreSQL. Перевірити образ локально разом із базою (потрібен `POSTGRES_PASSWORD` у `.env`):
+
+```bash
+JWT_SECRET=<мінімум 32 символи> docker compose --profile app up --build   # http://localhost:3000
+```
+
+Після зеленого CI на `main` образ збирає й публікує в GHCR воркфлоу [`publish-container.yml`](.github/workflows/publish-container.yml) (тег за SHA коміту). Для входу через Microsoft додайте змінні репозиторію `VITE_MS_CLIENT_ID` і `VITE_MS_TENANT`. Розгортання на Azure Container Apps: [docs/deployment/azure.md](docs/deployment/azure.md); опис вже розгорнутої системи: [docs/deployment/deployed-system.md](docs/deployment/deployed-system.md).
+
+**Використання ШІ (Docker і розгортання).** Claude Code перенесено роздачу фронтенду з гілки `feat/docker-deploy` на актуальний `main`. Перевірка: збірка образу `--platform linux/amd64`, запуск контейнера, `pytest tests/test_frontend_site.py`.
+
 ## Тести
 
 ```bash

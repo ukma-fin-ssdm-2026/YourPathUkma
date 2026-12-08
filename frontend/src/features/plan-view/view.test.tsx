@@ -136,7 +136,7 @@ describe("PlanViewPage: вміст", () => {
 
   it("приховує відгуки, якщо посилання не налаштовано", async () => {
     renderPage();
-    await screen.findByRole("button", { name: "Експорт PDF" });
+    await screen.findByRole("heading", { name: /План на 2026\/2027/ });
     expect(screen.queryByRole("link", { name: /Почитати відгуки/ })).not.toBeInTheDocument();
   });
 });
@@ -166,6 +166,38 @@ describe("PlanViewPage: недоступний план", () => {
 });
 
 describe("PlanViewPage: експорт PDF", () => {
+  beforeEach(() => {
+    server.use(...plansCrudHandlers([plan({ status: "submitted" })]).handlers);
+  });
+
+  it("для чернетки кнопки експорту немає", async () => {
+    server.use(...plansCrudHandlers([plan({ status: "draft" })]).handlers);
+    renderPage();
+    await screen.findByRole("heading", { name: /План на 2026\/2027/ });
+    expect(screen.queryByRole("button", { name: "Експорт PDF" })).not.toBeInTheDocument();
+  });
+
+  it("для актуального плану (submitted) кнопка є, а підпис пояснює статус", async () => {
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Експорт PDF" })).toBeEnabled();
+    expect(screen.getByText(/Затвердження деканатом відбувається поза застосунком/)).toBeInTheDocument();
+  });
+
+  it("відповідь 409 PLAN_NOT_EXPORTABLE показується як помилка", async () => {
+    server.use(
+      http.get("*/api/v1/plans/:id/export", () =>
+        HttpResponse.json(
+          { code: "PLAN_NOT_EXPORTABLE", message: "Експортувати можна лише актуальний план", details: [] },
+          { status: 409 },
+        ),
+      ),
+    );
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Експорт PDF" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Не вдалося підготувати PDF");
+    expect(saved).toEqual([]);
+  });
+
   it("зберігає файл, а під час завантаження кнопка недоступна", async () => {
     server.use(
       http.get("*/api/v1/plans/:id/export", async () => {

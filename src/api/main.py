@@ -53,6 +53,7 @@ from ..db.migrate import init_database
 from ..parser.remote_login import remote_login
 from . import health
 from .common import RequestIdMiddleware, assert_safe_environment, cors_origins, register_error_handlers
+from .frontend_site import mount_frontend
 from .rate_limiter import RateLimitMiddleware
 from .routes import ai, auth, certificates, deanery, disciplines, plans, preferences, reference, system, user
 from .routes.admin import audit as admin_audit
@@ -269,6 +270,9 @@ def rate_limited_openapi():
 
 
 app.openapi = rate_limited_openapi
+
+# Усі API-маршрути вже зареєстровано: збірка фронтенду (якщо є, див. frontend_site.py) обробляє лише решту шляхів.
+mount_frontend(app)
 
 
 if __name__ == "__main__":

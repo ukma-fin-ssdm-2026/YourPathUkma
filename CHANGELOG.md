@@ -4,6 +4,31 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.19.0] - 2026-12-07
+
+### Features
+
+- Serve the built frontend from the API process
+  ([`e0eacc1`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/e0eacc1c42689013d7f6f2e4f7e879ed64be954e))
+
+
+## [0.18.2] - 2026-12-07
+
+### Bug Fixes
+
+- Allow PDF export for active plans
+  ([#366](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/366),
+  [`c203dd5`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/c203dd534f11a7f67d4658e83a566772b7cb61ca))
+
+- Hide PDF export for drafts and explain submitted status
+  ([#366](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/366),
+  [`c203dd5`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/c203dd534f11a7f67d4658e83a566772b7cb61ca))
+
+- Regenerate OpenAPI with CI-locked dependency versions
+  ([#366](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/pull/366),
+  [`c203dd5`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/c203dd534f11a7f67d4658e83a566772b7cb61ca))
+
+
 ## [0.18.1] - 2026-12-07
 
 
