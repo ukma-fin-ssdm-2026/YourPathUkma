@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.22.0] - 2026-12-08
+
+### Bug Fixes
+
+- Center the view button label in the plans table
+  ([`079178e`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/079178e1495e1dc0298475e55677e3c0b1f1ec4a))
+
+### Features
+
+- Add a return to draft action to the plan view
+  ([`8050ce0`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/8050ce08f37e1d0cf677ea9ac78e8852ff7ba4d6))
+
+- Allow students to return active plans to draft
+  ([`f814ddc`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/f814ddc73ac2e5e0e2046c5d47eecd8b3ac225b8))
+
+
 ## [0.21.0] - 2026-12-08
 
 ### Features

@@ -124,8 +124,15 @@ redirect URI `https://<fqdn>/auth/callback`. Фронтенд передає к�
 | `ALLOWED_REDIRECT_URIS` | `https://<fqdn>/auth/callback` |
 | `CORS_ORIGINS` | `https://<fqdn>` |
 | `ADMIN_EMAILS` | пошти, які при першому вході отримують роль адміністратора |
-| `SEED_DEMO_DATA` | `0` (без демо-даних) |
+| `SEED_DEMO_DATA` | `0` (або `1` для демо-каталогу при порожній БД) |
 | `FRONTEND_DIST`, `PORT` | задано в образі (`/app/frontend/dist`, `3000`). Якщо ingress уже налаштовано на інший порт (раніше образ слухав `8000`), змініть `--target-port` або задайте `PORT=8000` |
+| `AI_ENABLED`, `AI_AUTORUN` | `1`, `1` — увімкнення AI-планувальника |
+| `LLM_API_KEY`, `LLM_MODEL` | секрет Azure (`gemini-api-key`) та назва моделі (наприклад, `gemini-3.5-flash-lite`) |
+| `EMBEDDINGS_ENABLED`, `EMBEDDING_API_KEY`, `EMBEDDING_MODEL` | `1`, секрет Azure (`gemini-api-key`), `gemini-embedding-001` |
+| `SAZ_AUTORUN`, `SAZ_REMOTE_LOGIN`, `SAZ_SESSION_KEY` | `1`, `1`, секрет Fernet (`saz-session-key`) для серверного обходу й віддаленого входу до САЗ |
+| `CERTIFICATE_PROGRAMS` | `0` (вимкнено за замовчуванням) або `1` для ввімкнення сертифікатних програм у UI |
+
+Повний перелік усіх змінних середовища та прапорців (у тому числі rate limiter та параметри парсера) наведено у [`.env.example`](../../.env.example).
 
 ## 5. Перевірка
 
