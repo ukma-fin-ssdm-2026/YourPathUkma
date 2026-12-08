@@ -61,7 +61,7 @@ Dev-сервер проксює `/api` на `http://localhost:3000` (`vite.confi
 
 З `VITE_USE_MOCKS=true` моки (`src/mocks/`) підміняють вхід і профіль, щоб UI можна було показати без Microsoft: `/auth/microsoft`, `/auth/refresh`, `/auth/logout`, `/me*` (разом з онбордингом й історією оцінок) і `/admin/*`.
 
-Усе інше йде на реальний бекенд: `/config`, `/preferences/*`, `/disciplines`, `/directions`, `/instructors`, `/plans*` (разом із `submit` і `export`), `/deanery-documents*`. Бекенд-заглушки, які це торкається: експорт повертає фальшивий PDF, а розпізнавання документа деканату ще не реалізоване, тож будь-яке завантаження закінчується статусом «Не розпізнано».
+Усе інше йде на реальний бекенд: `/config`, `/preferences/*`, `/disciplines`, `/directions`, `/instructors`, `/plans*` (разом із `submit` і `export`), `/deanery-documents*`. У цьому режимі PDF формує сервер для актуального плану, а завантажені документи опрацьовує серверний парсер. Повністю змодельований режим `full` використовує тестові відповіді для обох сценаріїв.
 
 З `VITE_USE_MOCKS=full` додатково вмикаються моки всіх цих ендпоінтів (`coreHandlers` у `core.ts` і `backendHandlers` у `handlers.ts`), тож застосунок працює без запущеного бекенду.
 
@@ -113,3 +113,5 @@ test/      налаштування Vitest, спільні тестові обр
 ### Використання ШІ — оновлення npm audit
 
 Codex перегенерував `package-lock.json` через `npm audit fix --package-lock-only --ignore-scripts` без `--force` і змін діапазонів прямих залежностей. Lock-файл генеровано npm; перевірка: чисте `npm ci --ignore-scripts`, `npm audit`, Vitest, TypeScript, ESLint і production build. Фактичні результати наведено в PR #332.
+
+**#300.** Codex уточнив режими запуску та наявність серверного PDF і парсера документів. Перевірка — звірка обробників Vite/MSW із маршрутами API.
