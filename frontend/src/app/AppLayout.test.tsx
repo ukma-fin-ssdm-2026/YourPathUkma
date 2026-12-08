@@ -1,5 +1,6 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: npm test (тести спершу впали).
 // Тести пункту «Сертифікати» (#321) додано за допомогою Claude Code. Перевірка: npm test.
+// Codex оновив тест перенесення імені. Перевірка: AppLayout.test.tsx.
 import { render, screen } from "@testing-library/react";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import { AppLayout } from "./AppLayout";
@@ -60,7 +61,10 @@ describe("AppLayout", () => {
 
   it("позначає лише поточний маршрут як aria-current", () => {
     renderLayout("student", "/catalog");
-    expect(screen.getByRole("link", { name: "Каталог дисциплін" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Каталог дисциплін" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(screen.getByRole("link", { name: "Профіль" })).not.toHaveAttribute("aria-current");
   });
 
@@ -70,10 +74,11 @@ describe("AppLayout", () => {
     expect(screen.getByText("головна")).toBeInTheDocument();
   });
 
-  it("дуже довге ім'я скорочується, а «Вийти» і аватар не стискаються", () => {
+  it("дуже довге ім'я переноситься, а «Вийти» і аватар не стискаються", () => {
     const long = "Олександра-Вікторія Вишневська-Коваленко-Голощапова-Сердюченко-Прокопенко Гнатюк";
     renderLayout("student", "/", long);
-    expect(screen.getByText(long)).toHaveClass("truncate");
+    expect(screen.getByText(long)).not.toHaveClass("truncate");
+    expect(screen.getByText(long)).toHaveClass("wrap-anywhere");
     expect(screen.getByRole("button", { name: "Вийти" })).toHaveClass("shrink-0");
     expect(screen.getByText("ОГ")).toHaveClass("shrink-0");
   });
