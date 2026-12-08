@@ -89,7 +89,7 @@ def test_only_the_owner_can_view_or_control_the_approved_origin(settings):
             screenshot=AsyncMock(return_value=b"frame"),
             keyboard=SimpleNamespace(insert_text=AsyncMock()),
         )
-        manager._login = Login("id", 1, settings, None, None, SimpleNamespace(pages=[page]))
+        manager._logins[1] = Login("id", 1, settings, None, None, SimpleNamespace(pages=[page]))
         with pytest.raises(LoginNotFound):
             await manager.frame(2, "id")
         assert await manager.frame(1, "id") == (b"frame", "login.microsoftonline.com")
@@ -117,7 +117,7 @@ def test_browser_saves_only_a_verified_catalog(settings):
         )
         driver = SimpleNamespace(stop=AsyncMock())
         browser = SimpleNamespace(close=AsyncMock())
-        manager._login = Login("id", 1, settings, driver, browser, context)
+        manager._logins[1] = Login("id", 1, settings, driver, browser, context)
 
         with pytest.raises(LoginPending):
             await manager.complete(1, "id")
@@ -207,3 +207,30 @@ def test_other_admin_cannot_use_or_disconnect_my_saz_session(admin_client, setti
         with session_factory()() as db:
             db.get(User, 42).role = original_role
             db.commit()
+
+
+def test_admins_can_log_in_at_the_same_time_up_to_the_limit(settings, monkeypatch):
+    from src.parser import remote_login as module
+
+    async def check():
+        manager = RemoteLogin()
+        launched = []
+
+        async def launch(owner, _settings):
+            launched.append(owner)
+            manager._logins[owner] = Login(f"id{owner}", owner, settings, None, None, None)
+            return f"id{owner}"
+
+        monkeypatch.setattr(manager, "_launch", launch)
+        monkeypatch.setattr(module, "MAX_LOGINS", 2)
+        assert await manager.start(1, settings) == "id1"
+        assert await manager.start(2, settings) == "id2"
+        with pytest.raises(module.LoginBusy):
+            await manager.start(1, settings)
+        with pytest.raises(module.LoginBusy):
+            await manager.start(3, settings)
+        manager._logins.pop(1)
+        assert await manager.start(3, settings) == "id3"
+        assert launched == [1, 2, 3]
+
+    asyncio.run(check())
