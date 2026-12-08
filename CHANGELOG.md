@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.20.0] - 2026-12-08
+
+### Features
+
+- Allow concurrent SAZ logins for different admins
+  ([`4610aef`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/4610aefc13298bdb8146981e443b189480d14cfc))
+
+- Store a separate SAZ session for each admin
+  ([`dff4766`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/dff4766263eed338ae4cdd4f7227d9314043abb9))
+
+
 ## [0.19.1] - 2026-12-08
 
 ### Bug Fixes
