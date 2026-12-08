@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse, delay } from "msw";
+import type { ReactNode } from "react";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import type { PlanItem } from "../../api/types";
 import { useSession } from "../../auth/session";
@@ -13,6 +14,8 @@ import { authResponse } from "../../mocks/fixtures";
 import { server } from "../../mocks/server";
 import { mockDownloads } from "../../test/downloads";
 import { configFixture, configHandler, planFixture, plansCrudHandlers } from "../../test/handlers";
+import { LimitsStrip } from "../profile/LimitsStrip";
+import { useMe } from "../profile/useMe";
 import { PlanViewPage } from "./PlanViewPage";
 
 const item = (
@@ -45,7 +48,12 @@ const plan = (overrides = {}) =>
     ...overrides,
   });
 
-function renderPage(path = "/path/plan/1") {
+function ProfileCredits() {
+  const credits = useMe().data?.student?.credits;
+  return credits ? <LimitsStrip credits={credits} /> : null;
+}
+
+function renderPage(path = "/path/plan/1", extra?: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter(
     [
@@ -58,6 +66,7 @@ function renderPage(path = "/path/plan/1") {
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
+      {extra}
     </QueryClientProvider>,
   );
   return router;
@@ -120,6 +129,46 @@ describe("PlanViewPage: вміст", () => {
     renderPage();
     expect(await screen.findByText("Затверджено деканатом")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Редагувати" })).not.toBeInTheDocument();
+  });
+
+  // Використання ШІ: Codex додав перевірку підтвердження та оновлення статусу (#356). Перевірка: Vitest.
+  it("повертає актуальний план у чернетку після підтвердження", async () => {
+    const submitted = plan({ status: "submitted" });
+    let calls = 0;
+    let totalUsed = 20;
+    server.use(
+      ...plansCrudHandlers([submitted]).handlers,
+      http.get("*/api/v1/me", () => {
+        const student = db.me.student!;
+        return HttpResponse.json({
+          ...db.me,
+          student: { ...student, credits: { ...student.credits, total_used: totalUsed } },
+        });
+      }),
+      http.post("*/api/v1/plans/1/withdraw", () => {
+        calls += 1;
+        totalUsed = 12;
+        return HttpResponse.json({ ...submitted, status: "draft" });
+      }),
+    );
+    renderPage("/path/plan/1", <ProfileCredits />);
+    expect(await screen.findByRole("progressbar", { name: "Усього" })).toHaveAttribute("aria-valuenow", "20");
+    const withdraw = await screen.findByRole("button", { name: "Повернути в чернетку" });
+    await userEvent.click(withdraw);
+    const dialog = await screen.findByRole("dialog", { name: "Повернути план у чернетку?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Скасувати" }));
+    expect(calls).toBe(0);
+    expect(screen.getByRole("progressbar", { name: "Усього" })).toHaveAttribute("aria-valuenow", "20");
+
+    await userEvent.click(withdraw);
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Повернути в чернетку" }));
+    expect(await screen.findByRole("link", { name: "Редагувати" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Експорт PDF" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Повернути в чернетку" })).not.toBeInTheDocument();
+    expect(calls).toBe(1);
+    await waitFor(() =>
+      expect(screen.getByRole("progressbar", { name: "Усього" })).toHaveAttribute("aria-valuenow", "12"),
+    );
   });
 
   it("посилання на відгуки безпечне, а «До списку планів» веде назад", async () => {
