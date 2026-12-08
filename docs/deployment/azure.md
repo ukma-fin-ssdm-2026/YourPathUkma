@@ -115,8 +115,15 @@ az containerapp update --name yourpath --resource-group yourpath-rg \
 | `ALLOWED_REDIRECT_URIS` | `https://<fqdn>/auth/callback` |
 | `CORS_ORIGINS` | `https://<fqdn>` |
 | `ADMIN_EMAILS` | пошти, які при першому вході отримують роль адміністратора |
-| `SEED_DEMO_DATA` | `0` (без демо-даних) |
+| `SEED_DEMO_DATA` | `0` (або `1` для демо-каталогу при порожній БД) |
 | `FRONTEND_DIST`, `PORT` | задано в образі (`/app/frontend/dist`, `3000`). Якщо ingress уже налаштовано на інший порт (раніше образ слухав `8000`), змініть `--target-port` або задайте `PORT=8000` |
+| `AI_ENABLED`, `AI_AUTORUN` | `1`, `1` — увімкнення AI-планувальника |
+| `LLM_API_KEY`, `LLM_MODEL` | секрет Azure (`gemini-api-key`) та назва моделі (наприклад, `gemini-3.5-flash-lite`) |
+| `EMBEDDINGS_ENABLED`, `EMBEDDING_API_KEY`, `EMBEDDING_MODEL` | `1`, секрет Azure (`gemini-api-key`), `gemini-embedding-001` |
+| `SAZ_AUTORUN`, `SAZ_REMOTE_LOGIN`, `SAZ_SESSION_KEY` | `1`, `1`, секрет Fernet (`saz-session-key`) для серверного обходу й віддаленого входу до САЗ |
+| `CERTIFICATE_PROGRAMS` | `0` (вимкнено за замовчуванням) або `1` для ввімкнення сертифікатних програм у UI |
+
+Повний перелік усіх змінних середовища та прапорців (у тому числі rate limiter та параметри парсера) наведено у [`.env.example`](../../.env.example).
 
 ## 5. Перевірка
 
@@ -162,3 +169,5 @@ PostgreSQL Burstable B1ms ≈ 12–15 USD на місяць, Container Apps пр
 **Використання ШІ.** Codex описав запуск ізольованого браузера і персональні сесії. Перевірка — тести сесій та збірка контейнера.
 
 **Оновлення для PR перенесення на актуальний `main` (Claude Code):** порт за замовчуванням змінено на 3000 (як в образі API на `main`), публікація йде через `publish-container.yml` (GHCR, тег за SHA), залежності з `requirements-ci.lock`. Перевірка: збірка образу `--platform linux/amd64`, запуск контейнера й запити `/health`, `/`, `/path/create`, невідомий `/api/...` (JSON 404), `/assets/...` (404), `/openapi.json`; контейнер `healthy`, у файловій системі образу немає `.env*`, `*.sqlite`, `saz_raw`, тестів. Команди `az` не запускались.
+
+**Оновлення таблиці змінних (Antigravity, Gemini 4 Hydrogen):** додано прапорці AI, embeddings, САЗ і сертифікатних програм та посилання на `.env.example` за фактичним станом `az containerapp show -n yourpath -g yourpath-rg`.
