@@ -1,8 +1,9 @@
-# Використання ШІ: Codex обмежив контекст збирання; перевірка: огляд COPY у Dockerfile.
+# Використання ШІ: Codex обмежив контекст збирання і дозволив lock-файл браузера; перевірка: огляд COPY у Dockerfile.
 # Claude Code додав frontend та специфікацію OpenAPI для збірки фронтенду; перевірка: збірка образу.
 **
 !Dockerfile
 !requirements-ci.lock
+!requirements-saz.lock
 !alembic.ini
 !src/
 !src/**

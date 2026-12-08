@@ -1,4 +1,4 @@
-"""Використання ШІ: тести віддаленого входу та зберігання сесії додано Codex. Перевірка: pytest."""
+"""Використання ШІ: тести віддаленого входу, шифрування та розмежування сесій додано Codex. Перевірка: pytest."""
 
 import asyncio
 from types import SimpleNamespace
@@ -8,8 +8,9 @@ import pytest
 from cryptography.fernet import Fernet
 
 from src.api.routes.admin import saz_session
+from src.parser import session_store, sync
 from src.parser.config import load_settings
-from src.parser.fetcher import PlaywrightFetcher, clear_session_state, persist_session_cookies
+from src.parser.fetcher import PlaywrightFetcher, SessionExpired, clear_session_state, persist_session_cookies
 from src.parser.remote_login import Login, LoginNotFound, LoginPending, RemoteLogin, login_host
 
 ROOT = "/api/v1/admin/saz-session"
@@ -51,7 +52,7 @@ def test_admin_starts_and_completes_remote_login(admin_client, settings, monkeyp
 
     async def complete(owner, login_id):
         assert (owner, login_id) == (1, "test-login-id")
-        persist_session_cookies([COOKIE], settings)
+        persist_session_cookies([COOKIE], load_settings(owner_id=owner))
 
     monkeypatch.setattr(saz_session.remote_login, "start", start)
     monkeypatch.setattr(saz_session.remote_login, "complete", complete)
@@ -62,7 +63,7 @@ def test_admin_starts_and_completes_remote_login(admin_client, settings, monkeyp
 
     created = admin_client.post(ROOT + "/login")
     assert created.status_code == 201 and created.json() == {"id": "test-login-id"}
-    start.assert_awaited_once_with(1, settings)
+    start.assert_awaited_once_with(1, load_settings(owner_id=1))
     assert admin_client.post(ROOT + "/login/test-login-id/complete").status_code == 204
     assert admin_client.get(ROOT).json() == {"connected": True}
     assert admin_client.delete(ROOT).status_code == 204
@@ -133,3 +134,76 @@ def test_browser_saves_only_a_verified_catalog(settings):
             await manager.frame(1, "id")
 
     asyncio.run(check())
+
+
+def test_other_admin_cannot_use_or_disconnect_my_saz_session(admin_client, settings, monkeypatch):
+    from src.api.common import get_current_student_id
+    from src.api.main import app
+    from src.db import enums as db_enums
+    from src.db.models.users import User
+    from src.db.session import session_factory
+
+    opened = {}
+
+    async def start(owner, owner_settings):
+        opened[owner] = owner_settings
+        return "browser"
+
+    async def complete(owner, _login_id):
+        persist_session_cookies([{**COOKIE, "value": f"test-cookie-{owner}"}], opened[owner])
+
+    monkeypatch.setattr(saz_session.remote_login, "start", start)
+    monkeypatch.setattr(saz_session.remote_login, "complete", complete)
+    monkeypatch.setattr("src.api.routes.admin.sync.run_sync_job", lambda _job_id: None)
+    with session_factory()() as db:
+        other_admin = db.get(User, 42)
+        original_role = other_admin.role
+        other_admin.role = db_enums.UserRole.ADMIN
+        db.commit()
+    try:
+        assert admin_client.post(ROOT + "/login").status_code == 201
+        assert admin_client.post(ROOT + "/login/owner/complete").status_code == 204
+        assert admin_client.get(ROOT).json() == {"connected": True}
+        app.dependency_overrides[get_current_student_id] = lambda: 42
+        assert admin_client.get(ROOT).json() == {"connected": False}
+        blocked = admin_client.post("/api/v1/admin/sync-jobs", json={"source": "saz_catalog"})
+        assert blocked.status_code == 409
+        assert blocked.json()["code"] == "SAZ_SESSION_REQUIRED"
+        assert admin_client.post(ROOT + "/login").status_code == 201
+        assert admin_client.post(ROOT + "/login/other/complete").status_code == 204
+        first = session_store.read(1)
+        second = session_store.read(42)
+        assert first and second and first != second
+        assert b"test-cookie-1" not in first
+        assert b"test-cookie-42" not in second
+        assert b"test-cookie-1" in Fernet(settings.session_key).decrypt(first)
+        assert b"test-cookie-42" in Fernet(settings.session_key).decrypt(second)
+        assert not settings.state_path.exists()
+        persist_session_cookies([COOKIE], opened[42], second)
+        renewed = session_store.read(42)
+        assert renewed != second
+        persist_session_cookies([COOKIE], opened[42], second)
+        assert session_store.read(42) == renewed
+        assert admin_client.get(ROOT).json() == {"connected": True}
+        assert admin_client.delete(ROOT).status_code == 204
+        persist_session_cookies([COOKIE], opened[42], renewed)
+        assert admin_client.get(ROOT).json() == {"connected": False}
+        app.dependency_overrides[get_current_student_id] = lambda: 1
+        assert admin_client.get(ROOT).json() == {"connected": True}
+
+        def fake_fetcher(owner_settings):
+            assert owner_settings.owner_id == 1
+            raise SessionExpired("synthetic expired session")
+
+        monkeypatch.setattr(sync, "PlaywrightFetcher", fake_fetcher)
+        job = admin_client.post("/api/v1/admin/sync-jobs", json={"source": "saz_catalog"})
+        assert job.status_code == 202
+        sync.run_sync_job(job.json()["id"])
+        result = admin_client.get(f'/api/v1/admin/sync-jobs/{job.json()["id"]}').json()
+        assert result["error_message"].startswith("SAZ_SESSION_EXPIRED")
+        assert admin_client.delete(ROOT).status_code == 204
+    finally:
+        app.dependency_overrides[get_current_student_id] = lambda: 1
+        with session_factory()() as db:
+            db.get(User, 42).role = original_role
+            db.commit()

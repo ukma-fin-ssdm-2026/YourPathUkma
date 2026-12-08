@@ -1,5 +1,5 @@
 // Використання ШІ: Codex виправив #220; перевірка: Vitest та TypeScript.
-// Використання ШІ: екран віддаленого входу до САЗ додано Codex. Перевірка: Vitest і typecheck.
+// Використання ШІ: екран віддаленого входу й текст про персональну сесію додано Codex. Перевірка: Vitest і typecheck.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { request, requestBlob } from "../../../api/client";
@@ -235,7 +235,7 @@ export function RemoteSazLogin({ connected }: { connected: boolean }) {
         </>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
-          <p>{connected ? "Сесію САЗ збережено" : "Підключіть САЗ, щоб запустити парсинг"}</p>
+          <p>{connected ? "Вашу сесію САЗ збережено" : "Підключіть свій акаунт САЗ, щоб запустити парсинг"}</p>
           <Button
             disabled={busy || retryAt > 0}
             onClick={() =>

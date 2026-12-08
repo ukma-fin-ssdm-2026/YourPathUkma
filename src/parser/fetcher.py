@@ -4,7 +4,7 @@
 Playwright імпортується лише всередині `PlaywrightFetcher`, тому тести й CI його не потребують. Запити йдуть
 через `context.request` (cookies сесії, без рендеру JS). Логіка повторів винесена в `fetch_with_retry`.
 
-Використання ШІ: атомарне збереження, шифрування сесії та бюджет часу додано Codex. Перевірка: pytest.
+Використання ШІ: персональне атомарне збереження, шифрування сесії та бюджет часу додано Codex. Перевірка: pytest.
 Файл створено за допомогою Claude (Claude Code). Перевірка: tests/test_saz_fetcher.py
 (на підставних відповідях, без мережі).
 Codex уточнив класифікацію повторів запиту. Перевірка: тести ін'єкції збоїв без браузера.
@@ -24,6 +24,7 @@ from urllib.parse import urlencode, urljoin, urlsplit
 
 from cryptography.fernet import Fernet, InvalidToken
 
+from . import session_store
 from .config import SazSettings
 
 logger = logging.getLogger(__name__)
@@ -150,21 +151,57 @@ def save_session_state(context, settings: SazSettings) -> None:
 
 def persist_session_cookies(cookies, settings: SazSettings, previous: Optional[bytes] = None) -> None:
     """Save only SAZ cookies. A worker must preserve a newer login saved during its scan."""
+    data = _encode_session(cookies, settings)
+    if settings.owner_id is not None:
+        session_store.write(settings.owner_id, data, previous)
+        return
     with _state_lock:
         path = settings.state_path
         if previous is not None and (not path.is_file() or path.read_bytes() != previous):
             return
-        _write_session_cookies(cookies, settings)
+        _write_session_file(path, data)
+
+
+def session_connected(settings: SazSettings) -> bool:
+    try:
+        _decode_session(_read_session(settings), settings)
+    except (FileNotFoundError, ValueError, TypeError, KeyError, InvalidToken):
+        return False
+    return True
 
 
 def clear_session_state(settings: SazSettings) -> None:
+    if settings.owner_id is not None:
+        session_store.clear(settings.owner_id)
+        return
     with _state_lock:
         settings.state_path.unlink(missing_ok=True)
 
 
-def _write_session_cookies(browser_cookies, settings: SazSettings) -> None:
-    path = settings.state_path
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+def _read_session(settings: SazSettings) -> bytes:
+    if settings.owner_id is None:
+        return settings.state_path.read_bytes()
+    data = session_store.read(settings.owner_id)
+    if data is None:
+        raise FileNotFoundError
+    return data
+
+
+def _decode_session(data: bytes, settings: SazSettings) -> dict:
+    if settings.session_key:
+        data = Fernet(settings.session_key.encode("ascii")).decrypt(data)
+    elif settings.owner_id is not None:
+        raise ValueError("Для персональної сесії потрібен ключ шифрування")
+    state = json.loads(data)
+    if not isinstance(state, dict) or state.get("owner_id") != settings.owner_id:
+        raise ValueError("Невірний власник сесії САЗ")
+    cookies = state.get("cookies")
+    if not isinstance(cookies, list) or not cookies:
+        raise ValueError("Порожня сесія САЗ")
+    return {"cookies": cookies, "origins": state.get("origins", [])}
+
+
+def _encode_session(browser_cookies, settings: SazSettings) -> bytes:
     host = urlsplit(settings.base_url).hostname or ""
     cookies = []
     for cookie in browser_cookies:
@@ -173,9 +210,19 @@ def _write_session_cookies(browser_cookies, settings: SazSettings) -> None:
             cookies.append(cookie)
     if not cookies:
         raise FetchError("САЗ не надав cookies для повторного входу")
-    data = json.dumps({"cookies": cookies, "origins": []}).encode("utf-8")
+    state = {"cookies": cookies, "origins": []}
+    if settings.owner_id is not None:
+        if not settings.session_key:
+            raise ValueError("Для персональної сесії потрібен ключ шифрування")
+        state["owner_id"] = settings.owner_id
+    data = json.dumps(state).encode("utf-8")
     if settings.session_key:
-        data = Fernet(settings.session_key.encode("ascii")).encrypt(data)
+        return Fernet(settings.session_key.encode("ascii")).encrypt(data)
+    return data
+
+
+def _write_session_file(path: Path, data: bytes) -> None:
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(mode="wb", dir=path.parent, delete=False) as temp:
@@ -223,14 +270,8 @@ class PlaywrightFetcher:
 
     def __enter__(self) -> "PlaywrightFetcher":
         try:
-            self._state_bytes = self._settings.state_path.read_bytes()
-            data = self._state_bytes
-            if self._settings.session_key:
-                data = Fernet(self._settings.session_key.encode("ascii")).decrypt(data)
-            self._state = json.loads(data)
-            cookies = self._state["cookies"]
-            if not isinstance(cookies, list) or not cookies:
-                raise ValueError
+            self._state_bytes = _read_session(self._settings)
+            self._state = _decode_session(self._state_bytes, self._settings)
         except (FileNotFoundError, ValueError, TypeError, KeyError, InvalidToken) as exc:
             raise SessionExpired("SAZ_SESSION_EXPIRED: оновіть сесію через scripts/saz_login.py") from exc
         except OSError:
@@ -282,7 +323,7 @@ class PlaywrightFetcher:
                 try:
                     persist_session_cookies(self._context.storage_state()["cookies"], self._settings, self._state_bytes)
                 except Exception as exc:
-                    logger.warning("Не вдалося оновити файл сесії САЗ: %s", type(exc).__name__)
+                    logger.warning("Не вдалося оновити сесію САЗ: %s", type(exc).__name__)
         finally:
             self._stop()
 

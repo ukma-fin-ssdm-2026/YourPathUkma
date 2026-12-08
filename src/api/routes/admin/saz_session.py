@@ -1,6 +1,6 @@
 """Адмінські маршрути для віддаленого входу до САЗ.
 
-Використання ШІ: маршрути додано Codex. Перевірка: pytest і OpenAPI.
+Використання ШІ: маршрути та прив’язку сесії до адміністратора додано Codex. Перевірка: pytest і OpenAPI.
 """
 
 from typing import Annotated, Literal
@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ....db.models.users import User
 from ....db.session import get_db
 from ....parser.config import SazSettings, load_settings, remote_login_enabled
-from ....parser.fetcher import clear_session_state
+from ....parser.fetcher import clear_session_state, session_connected
 from ....parser.remote_login import LoginBusy, LoginNotFound, LoginPending, LoginUnavailable, remote_login
 from ...common import ApiError
 from .common import client_ip, require_admin, write_audit
@@ -66,11 +66,11 @@ class LoginInput(BaseModel):
     action: Annotated[Click | Key | Text, Field(discriminator="kind")]
 
 
-def configured_settings() -> SazSettings:
+def configured_settings(owner_id: int) -> SazSettings:
     if not remote_login_enabled():
         raise ApiError(503, "SAZ_REMOTE_LOGIN_DISABLED", "Віддалений вхід до САЗ вимкнено")
     try:
-        return load_settings()
+        return load_settings(owner_id=owner_id)
     except ValueError:
         raise ApiError(503, "SAZ_REMOTE_LOGIN_CONFIG", "Віддалений вхід до САЗ не налаштовано") from None
 
@@ -89,15 +89,15 @@ async def browser_call(operation):
 
 
 @router.get("", response_model=SessionStatus, summary="Стан серверної сесії САЗ")
-def session_status(response: Response, _admin: User = Depends(require_admin)):
+def session_status(response: Response, admin: User = Depends(require_admin)):
     response.headers.update(NO_STORE)
-    return SessionStatus(connected=configured_settings().state_path.is_file())
+    return SessionStatus(connected=session_connected(configured_settings(admin.id)))
 
 
 @router.delete("", status_code=204, summary="Відключити серверну сесію САЗ")
 def disconnect_session(request: Request, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     try:
-        clear_session_state(configured_settings())
+        clear_session_state(configured_settings(admin.id))
     except OSError:
         raise ApiError(503, "SAZ_SESSION_UNAVAILABLE", "Не вдалося видалити сесію САЗ") from None
     write_audit(db, actor_id=admin.id, action="saz_session.disconnect", object_type="SazSession", ip=client_ip(request))
@@ -114,7 +114,7 @@ def disconnect_session(request: Request, admin: User = Depends(require_admin), d
 )
 async def start_login(response: Response, admin: User = Depends(require_admin)):
     response.headers.update(NO_STORE)
-    settings = configured_settings()
+    settings = configured_settings(admin.id)
     return LoginStarted(id=await browser_call(remote_login.start(admin.id, settings)))
 
 
@@ -124,14 +124,14 @@ async def start_login(response: Response, admin: User = Depends(require_admin)):
     responses={200: {"content": {"image/jpeg": {}}, "description": "Кадр браузера"}},
 )
 async def login_frame(login_id: str, admin: User = Depends(require_admin)):
-    configured_settings()
+    configured_settings(admin.id)
     frame, host = await browser_call(remote_login.frame(admin.id, login_id))
     return Response(frame, media_type="image/jpeg", headers={**NO_STORE, "X-SAZ-Login-Host": host})
 
 
 @router.post("/login/{login_id}/input", status_code=204, summary="Керувати браузером САЗ")
 async def login_input(login_id: str, request: Request, admin: User = Depends(require_admin)):
-    configured_settings()
+    configured_settings(admin.id)
     # Parsing here keeps typed credentials out of FastAPI's validation error handler.
     data = bytearray()
     async for chunk in request.stream():
@@ -150,7 +150,7 @@ async def login_input(login_id: str, request: Request, admin: User = Depends(req
 async def complete_login(
     login_id: str, request: Request, admin: User = Depends(require_admin), db: Session = Depends(get_db)
 ):
-    configured_settings()
+    configured_settings(admin.id)
     await browser_call(remote_login.complete(admin.id, login_id))
     write_audit(db, actor_id=admin.id, action="saz_session.connect", object_type="SazSession", ip=client_ip(request))
     db.commit()
@@ -159,6 +159,6 @@ async def complete_login(
 
 @router.delete("/login/{login_id}", status_code=204, summary="Закрити браузер САЗ")
 async def cancel_login(login_id: str, admin: User = Depends(require_admin)):
-    configured_settings()
+    configured_settings(admin.id)
     await browser_call(remote_login.cancel(admin.id, login_id))
     return Response(status_code=204, headers=NO_STORE)

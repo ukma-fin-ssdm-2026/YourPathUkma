@@ -4,7 +4,7 @@
 Сесія САЗ (cookies після ручного входу) зберігається у файлі `SAZ_STATE_PATH` поза репозиторієм. Логін і пароль
 не зберігаються нікуди (R14): адмін входить сам, у тому числі з MFA (`scripts/saz_login.py`).
 
-Використання ШІ: налаштування парсера та віддаленої сесії додано Codex. Перевірка: pytest.
+Використання ШІ: налаштування парсера та персональної сесії додано Codex. Перевірка: pytest.
 Використання ШІ: файл створено за допомогою Claude (Claude Code). Перевірка: tests/test_saz_fetcher.py.
 """
 
@@ -27,12 +27,13 @@ class SazSettings:
     timeout_s: float = 30.0  # тайм-аут одного HTTP-запиту до САЗ (Лаб 9, знахідка №4)
 
     session_key: Optional[str] = field(default=None, repr=False)
+    owner_id: int | None = None
 
 
-def load_settings() -> SazSettings:
+def load_settings(*, owner_id: int | None = None) -> SazSettings:
     session_key = os.getenv("SAZ_SESSION_KEY") or None
-    if remote_login_enabled() and (not session_key or not os.getenv("SAZ_STATE_PATH")):
-        raise ValueError("Для віддаленого входу потрібні SAZ_SESSION_KEY і SAZ_STATE_PATH")
+    if (remote_login_enabled() or owner_id is not None) and not session_key:
+        raise ValueError("Для віддаленого входу потрібен SAZ_SESSION_KEY")
     if session_key:
         from cryptography.fernet import Fernet
 
@@ -46,6 +47,7 @@ def load_settings() -> SazSettings:
         max_retries=int(os.getenv("SAZ_MAX_RETRIES", "3")),
         timeout_s=float(os.getenv("SAZ_TIMEOUT_S", "30")),
         session_key=session_key,
+        owner_id=owner_id,
     )
 
     if not 2000 <= settings.academic_year <= 2100 or settings.level not in (1, 2):

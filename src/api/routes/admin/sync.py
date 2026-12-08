@@ -16,6 +16,8 @@ GET /admin/moderation-items, POST /admin/moderation-items/{id}/approve|reject, P
 при схваленні змін каталогу через recalculate_certificate_programs_availability (Antigravity, Gemini 2.5 Pro).
 Перевірка: pytest, ruff.
 
+Використання ШІ: Codex додав перевірку персональної сесії САЗ. Перевірка: тести САЗ.
+
 Для джерела `faculty_certificates` синхронізація виконується через
 `src.parser.sync_certificates.run_certificates_sync_job` (BackgroundTasks)
 з парсингом сайту сертифікатів, автоматичною звіркою та розрахунком доступності.
@@ -40,6 +42,7 @@ from ....db.models.users import User
 from ....db.session import get_db
 from ....parser.bundle import MAX_BUNDLE_BYTES, CatalogBundle, SemesterFields, SpecialtyFields
 from ....parser.config import autorun_enabled, load_settings, remote_login_enabled
+from ....parser.fetcher import session_connected
 from ....parser.sync import fail_stale_jobs, run_sync_job, stage_catalog
 from ....parser.sync_certificates import run_certificates_sync_job
 from ....services.certificates import recalculate_certificate_programs_availability
@@ -415,7 +418,7 @@ def start_sync_job(
         raise ApiError(503, "SAZ_LIVE_SYNC_DISABLED", "Серверний парсинг САЗ вимкнено. Імпортуйте файл каталогу.")
     if is_saz and remote_login_enabled():
         try:
-            connected = load_settings().state_path.is_file()
+            connected = session_connected(load_settings(owner_id=admin.id))
         except ValueError:
             raise ApiError(503, "SAZ_REMOTE_LOGIN_CONFIG", "Віддалений вхід до САЗ не налаштовано") from None
         if not connected:
