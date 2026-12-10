@@ -1,3 +1,3 @@
 # Залежності парсера САЗ (не входять у CI: тести працюють без Playwright)
-playwright>=1.65.2
+playwright>=1.65.3
 # Після встановлення: playwright install chromium
