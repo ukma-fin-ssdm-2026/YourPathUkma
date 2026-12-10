@@ -1,6 +1,7 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: plan.test.ts.
 // Чиста логіка плану без React: UI лише показує її результат. Остаточні правила перевіряє сервер.
 // Використання ШІ: Codex додав заміну з перевіркою триместру й дублікатів. Перевірка: Vitest.
+// Використання ШІ: Claude Code додав allow_extended_credits (ліміт 4 курсу). Перевірка: Vitest.
 import type { Discipline, LoadLevel, LoadLevels, PlanAlternative, PlanItem } from "../../api/types";
 import type { Trimester } from "../../lib/trimester";
 
@@ -12,6 +13,8 @@ export interface BuilderPlan {
   academic_year: number;
   course: 2 | 3 | 4;
   load_levels: Required<LoadLevels>;
+  /** Лише 4 курс: деканат дозволив до 62,5 кр. на рік замість типових 60. */
+  allow_extended_credits?: boolean;
   items: PlanItem[];
 }
 

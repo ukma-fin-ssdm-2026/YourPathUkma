@@ -37,6 +37,7 @@ from ...db.session import get_db
 from ...services.load_levels import AutoLoadError, calculate_auto_load_levels
 from ..common import MAX_DATABASE_ID, ApiError, ErrorDetail, ErrorResponse, error_responses, get_current_student_id
 from ..onboarding import get_onboarded_student
+from ..plan_checks import document_requirement_violations
 from .preferences import PreferencesRequest, validate_preference_references
 
 router = APIRouter(prefix="/api/v1", tags=["AI generation"])
@@ -141,6 +142,14 @@ def start_generation(
         raise ApiError(503, "AI_DISABLED", "AI-генерація зараз недоступна")
     if profile.course_year == 1:
         raise ApiError(422, "CONSTRUCTOR_UNAVAILABLE", "Для першого курсу план формує деканат")
+    missing_documents = document_requirement_violations(db, profile.user_id, payload.academic_year, profile.course_year)
+    if missing_documents:
+        raise ApiError(
+            422,
+            missing_documents[0].code,
+            missing_documents[0].message,
+            [ErrorDetail(field="deanery_document", code=v.code, message=v.message) for v in missing_documents],
+        )
     validate_preference_references(payload, payload.academic_year, db)
     snapshot = payload.model_dump(mode="json")
     if profile.course_year == 4:

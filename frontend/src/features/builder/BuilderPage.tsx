@@ -20,6 +20,7 @@ import { useSessionDraft } from "../../lib/useSessionDraft";
 import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
 import { BuilderSkeleton } from "../../ui/Skeleton";
+import { Switch } from "../../ui/Switch";
 import { linkGhostClass } from "../../ui/linkButton";
 import { useDeaneryDocument, useDeaneryDocuments } from "../deanery/useDeanery";
 import { usePreferences } from "../preferences/usePreferences";
@@ -124,6 +125,7 @@ export function BuilderPage() {
           spring: saved.load_levels.spring ?? "medium",
           summer: saved.load_levels.summer ?? "medium",
         },
+        allow_extended_credits: saved.course === 4 && saved.allow_extended_credits === true,
         items: saved.items,
       };
     }
@@ -478,7 +480,10 @@ export function BuilderPage() {
         )}
       </div>
       {documents.isSuccess && document.data?.parse_status !== "parsed" && (
-        <p role="status">Документ деканату можна додати пізніше в архіві документів.</p>
+        <p role="status">
+          Для плану потрібні документи деканату за всі курси. Завантажте їх у розділі «Документ
+          деканату»: без них сервер не збереже й не подасть план.
+        </p>
       )}
       {errors.form.length > 0 && (
         <ul role="alert" className="grid gap-1 rounded-[10px] bg-bad-bg px-4 py-3 text-bad">
@@ -505,6 +510,17 @@ export function BuilderPage() {
         normativeCredits={normativeCredits}
         showIssues={checked}
       />
+      {plan.course === 4 && (
+        <div className="rounded-2xl border border-rule bg-surface p-4">
+          <Switch
+            checked={plan.allow_extended_credits === true}
+            onChange={(allowed) => edit({ ...plan, allow_extended_credits: allowed })}
+            label="Деканат дозволив до 62,5 кр."
+            description="На 4 курсі за замовчуванням доступно 60 кредитів на рік. Вмикайте, лише якщо деканат дозволив більше, максимум 62,5."
+            disabled={busy}
+          />
+        </div>
+      )}
       {notice && (
         <p role="status" className="rounded-[10px] bg-warn-bg px-4 py-2.5 text-warn">
           {notice}
