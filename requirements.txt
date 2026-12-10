@@ -9,4 +9,4 @@ lxml>=6.2.1
 PyJWT[crypto]>=2.15.1
 python-dotenv>=1.2.4
 fpdf2>=2.9.0
-pdfplumber>=0.11.9
+pdfplumber>=0.11.11
