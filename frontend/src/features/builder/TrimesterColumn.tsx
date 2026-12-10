@@ -7,6 +7,7 @@ import { formatCredits } from "../../lib/credits";
 import { trimesterLabel, type Trimester } from "../../lib/trimester";
 import { Segmented } from "../../ui/Segmented";
 import { PlanItemCard } from "./PlanItemCard";
+import { exceedsLevel } from "./plan";
 
 const LOAD_OPTIONS: { value: LoadLevel; label: string }[] = [
   { value: "low", label: "Низьке" },
@@ -42,6 +43,7 @@ export function TrimesterColumn({
   normative,
   load,
   loadLocked,
+  knownHours,
   onLoadChange,
   onRemove,
   onAlternative,
@@ -53,6 +55,8 @@ export function TrimesterColumn({
   normative: NormativeCourse[];
   load: LoadLevel;
   loadLocked: boolean;
+  /** Відомі години на тиждень (вибрані плюс нормативні) з останньої перевірки; нижчі за них рівні вимкнені. */
+  knownHours?: number;
   onLoadChange: (level: LoadLevel) => void;
   onRemove: (courseId: number) => void;
   onAlternative?: (courseId: number, alternative: PlanAlternative) => void;
@@ -60,6 +64,13 @@ export function TrimesterColumn({
   dropHint?: string | null;
 }) {
   const label = trimesterLabel(trimester);
+  const options: { value: LoadLevel; label: string; disabled?: boolean; title?: string }[] = LOAD_OPTIONS.map((option) => {
+    const tooLow = !loadLocked && knownHours !== undefined && exceedsLevel(option.value, knownHours);
+    return tooLow
+      ? { ...option, disabled: true, title: `Уже ${knownHours} год на тиждень: цей рівень замалий` }
+      : option;
+  });
+  const hasDisabled = options.some((option) => option.disabled);
   const total =
     items.reduce((sum, item) => sum + item.credits, 0) +
     normative.reduce((sum, course) => sum + course.credits, 0);
@@ -79,12 +90,17 @@ export function TrimesterColumn({
       </div>
       <Segmented
         value={load}
-        options={LOAD_OPTIONS}
+        options={options}
         ariaLabel={`Навантаження: ${label.toLowerCase()}`}
         disabled={loadLocked}
         compact
         onChange={onLoadChange}
       />
+      {hasDisabled && (
+        <p className="text-xs text-ink-2">
+          Дисципліни разом із нормативними вже дають {knownHours} год на тиждень, тому нижчі рівні недоступні.
+        </p>
+      )}
       {items.map((item) => (
         <PlanItemCard
           key={item.course_id}

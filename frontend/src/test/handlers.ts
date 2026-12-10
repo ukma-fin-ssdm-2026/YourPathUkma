@@ -65,6 +65,7 @@ export function planFixture(overrides: Partial<PlanResponse> = {}): PlanResponse
     academic_year: 2026,
     course: 3,
     load_levels: { autumn: "medium", spring: "high", summer: "low" },
+    allow_extended_credits: false,
     items: [],
     status: "draft",
     total_credits: 58,
@@ -108,6 +109,7 @@ interface PlanBody {
   academic_year: number;
   course: number;
   load_levels: PlanResponse["load_levels"];
+  allow_extended_credits?: boolean;
   items: PlanItem[];
 }
 
@@ -184,7 +186,9 @@ export function plansCrudHandlers(initial: PlanResponse[] = []): {
       id,
       academic_year: body.academic_year,
       course: body.course,
-      load_levels: body.load_levels,
+      // 4 курс: сервер сам рахує рівні, тіло їх не містить
+      ...(body.load_levels ? { load_levels: body.load_levels } : {}),
+      allow_extended_credits: body.allow_extended_credits ?? false,
       items: body.items,
       status,
       total_credits: body.items.reduce((s, i) => s + i.credits, 0),

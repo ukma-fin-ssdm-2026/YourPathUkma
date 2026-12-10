@@ -35,6 +35,7 @@ from src.db.models.users import StudentProfile
 from src.db.session import session_factory
 from src.services.catalog_credit_fit import CreditOption
 from src.services.load_levels import (
+    AutoLoadError,
     InsufficientCatalogCoursesError,
     LoadDistributionFailedError,
     NormativeCreditsExceedRemainingError,
@@ -89,13 +90,13 @@ def test_unit_186_credits_gives_low_load():
     assert res.summer_level == "low"
 
 
-def test_unit_170_credits_gives_high_load():
-    """170/240 зараховано -> залишок 70 -> ~23.3 кр./триместр -> high/high/high."""
+def test_unit_180_credits_gives_high_load():
+    """180/240 зараховано -> залишок 60 (ліміт 4 курсу) -> 20 кр./триместр -> high/high/high за годинами."""
     catalog = {"autumn": 30.0, "spring": 30.0, "summer": 30.0}
     res = distribute_auto_load(
-        earned_credits=170.0, catalog_available_by_trimester=catalog, weekly_by_trimester={k: 23.3 for k in catalog}
+        earned_credits=180.0, catalog_available_by_trimester=catalog, weekly_by_trimester={k: 23.3 for k in catalog}
     )
-    assert res.remaining_credits == 70.0
+    assert res.remaining_credits == 60.0
     assert res.autumn_level == "high"
     assert res.spring_level == "high"
     assert res.summer_level == "high"
@@ -484,11 +485,11 @@ def test_api_plans_create_4th_year_rejects_explicit_load_levels(setup_4th_year_s
 
 def test_credit_targets_do_not_limit_weekly_hours():
     result = distribute_auto_load(
-        earned_credits=140,
+        earned_credits=190,
         normative_by_trimester={"autumn": 30},
         weekly_by_trimester={"autumn": 4, "spring": 20, "summer": 23},
     )
-    assert result.remaining_credits == 100
+    assert result.remaining_credits == 50
     assert result.autumn_level == "low"
     assert result.spring_level == "medium"
     assert result.summer_level == "high"
@@ -497,3 +498,18 @@ def test_credit_targets_do_not_limit_weekly_hours():
 def test_unknown_hours_are_explicit_in_auto_explanation():
     result = distribute_auto_load(earned_credits=186)
     assert "Години неповні" in result.explanation
+
+
+def test_remaining_above_year_maximum_is_impossible():
+    """Залишок 70 кр. більший за максимум 62,5: завершити за 4 роки неможливо."""
+    with pytest.raises(AutoLoadError) as exc_info:
+        distribute_auto_load(earned_credits=170.0)
+    assert exc_info.value.code == "CREDITS_CATCH_UP_IMPOSSIBLE"
+
+
+def test_remaining_above_default_limit_needs_the_deanery_switch():
+    """Залишок 62 кр. вищий за типові 60: без дозволу деканату помилка, з дозволом розрахунок працює."""
+    with pytest.raises(AutoLoadError) as exc_info:
+        distribute_auto_load(earned_credits=178.0)
+    assert exc_info.value.code == "EXTENDED_CREDITS_REQUIRED"
+    assert distribute_auto_load(earned_credits=178.0, allow_extended=True).remaining_credits == 62.0

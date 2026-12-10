@@ -18,6 +18,8 @@
 (lock_student_for_credits) для issue #288. Перевірка: tests/test_credit_accounting_reconciliation.py, pytest.
 """
 
+import os
+from collections import defaultdict
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Set
 
@@ -61,6 +63,7 @@ class StudentCreditSummary:
     counted_credits: dict
     complete: bool
     candidate_normative_by_trimester: dict[str, float]
+    credits_by_year: dict[int, float]
 
 
 def get_student_credit_summary(
@@ -94,6 +97,7 @@ def get_student_credit_summary(
     counted_credits = {}
     counted_titles = {}
     complete = True
+    credits_by_year: dict[int, float] = defaultdict(float)
 
     for r in history.records:
         if (
@@ -103,6 +107,7 @@ def get_student_credit_summary(
         ):
             continue
         history_total += r.credits
+        credits_by_year[r.academic_year] += r.credits
         if r.category == db_enums.AcademicCategory.FREE_CHOICE:
             history_free += r.credits
         elif r.category == db_enums.AcademicCategory.PROFESSIONAL:
@@ -166,6 +171,7 @@ def get_student_credit_summary(
             title_key = (normalize_text(item.course.title), plan.academic_year, item.trimester.number)
             counted_titles.setdefault(title_key, set()).add(item.course_id)
             committed_total += credits
+            credits_by_year[plan.academic_year] += credits
             if item.category == db_enums.PlanItemCategory.FREE_CHOICE:
                 committed_free += credits
             elif item.category == db_enums.PlanItemCategory.PROFESSIONAL:
@@ -214,6 +220,7 @@ def get_student_credit_summary(
             continue
         if entry.course_id is not None:
             counted_credits[key] = (float(entry.credits), False)
+        credits_by_year[document.academic_year] += entry.credits
         if document.id == candidate_document_id:
             trimester = entry.trimester.value
             candidate_normative_by_trimester[trimester] = round(
@@ -243,6 +250,7 @@ def get_student_credit_summary(
         counted_credits=counted_credits,
         complete=complete,
         candidate_normative_by_trimester=candidate_normative_by_trimester,
+        credits_by_year={year: round(value, 1) for year, value in credits_by_year.items()},
     )
 
 
@@ -340,6 +348,57 @@ def conflicting_offering(summary, course, academic_year, trimester, is_free_elec
     )
 
 
+def documents_required() -> bool:
+    """
+    Чи вимагає сервер документи деканату за всі роки 1…курс (за замовчуванням так).
+    DEANERY_DOCUMENTS_REQUIRED=0 вимикає вимогу лише для локальної розробки й старих тестів.
+    """
+    return os.getenv("DEANERY_DOCUMENTS_REQUIRED", "1") != "0"
+
+
+def document_requirement_violations(
+    db: Session, student_id: int, academic_year: int, course_year: int
+) -> List[plan_rules.Violation]:
+    """DEANERY_DOCUMENT_REQUIRED за кожен рік 1…курс без розпізнаного документа деканату."""
+    if not documents_required():
+        return []
+    available = {
+        year
+        for _, year in plan_rules.required_document_years(academic_year, course_year)
+        if latest_parsed_document(db, student_id, year) is not None
+    }
+    return plan_rules.check_required_documents(academic_year, course_year, available)
+
+
+def credit_planning_issues(
+    db: Session,
+    student_id: int,
+    academic_year: int,
+    course_year: int,
+    year_credits: float,
+    allow_extended: bool,
+    summary: Optional[StudentCreditSummary] = None,
+    *,
+    data_complete: bool = True,
+) -> tuple[List[plan_rules.Violation], List[plan_rules.Violation]]:
+    """
+    Ліміт кредитів на рік і досяжність 240 за 4 роки (помилки, попередження).
+
+    Досяжність рахуємо лише коли відомі кредити всіх попередніх років (є документи за кожен курс);
+    інакше E було б занижене й заблокувало б нормальний план.
+    """
+    errors = plan_rules.check_annual_credit_cap(course_year, year_credits, allow_extended)
+    warnings: List[plan_rules.Violation] = []
+    if not data_complete:
+        return errors, warnings
+    summary = summary or get_student_credit_summary(db, student_id, candidate_academic_year=academic_year)
+    credits_before = round(sum(value for year, value in summary.credits_by_year.items() if year < academic_year), 1)
+    catch_up_errors, catch_up_warnings = plan_rules.check_catch_up(
+        course_year, credits_before, year_credits, allow_extended
+    )
+    return errors + catch_up_errors, warnings + catch_up_warnings
+
+
 def _collect_violations(
     db: Session,
     student_id: int,
@@ -347,12 +406,16 @@ def _collect_violations(
     items: Sequence,
     courses: Dict[int, Course],
     exclude_plan_id: Optional[int] = None,
+    course_year: Optional[int] = None,
 ) -> List[plan_rules.Violation]:
     categories = student_course_categories(db, student_id, courses)
     free_ids = {
         course_id for course_id, category in categories.items() if category == db_enums.AcademicCategory.FREE_CHOICE
     }
-    violations = plan_rules.check_duplicate_courses([(item.course_id, item.trimester) for item in items])
+    violations = []
+    if course_year is not None:
+        violations += document_requirement_violations(db, student_id, academic_year, course_year)
+    violations += plan_rules.check_duplicate_courses([(item.course_id, item.trimester) for item in items])
     violations += plan_rules.check_not_only_free_electives([item.course_id in free_ids for item in items])
     violations += student_category_violations(items, categories)
 
@@ -417,7 +480,9 @@ def enforce_plan_rules(
     exclude_plan_id: Optional[int] = None,
 ) -> None:
     """Викликати після _check_catalog. Збирає всі порушення й кидає один 422 VALIDATION_ERROR."""
-    violations = _collect_violations(db, student_id, payload.academic_year, payload.items, courses, exclude_plan_id)
+    violations = _collect_violations(
+        db, student_id, payload.academic_year, payload.items, courses, exclude_plan_id, payload.course
+    )
     violations += plan_rules.check_load_levels(payload.course, "load_levels" in payload.model_fields_set)
 
     if violations:
@@ -432,11 +497,32 @@ def enforce_submit_rules(db: Session, plan: IndividualPlan, items: Sequence, cou
             plan_rules.Violation(code="EMPTY_PLAN", message="План не містить жодної дисципліни", field="items")
         )
     else:
-        violations += _collect_violations(db, plan.student_id, plan.academic_year, items, courses, plan.id)
+        violations += _collect_violations(
+            db, plan.student_id, plan.academic_year, items, courses, plan.id, plan.course_year
+        )
     from ..services.plan_workload import evaluate_plan_workload
 
-    evaluation = evaluate_plan_workload(db, plan.student_id, plan.academic_year, items)
+    # Обраний рівень навантаження обмежує години; на 4 курсі рівні розраховує сервер
+    chosen_levels = (
+        None
+        if plan.course_year == plan_rules.COURSE_WITHOUT_LOAD_CHOICE
+        else {"autumn": plan.load_autumn, "spring": plan.load_spring, "summer": plan.load_summer}
+    )
+    evaluation = evaluate_plan_workload(db, plan.student_id, plan.academic_year, items, chosen_levels)
     violations += evaluation.errors
+    no_missing_documents = not document_requirement_violations(
+        db, plan.student_id, plan.academic_year, plan.course_year
+    )
+    errors, _ = credit_planning_issues(
+        db,
+        plan.student_id,
+        plan.academic_year,
+        plan.course_year,
+        evaluation.year_total_credits,
+        plan.allow_extended_credits,
+        data_complete=no_missing_documents and documents_required(),
+    )
+    violations += errors
     if violations:
         raise ApiError(
             422,

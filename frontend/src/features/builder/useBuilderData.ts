@@ -1,6 +1,7 @@
 // Використання ШІ: файл створено за допомогою Claude (Anthropic). Перевірка: data.test.tsx.
 // Codex уточнив підсумок кредитів і живу валідацію. Перевірка — фронтенд-тести.
 // Codex відокремив поля рекомендацій від тіла запису плану. Перевірка: Vitest.
+// Claude Code додав allow_extended_credits до тіла плану 4 курсу. Перевірка: Vitest.
 // Використання ШІ: Codex додав редагування AI-пропозицій до збереження й оновлення прогнозу після вибору (#293). Перевірка — Vitest.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { request } from "../../api/client";
@@ -23,7 +24,9 @@ export function planPayload(plan: BuilderPlan) {
       course_id, title, trimester, credits, is_free_elective,
     })),
   };
-  return plan.course === 4 ? rest : { ...rest, load_levels };
+  if (plan.course !== 4) return { ...rest, load_levels };
+  // Прапорець надсилаємо лише коли він увімкнений: стан за замовчуванням не змінює тіло запиту
+  return plan.allow_extended_credits ? { ...rest, allow_extended_credits: true } : rest;
 }
 
 /**

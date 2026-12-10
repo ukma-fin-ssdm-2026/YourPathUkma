@@ -20,6 +20,7 @@ import { useSessionDraft } from "../../lib/useSessionDraft";
 import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
 import { BuilderSkeleton } from "../../ui/Skeleton";
+import { Switch } from "../../ui/Switch";
 import { linkGhostClass } from "../../ui/linkButton";
 import { useDeaneryDocument, useDeaneryDocuments } from "../deanery/useDeanery";
 import { usePreferences } from "../preferences/usePreferences";
@@ -38,6 +39,7 @@ import {
   addDiscipline,
   blockMessage,
   canAdd,
+  levelBlock,
   removeCourse,
   replaceWithAlternative,
   setLoad,
@@ -124,6 +126,7 @@ export function BuilderPage() {
           spring: saved.load_levels.spring ?? "medium",
           summer: saved.load_levels.summer ?? "medium",
         },
+        allow_extended_credits: saved.course === 4 && saved.allow_extended_credits === true,
         items: saved.items,
       };
     }
@@ -146,6 +149,12 @@ export function BuilderPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const plan = base && (draft ?? base);
   const validation = useValidatePlan(plan ?? EMPTY_PLAN);
+  // Години на тиждень по триместрах (вибрані плюс нормативні) з останньої перевірки сервера
+  const knownHours: Partial<Record<Trimester, number>> = {};
+  for (const tri of [1, 2, 3] as Trimester[]) {
+    const known = validation.data?.summary.workload_by_trimester?.[String(tri)]?.known_weekly_hours;
+    if (known !== undefined) knownHours[tri] = known;
+  }
 
   const navigate = useNavigate();
   const [, setSearchParams] = useSearchParams();
@@ -280,6 +289,12 @@ export function BuilderPage() {
     const check = canAdd(plan!, discipline);
     if (!check.ok) {
       setNotice(blockMessage(check.reason));
+      return;
+    }
+    // Обраний рівень навантаження є стелею годин (на 4 курсі рівні рахує сервер)
+    const overLevel = student?.load_levels_mode === "auto" ? null : levelBlock(plan!, discipline, knownHours);
+    if (overLevel) {
+      setNotice(overLevel);
       return;
     }
     setNotice(null);
@@ -478,7 +493,10 @@ export function BuilderPage() {
         )}
       </div>
       {documents.isSuccess && document.data?.parse_status !== "parsed" && (
-        <p role="status">Документ деканату можна додати пізніше в архіві документів.</p>
+        <p role="status">
+          Для плану потрібні документи деканату за всі курси. Завантажте їх у розділі «Документ
+          деканату»: без них сервер не збереже й не подасть план.
+        </p>
       )}
       {errors.form.length > 0 && (
         <ul role="alert" className="grid gap-1 rounded-[10px] bg-bad-bg px-4 py-3 text-bad">
@@ -505,6 +523,17 @@ export function BuilderPage() {
         normativeCredits={normativeCredits}
         showIssues={checked}
       />
+      {plan.course === 4 && (
+        <div className="rounded-2xl border border-rule bg-surface p-4">
+          <Switch
+            checked={plan.allow_extended_credits === true}
+            onChange={(allowed) => edit({ ...plan, allow_extended_credits: allowed })}
+            label="Деканат дозволив до 62,5 кр."
+            description="На 4 курсі за замовчуванням доступно 60 кредитів на рік. Вмикайте, лише якщо деканат дозволив більше, максимум 62,5."
+            disabled={busy}
+          />
+        </div>
+      )}
       {notice && (
         <p role="status" className="rounded-[10px] bg-warn-bg px-4 py-2.5 text-warn">
           {notice}
@@ -530,6 +559,7 @@ export function BuilderPage() {
                     normative={normative.filter((course) => course.trimester === trimester)}
                     load={plan.load_levels[trimesterKey(trimester)]}
                     loadLocked={loadLocked}
+                    knownHours={knownHours[trimester]}
                     onLoadChange={(level) => edit(setLoad(plan, trimesterKey(trimester), level))}
                     onRemove={(courseId) => edit(removeCourse(plan, courseId))}
                     onAlternative={handleAlternative}

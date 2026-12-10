@@ -16,7 +16,7 @@ from ..db import enums
 from ..db.models.catalog import Course
 from ..db.models.deanery import DeaneryPlanDocument
 from ..db.models.history import AcademicRecord
-from .load_levels import classify_load_level
+from .load_levels import LEVEL_CEILINGS, LEVEL_LABELS, classify_load_level, exceeds_level
 from .plan_rules import Violation, check_annual_minimum
 
 SEASONS = {"Осінь": 1, "Весна": 2, "Літо": 3}
@@ -167,6 +167,21 @@ def evaluate_plan_workload(db, student_id, academic_year, items, load_levels=Non
         for violation in check_annual_minimum(total):
             warnings.append(Violation("YEAR_CREDITS_BELOW_MIN", violation.message, "items"))
     levels = load_levels or {}
+    # Обраний рівень навантаження є стелею: відомі години (вибрані плюс нормативні) не можуть її перевищувати.
+    # Невідомі години лише зменшують суму, тому перевищення за відомими годинами остаточне.
+    for tri, season in (("1", "autumn"), ("2", "spring"), ("3", "summer")):
+        chosen = getattr(levels.get(season), "value", levels.get(season))
+        known = workload[tri]["known_weekly_hours"]
+        if chosen in LEVEL_CEILINGS and chosen != "high" and exceeds_level(chosen, known):
+            errors.append(
+                Violation(
+                    "LOAD_LEVEL_EXCEEDED",
+                    f"Триместр {tri}: обране навантаження «{LEVEL_LABELS[chosen]}» "
+                    f"(менше {LEVEL_CEILINGS[chosen]:g} год на тиждень), а дисципліни разом із нормативними вже дають "
+                    f"{known:g} год. Оберіть вищий рівень або приберіть дисципліну.",
+                    f"load_levels.{season}",
+                )
+            )
     if total >= 57 and any(getattr(v, "value", v) == "low" for v in levels.values()):
         warnings.append(
             Violation(

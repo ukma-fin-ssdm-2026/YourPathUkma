@@ -214,7 +214,7 @@ def _validate_and_save(
         generation.student_id,
         generation.academic_year,
         validated_items,
-        ctx.load_levels,
+        None if ctx.student_course_year == 4 else ctx.load_levels,
     )
     if evaluation.errors:
         raise ValueError("; ".join(v.message for v in evaluation.errors))

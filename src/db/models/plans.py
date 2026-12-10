@@ -5,6 +5,7 @@
 і contract.md §3.4. Доповнено за допомогою Antigravity: додано поле ai_explanation та зв'язок alternatives
 до PlanItem (FR-009); додано індекс на deanery_document_id (issue #218). Перевірка: pytest, `alembic check`.
 Використання ШІ: Codex додав ознаку явно збереженої чернетки (#293). Перевірка — pytest і Alembic.
+Використання ШІ: Claude Code додав allow_extended_credits (ліміт 4 курсу). Перевірка — pytest і Alembic.
 """
 
 from datetime import datetime
@@ -20,6 +21,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -82,6 +84,8 @@ class IndividualPlan(Base):
     status: Mapped[PlanStatus] = mapped_column(db_enum(PlanStatus, "plan_status"), default=PlanStatus.DRAFT)
     origin: Mapped[PlanOrigin] = mapped_column(db_enum(PlanOrigin, "plan_origin"), default=PlanOrigin.MANUAL)
     is_saved: Mapped[bool] = mapped_column(server_default=true(), default=True)
+    # 4 курс: деканат дозволив до 62,5 кр. замість типових 60 (інші курси ігнорують)
+    allow_extended_credits: Mapped[bool] = mapped_column(server_default=false(), default=False)
     load_autumn: Mapped[LoadLevel] = mapped_column(db_enum(LoadLevel, "load_autumn"), default=LoadLevel.MEDIUM)
     load_spring: Mapped[LoadLevel] = mapped_column(db_enum(LoadLevel, "load_spring"), default=LoadLevel.MEDIUM)
     load_summer: Mapped[LoadLevel] = mapped_column(db_enum(LoadLevel, "load_summer"), default=LoadLevel.MEDIUM)

@@ -21,6 +21,9 @@ os.environ["SKIP_DOTENV"] = "1"
 os.environ.setdefault("JWT_SECRET", "test-secret-test-secret-test-secret-123456")
 os.environ["SAZ_AUTORUN"] = "0"  # тести не запускають живий парсер САЗ у фоні
 os.environ["AI_AUTORUN"] = "0"  # тести API не запускають живий AI у фоні
+# Більшість тестів будує плани без документів деканату; вимогу вмикають окремі тести
+# (tests/test_year_credit_planning.py, tests/test_release_acceptance_data.py)
+os.environ["DEANERY_DOCUMENTS_REQUIRED"] = "0"
 # Локальна збірка frontend/dist не має підміняти 404 API сторінкою SPA в тестах
 os.environ["FRONTEND_DIST"] = str(Path(tempfile.gettempdir()) / "no-frontend-dist")
 import pytest  # noqa: E402

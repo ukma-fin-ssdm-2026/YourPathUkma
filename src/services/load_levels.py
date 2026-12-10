@@ -9,6 +9,7 @@
 Додатково (Antigravity): узгоджено з єдиним модулем обліку кредитів get_student_credit_summary для issue #288.
 Використання ШІ: Codex підключив нормативні кредити без повторів; перевірка: pytest.
 Використання ШІ: Codex додав перевірку реального набору дисциплін для #288; перевірка: pytest.
+Використання ШІ: Claude Code додав ліміт року 4 курсу (60 або 62,5 за дозволом); перевірка: pytest.
 Перевірка: pytest.
 """
 
@@ -19,7 +20,14 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Dict
 
 from .catalog_credit_fit import TRIMESTERS, CreditOption, credit_units, find_elective_distribution
-from .plan_rules import FREE_ELECTIVE_LIMIT, free_elective_remaining
+from .plan_rules import (
+    FREE_ELECTIVE_LIMIT,
+    MAX_ANNUAL_CREDITS,
+    STANDARD_ANNUAL_CREDITS,
+    annual_credit_limit,
+    format_credits,
+    free_elective_remaining,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -28,6 +36,19 @@ LOW_LOAD_UPPER_BOUND = 20.0  # менше 20 год/тиждень: низьке
 HIGH_LOAD_LOWER_BOUND = 23.0  # від 23 до 25 год/тиждень: високе
 MAX_HOURS_PER_WEEK = 25.0
 TOTAL_PROGRAM_CREDITS = 240.0
+
+
+LEVEL_LABELS = {"low": "низьке", "medium": "середнє", "high": "високе"}
+# Верхня межа рівня в годинах на тиждень: низьке < 20, середнє < 23 (виключно), високе ≤ 25
+LEVEL_CEILINGS = {"low": LOW_LOAD_UPPER_BOUND, "medium": HIGH_LOAD_LOWER_BOUND, "high": MAX_HOURS_PER_WEEK}
+
+
+def exceeds_level(level: str, hours_per_week: float) -> bool:
+    """Чи виходять години за межу обраного рівня: 20 год уже середнє, 23 год уже високе, понад 25 неприпустимо."""
+    if level == "high":
+        return hours_per_week > MAX_HOURS_PER_WEEK
+    ceiling = LEVEL_CEILINGS.get(level)
+    return ceiling is not None and hours_per_week >= ceiling
 
 
 class AutoLoadError(Exception):
@@ -76,6 +97,30 @@ class NormativeCreditsExceedRemainingError(AutoLoadError):
         )
 
 
+class YearCreditLimitError(AutoLoadError):
+    """Залишок до 240 не вміщається в ліміт 4 курсу (60 або 62,5 за дозволом деканату)."""
+
+    def __init__(self, remaining: float, allow_extended: bool) -> None:
+        if remaining > MAX_ANNUAL_CREDITS:
+            super().__init__(
+                code="CREDITS_CATCH_UP_IMPOSSIBLE",
+                message=(
+                    f"До 240 кредитів лишилось {format_credits(remaining)} кр., а максимум на рік "
+                    f"{format_credits(MAX_ANNUAL_CREDITS)}. "
+                    "Завершити навчання за 4 роки вже неможливо."
+                ),
+            )
+        else:
+            super().__init__(
+                code="EXTENDED_CREDITS_REQUIRED",
+                message=(
+                    f"До 240 кредитів лишилось {format_credits(remaining)} кр., а за замовчуванням на 4 курсі "
+                    f"доступно {format_credits(STANDARD_ANNUAL_CREDITS)}. Якщо деканат дозволив більше, "
+                    "увімкніть перемикач «Деканат дозволив до 62,5 кр.»."
+                ),
+            )
+
+
 class LoadDistributionFailedError(AutoLoadError):
     """Неможливо розподілити навантаження без перевищення лімітів."""
 
@@ -121,6 +166,7 @@ def distribute_auto_load(
     catalog_options: list[tuple[CreditOption, ...]] | None = None,
     free_credits_used: float = 0.0,
     known_hours_by_trimester: Dict[str, float] | None = None,
+    allow_extended: bool = False,
 ) -> AutoLoadResult:
     """Розподіляє навантаження 4 курсу за залишком кредитів до 240 (чиста бізнес-логіка).
 
@@ -135,6 +181,9 @@ def distribute_auto_load(
         raise TotalCreditsExceededError(earned)
 
     remaining_total = round(total_program_credits - earned, 1)
+    # 4 курс: усі кредити, що лишились до 240, мають вміститися в ліміт останнього року
+    if remaining_total > annual_credit_limit(4, allow_extended):
+        raise YearCreditLimitError(remaining_total, allow_extended)
 
     # Нормативні дисципліни поточного року
     norm: Dict[str, float] = {"autumn": 0.0, "spring": 0.0, "summer": 0.0}
@@ -276,6 +325,7 @@ def calculate_auto_load_levels(
     student_id: int,
     academic_year: int,
     total_program_credits: float = TOTAL_PROGRAM_CREDITS,
+    allow_extended: bool = False,
 ) -> AutoLoadResult:
     """Вираховує автоматичні рівні навантаження для студента 4 курсу за даними БД.
 
@@ -365,4 +415,5 @@ def calculate_auto_load_levels(
         catalog_options=catalog_options,
         free_credits_used=summary.free_choice_used,
         known_hours_by_trimester=known_hours,
+        allow_extended=allow_extended,
     )

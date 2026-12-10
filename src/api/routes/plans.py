@@ -77,6 +77,9 @@ from ..plan_checks import (
     already_counted,
     archived_course_violations,
     conflicting_offering,
+    credit_planning_issues,
+    document_requirement_violations,
+    documents_required,
     enforce_plan_rules,
     enforce_submit_rules,
     get_student_credit_summary,
@@ -183,6 +186,10 @@ class PlanPayload(BaseModel):
         examples=[2],
     )
     load_levels: LoadLevels = Field(default_factory=LoadLevels, description="Навантаження по триместрах")
+    allow_extended_credits: bool = Field(
+        False,
+        description="Лише 4 курс: деканат дозволив до 62,5 кр. на рік замість типових 60 (на інших курсах ігнорується)",
+    )
     items: List[PlanItem] = Field(..., min_length=1, max_length=30, description="Список вибіркових дисциплін")
 
 
@@ -205,6 +212,7 @@ class PlanResponse(BaseModel):
     academic_year: int = Field(..., description="Навчальний рік", examples=[2026])
     course: int = Field(..., description="Курс навчання", examples=[2])
     load_levels: LoadLevels = Field(..., description="Навантаження по триместрах")
+    allow_extended_credits: bool = Field(False, description="4 курс: дозволено до 62,5 кр. на рік")
     items: List[PlanItem] = Field(..., description="Вибіркові дисципліни плану")
     status: PlanStatus = Field(..., description="Статус плану")
     total_credits: float = Field(..., description="Сумарна кількість кредитів ECTS", examples=[8.0])
@@ -350,6 +358,7 @@ def _to_response(plan: IndividualPlan) -> PlanResponse:
             spring=plan.load_spring.value,
             summer=plan.load_summer.value,
         ),
+        allow_extended_credits=plan.allow_extended_credits,
         items=items,
         status=PlanStatus(plan.status.value),
         total_credits=round(sum(item.credits for item in items), 1),
@@ -498,6 +507,7 @@ def _apply_payload(
 ) -> None:
     plan.academic_year = payload.academic_year
     plan.course_year = payload.course
+    plan.allow_extended_credits = bool(payload.allow_extended_credits) and payload.course == 4
     if payload.course == 4:
         evaluation = evaluate_plan_workload(db, student_id, payload.academic_year, payload.items)
         levels = evaluation.workload_by_trimester
@@ -830,17 +840,37 @@ def validate_plan(
     )
     errors.extend(RuleIssue(code=v.code, message=v.message, field=v.field) for v in conflicts)
     evaluation = evaluate_plan_workload(
-        db, student_id, payload.academic_year, normalized, payload.load_levels.model_dump()
+        db,
+        student_id,
+        payload.academic_year,
+        normalized,
+        None if payload.course == plan_rules.COURSE_WITHOUT_LOAD_CHOICE else payload.load_levels.model_dump(),
     )
     errors.extend(RuleIssue(code=v.code, message=v.message, field=v.field) for v in evaluation.errors)
     warnings = [RuleIssue(code=v.code, message=v.message, field=v.field) for v in evaluation.warnings]
+    missing_documents = document_requirement_violations(db, student_id, payload.academic_year, payload.course)
+    errors.extend(RuleIssue(code=v.code, message=v.message, field=v.field) for v in missing_documents)
+    # Ліміт року й досяжність 240: досяжність лише коли відомі кредити всіх попередніх років (є всі документи)
+    planning_errors, planning_warnings = credit_planning_issues(
+        db,
+        student_id,
+        payload.academic_year,
+        payload.course,
+        evaluation.year_total_credits,
+        payload.allow_extended_credits,
+        credit_summary,
+        data_complete=documents_required() and not missing_documents,
+    )
+    errors.extend(RuleIssue(code=v.code, message=v.message, field=v.field) for v in planning_errors)
+    warnings.extend(RuleIssue(code=v.code, message=v.message, field=v.field) for v in planning_warnings)
     if payload.course == 4 and program_total < plan_rules.TOTAL_PROGRAM_CREDITS:
         warnings.append(
             RuleIssue(
                 code="PROGRAM_CREDITS_BELOW_TARGET",
                 message=(
-                    f"За врахованими даними план дає {program_total:g} із "
-                    f"{plan_rules.TOTAL_PROGRAM_CREDITS:g} ECTS за програму."
+                    f"За врахованими даними план дає {program_total:g} із {plan_rules.TOTAL_PROGRAM_CREDITS:g} "
+                    "ECTS за програму. Наприкінці навчання має бути рівно 240 кредитів: це головне правило, "
+                    f"тож додайте ще {plan_rules.TOTAL_PROGRAM_CREDITS - program_total:g} кр."
                 ),
             )
         )

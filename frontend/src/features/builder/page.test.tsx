@@ -293,6 +293,84 @@ describe("BuilderPage: початковий стан", () => {
     });
   });
 
+  it("лише на 4 курсі є перемикач «Деканат дозволив до 62,5 кр.»", async () => {
+    renderPage();
+    await screen.findByRole("heading", { name: /План на/ });
+    expect(screen.queryByRole("switch", { name: "Деканат дозволив до 62,5 кр." })).not.toBeInTheDocument();
+  });
+
+  it("перемикач 4 курсу потрапляє в тіло плану, а за замовчуванням вимкнений і не надсилається", async () => {
+    asStudent(4);
+    const crud = plansCrudHandlers();
+    server.use(...crud.handlers);
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Додати Машинне навчання" }));
+    const extended = screen.getByRole("switch", { name: "Деканат дозволив до 62,5 кр." });
+    expect(extended).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти чернетку" }));
+    await waitFor(() => expect(crud.calls.post).toBe(1));
+    expect(crud.bodies[0]).not.toHaveProperty("allow_extended_credits");
+
+    await userEvent.click(screen.getByRole("switch", { name: "Деканат дозволив до 62,5 кр." }));
+    expect(screen.getByRole("switch", { name: "Деканат дозволив до 62,5 кр." })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти чернетку" }));
+    await waitFor(() => expect(crud.calls.put).toBe(1));
+    expect(crud.bodies[1]).toMatchObject({ course: 4, allow_extended_credits: true });
+  });
+
+  it("збережений прапорець 4 курсу відновлюється при відкритті чернетки", async () => {
+    asStudent(4);
+    server.use(
+      ...plansCrudHandlers([
+        planFixture({ id: 7, course: 4, academic_year: 2026, allow_extended_credits: true, items: [item(5, 2)] }),
+      ]).handlers,
+    );
+    renderPage("/path/create?year=2026&plan=7");
+    expect(await screen.findByRole("switch", { name: "Деканат дозволив до 62,5 кр." })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+
+  it("не додає дисципліну, що перевищить обраний рівень навантаження, і вимикає замалі рівні", async () => {
+    const hungry = disciplineFixture({
+      id: 777,
+      title: "Важка дисципліна",
+      trimester: 1,
+      credits: 5,
+      offerings: [{ trimester: 1, credits: 5, weekly_hours: 2 }],
+    });
+    server.use(
+      disciplinesHandler([hungry, MACHINE]),
+      http.post("*/api/v1/plans/validate", () =>
+        HttpResponse.json({
+          valid: true,
+          errors: [],
+          warnings: [],
+          summary: {
+            workload_complete: true,
+            workload_by_trimester: {
+              "1": { known_weekly_hours: 22, complete: true, missing_courses: [], level: "medium" },
+            },
+          },
+        }),
+      ),
+    );
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Додати Машинне навчання" }));
+    const autumn = await screen.findByRole("group", { name: "Навантаження: осінь" });
+    // 22 год на тиждень уже відомі: «низьке» (< 20) недоступне, «середнє» (< 23) ще можливе
+    await waitFor(() => expect(within(autumn).getByRole("button", { name: "Низьке" })).toBeDisabled());
+    expect(within(autumn).getByRole("button", { name: "Середнє" })).toBeEnabled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Додати Важка дисципліна" }));
+    expect(await screen.findByText(/Дисципліна перевищить обране навантаження \(середнє, менше 23 год/)).toBeInTheDocument();
+    expect(within(column("Осінь")).queryByText("Важка дисципліна")).not.toBeInTheDocument();
+  });
+
   it("для 1 курсу замість конструктора пояснення й посилання на профіль", async () => {
     asStudent(1);
     renderPage();
