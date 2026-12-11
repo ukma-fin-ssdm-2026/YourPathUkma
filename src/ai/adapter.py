@@ -1,3 +1,4 @@
+# Використання ШІ: Antigravity (Gemini 4 Hydrogen) додав фільтрацію невалідних альтернатив; перевірка: pytest, Ruff.
 # Використання ШІ: Codex пов’язав логування рейтингу з задачею; перевірка: pytest.
 # Використання ШІ: Codex перевірив триместр дисципліни; перевірка: pytest.
 # Використання ШІ: Codex захистив виконання токеном і дедлайном; перевірка: pytest.
@@ -191,8 +192,10 @@ def _validate_and_save(
         for item in plan_items_data
     ]
     validated_items = validate_ai_items(db, generation, ctx, candidate_items, course_map)
+    valid_alternatives_by_course: dict[int, list] = {}
     for slot in llm_response.alternatives:
         indices = [i for i, item in enumerate(candidate_items) if item.course_id == slot.for_course_id]
+        valid_alts = []
         for alternative in slot.alternatives:
             replaced = list(candidate_items)
             for index in indices:
@@ -201,10 +204,30 @@ def _validate_and_save(
                 )
             try:
                 validate_ai_items(db, generation, ctx, replaced, course_map)
-            except ValueError as exc:
-                raise SelectionError(
-                    "INSUFFICIENT_COURSE_CANDIDATES", "Не вдалося підібрати допустимі альтернативи для плану."
-                ) from exc
+            except ValueError:
+                logger.info(
+                    "Filtered invalid AI alternative: generation_id=%d for_course_id=%d alt_course_id=%d",
+                    generation.id,
+                    slot.for_course_id,
+                    alternative.course_id,
+                )
+                continue
+            valid_alts.append(alternative)
+        valid_alternatives_by_course[slot.for_course_id] = valid_alts
+        if len(valid_alts) < len(slot.alternatives):
+            course = course_map.get(slot.for_course_id)
+            title = course.title if course else str(slot.for_course_id)
+            notices.append(
+                PlanGenerationNotice(
+                    code="ALTERNATIVES_FILTERED",
+                    message=(
+                        f"Частину альтернатив для «{title}» відфільтровано через академічні обмеження"
+                        if valid_alts
+                        else f"Доступних альтернатив для «{title}» без порушення обмежень не знайдено"
+                    ),
+                    course_id=slot.for_course_id,
+                )
+            )
 
     # Використання ШІ: Codex підключив перевірені семестрові кредити до AI-оцінки (#289). Перевірка: pytest.
     from ..services.plan_workload import evaluate_plan_workload
@@ -268,8 +291,9 @@ def _validate_and_save(
 
     # Збереження PlanAlternative (FR-009)
     for slot in llm_response.alternatives:
+        valid_alts = valid_alternatives_by_course.get(slot.for_course_id, [])
         for plan_item in items_map.get(slot.for_course_id, []):
-            for rank, alt in enumerate(slot.alternatives, start=1):
+            for rank, alt in enumerate(valid_alts, start=1):
                 alternative = PlanAlternative(
                     plan_id=plan.id,
                     plan_item_id=plan_item.id,
