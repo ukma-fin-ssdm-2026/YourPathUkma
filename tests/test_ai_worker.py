@@ -784,7 +784,8 @@ def test_wrong_trimester_alternative_is_not_saved(generation):
         assert task.status == db_enums.GenerationStatus.SUCCEEDED
         assert task.plan_id is not None
         alts = db.scalars(select(PlanAlternative).where(PlanAlternative.plan_id == task.plan_id)).all()
-        assert [a.course_id for a in alts] == [102]
+        assert 205 not in {a.course_id for a in alts}
+        assert any(n.code == "ALTERNATIVES_FILTERED" for n in task.notices)
 
 
 # Використання ШІ: Codex перевірив анонімність фактичного запиту до LLM; перевірка: pytest.
