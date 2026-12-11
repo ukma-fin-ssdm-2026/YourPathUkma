@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file. The format is b
 
 <!-- version list -->
 
+## [0.22.1] - 2026-12-11
+
+### Bug Fixes
+
+- Filter invalid AI alternatives instead of failing generation
+  ([`d3c57e1`](https://github.com/ukma-fin-ssdm-2026/YourPathUkma/commit/d3c57e10477b29dd794876e38a5d25987c1f1a3e))
+
+
 ## [0.22.0] - 2026-12-08
 
 ### Bug Fixes
