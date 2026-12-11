@@ -781,8 +781,10 @@ def test_wrong_trimester_alternative_is_not_saved(generation):
         adapter.run(generation)
     with session_factory()() as db:
         task = db.get(PlanGeneration, generation)
-        assert task.status == db_enums.GenerationStatus.FAILED
-        assert task.plan_id is None
+        assert task.status == db_enums.GenerationStatus.SUCCEEDED
+        assert task.plan_id is not None
+        alts = db.scalars(select(PlanAlternative).where(PlanAlternative.plan_id == task.plan_id)).all()
+        assert [a.course_id for a in alts] == [102]
 
 
 # Використання ШІ: Codex перевірив анонімність фактичного запиту до LLM; перевірка: pytest.
@@ -814,8 +816,10 @@ def test_alternative_is_checked_as_complete_replacement(generation, elective_cou
         adapter.run(generation)
     with session_factory()() as db:
         task = db.get(PlanGeneration, generation)
-        assert task.status == db_enums.GenerationStatus.FAILED
-        assert task.plan_id is None
+        assert task.status == db_enums.GenerationStatus.SUCCEEDED
+        assert task.plan_id is not None
+        alts = db.scalars(select(PlanAlternative).where(PlanAlternative.plan_id == task.plan_id)).all()
+        assert [a.course_id for a in alts] == [alt2]
 
 
 # Використання ШІ: Codex перевірив серверну валідацію зміни AI-плану; перевірка: pytest.
