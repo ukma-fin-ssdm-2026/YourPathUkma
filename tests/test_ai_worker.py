@@ -278,6 +278,32 @@ def test_run_saves_alternatives(generation: int, elective_courses: list[int]):
         assert ranks == [1, 2]
 
 
+def test_run_filters_invalid_alternatives_instead_of_failing(generation: int, elective_courses: list[int]):
+    """Невалідна альтернатива відфільтровується, а валідний план і решта альтернатив зберігаються."""
+    main_id, valid_alt_id, invalid_alt_id = elective_courses
+    with session_factory()() as db:
+        invalid_course = db.get(Course, invalid_alt_id)
+        invalid_course.recommended_year = 4
+        db.commit()
+
+    llm_text = _make_valid_llm_response(
+        [main_id],
+        [(main_id, [invalid_alt_id, valid_alt_id])],
+    )
+
+    with patch("src.ai.llm_client.generate", return_value=(llm_text, 1)):
+        adapter.run(generation)
+
+    with session_factory()() as db:
+        gen = db.get(PlanGeneration, generation)
+        assert gen.status == db_enums.GenerationStatus.SUCCEEDED
+        assert gen.plan_id is not None
+        alts = db.scalars(select(PlanAlternative).where(PlanAlternative.plan_id == gen.plan_id)).all()
+        assert [a.course_id for a in alts] == [valid_alt_id]
+        assert alts[0].rank == 1
+        assert any(n.code == "ALTERNATIVES_FILTERED" for n in gen.notices)
+
+
 def test_run_plan_item_category_professional(generation: int, elective_courses: list[int]):
     """Категорія professional зберігається правильно."""
     main_id, alt1_id, alt2_id = elective_courses
